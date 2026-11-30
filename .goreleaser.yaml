@@ -67,6 +67,4 @@ homebrew_casks:
     homepage: https://github.com/johnwangggg/memory-collider
     description: Collide real friction traces with upstream skills
     license: MIT
-    # The tap repository is created separately; do not let a missing optional
-    # distribution channel half-fail an otherwise complete GitHub release.
-    skip_upload: true
+    # The tap exists (JohnWangggg/homebrew-tap); the cask is pushed on release.
