@@ -1,5 +1,9 @@
 # Memory Collider
 
+[![CI](https://github.com/JohnWangggg/memory-collider/actions/workflows/ci.yml/badge.svg)](https://github.com/JohnWangggg/memory-collider/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/JohnWangggg/memory-collider)](https://github.com/JohnWangggg/memory-collider/releases)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 [English README](README.en.md) · [参考手册](docs/reference.zh.md) · [变更日志](CHANGELOG.md)
 
 让上游 skill 生态里的新护栏在踩坑之后**自动、可审、可回滚**地落到你的本地 skill 上。

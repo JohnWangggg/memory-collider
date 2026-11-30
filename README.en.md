@@ -1,5 +1,9 @@
 # Memory Collider
 
+[![CI](https://github.com/JohnWangggg/memory-collider/actions/workflows/ci.yml/badge.svg)](https://github.com/JohnWangggg/memory-collider/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/JohnWangggg/memory-collider)](https://github.com/JohnWangggg/memory-collider/releases)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 [中文 README](README.md) · [Reference](docs/reference.en.md) · [Changelog](CHANGELOG.md)
 
 Let new guardrails from the upstream skill ecosystem land on your local skills **automatically, reviewably, and rollback-ably** — after you actually hit the friction.
