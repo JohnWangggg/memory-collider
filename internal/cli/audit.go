@@ -131,6 +131,19 @@ func runAudit(cmd *cobra.Command, _ []string) error {
 		return withCode(0, "nothing to audit after filtering")
 	}
 
+	// FR-3 L3 applies to the audit exactly as to the collision: the judge is a
+	// remote-capable gateway and thread text is what it reads. Redaction is not
+	// attribution — an unconfirmed project stops a remote audit, and a
+	// confirmed-local project's threads are withheld rather than judged.
+	settleWithheld, err := settleProjects(cmd, home, threads, cfg.Gateways[cfg.Routing.TraceExtractor], cfg.Gateways[cfg.Routing.CollisionEngine])
+	if err != nil {
+		return err
+	}
+	threads, _ = filterWithheldThreads(cmd, threads, settleWithheld)
+	if len(threads) == 0 {
+		return withCode(0, "nothing to audit after privacy withholding")
+	}
+
 	bases, err := skill.LoadBases(home)
 	if err != nil {
 		return withCode(2, "load base snapshots: %v", err)

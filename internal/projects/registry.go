@@ -37,12 +37,16 @@ type Entry struct {
 	Note        string  `json:"note,omitempty"`
 }
 
-// Verdict is what the registry says about one directory.
+// Verdict is what the registry says about one directory. Withheld marks a
+// confirmed-local project inside a run that can reach a remote gateway: its
+// threads never leave the machine, so the run must drop them — loudly — rather
+// than refuse to answer for every other project at once.
 type Verdict struct {
 	Project   string
 	Known     bool
 	Privacy   Privacy
 	Confirmed string
+	Withheld  bool
 }
 
 // Registry is the on-disk set of confirmed projects.
@@ -227,9 +231,11 @@ func (r *Registry) Save() error {
 //
 // The asymmetry is deliberate. A local-only run cannot leak, so an unconfirmed project
 // is recorded as local and the run continues — blocking it would make the first run on
-// a new machine impossible for no benefit. A run that will reach a remote gateway is
-// exactly the case the requirement names, so it stops and names the command that
-// answers the question.
+// a new machine impossible for no benefit. An unconfirmed project in a run that will
+// reach a remote gateway is exactly the case the requirement names, so it stops and
+// names the command that answers the question. A confirmed-local project in the same
+// run is quieter: the lock is already settled, so the verdict only marks it Withheld
+// and the caller drops those threads with loud disclosure.
 func Settle(registry *Registry, projects []string, remote bool) (Verdicts []Verdict, err error) {
 	seen := map[string]bool{}
 	for _, project := range projects {
@@ -241,7 +247,13 @@ func Settle(registry *Registry, projects []string, remote bool) (Verdicts []Verd
 		verdict := registry.Decide(project)
 		switch {
 		case verdict.Known && verdict.Privacy == Local && remote:
-			err = errors.Join(err, fmt.Errorf("%s is confirmed local-locked; a remote gateway cannot receive it (run `collider projects confirm %s --privacy remote` to change that)", key, key))
+			// A confirmed-local project in a remote run is not an error: the lock
+			// means its threads never leave the machine, and withholding them is
+			// exactly how the run honors it. Refusing the whole run instead would
+			// make one locked project silence every other project's patrol —
+			// a privacy promise is no reason to stop learning from the work that
+			// is allowed to leave.
+			verdict.Withheld = true
 		case verdict.Known && verdict.Privacy == Remote && !remote:
 			// Allowed but unnecessary: the run is local, so nothing leaves. Not an
 			// error, and not silently rewritten either.

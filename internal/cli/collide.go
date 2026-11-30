@@ -290,6 +290,7 @@ func runCollide(cmd *cobra.Command, _ []string) error {
 		runner.Options.MaxSuggestions = cfg.Routing.Budgets.MaxSuggestionsPerReport
 	}
 
+	var withheldProjects []collide.WithheldProject
 	// FR-3 L3 新项目首检: a project seen for the first time is not sent to a remote
 	// gateway until a human says what it is. It runs before --dry-run, because a plan
 	// for a transfer that is not allowed is a misleading answer.
@@ -301,9 +302,18 @@ func runCollide(cmd *cobra.Command, _ []string) error {
 		// Both gateways, not just the collision engine: Stage 1 sends the threads and
 		// their project hints, so a remote extractor with a local Stage 2 still moves
 		// the project name off the machine.
-		if err := settleProjects(cmd, home, threads, traceGW, collideGW); err != nil {
+		settleWithheld, err := settleProjects(cmd, home, threads, traceGW, collideGW)
+		if err != nil {
 			return err
 		}
+		// Confirmed-local threads never leave the machine. They are dropped here —
+		// before the dry-run estimate, before the watermark, before one byte of
+		// pipeline — because everything downstream of this line is something a
+		// remote gateway can see, and an estimate that counts them is already a
+		// misleading answer.
+		var settleList []collide.WithheldProject
+		threads, settleList = filterWithheldThreads(cmd, threads, settleWithheld)
+		withheldProjects = settleList
 		if fromStage1 != "" {
 			// A resumed run has no threads to read hints from: the clusters on disk are
 			// the only record of which projects Stage 2 is about to receive.
@@ -311,9 +321,11 @@ func runCollide(cmd *cobra.Command, _ []string) error {
 			if err != nil {
 				return withCode(2, "%v", err)
 			}
-			if err := settleCheckpointProjects(cmd, home, clusters, collideGW); err != nil {
+			cpWithheld, err := settleCheckpointProjects(cmd, home, clusters, collideGW)
+			if err != nil {
 				return err
 			}
+			filterWithheldClusters(cmd, clusters, cpWithheld)
 		}
 	}
 
@@ -375,6 +387,7 @@ func runCollide(cmd *cobra.Command, _ []string) error {
 
 	report, err := runner.Run(ctx, threads, catalog, runSpace, collideGW.Model)
 	report.Dedupe = dedupeNotes
+	report.WithheldLocalProjects = withheldProjects
 	if err == nil {
 		// Applying the review ledger here, not inside the gatekeeper, keeps the
 		// gatekeeper a pure function of the model output: it verifies claims, the

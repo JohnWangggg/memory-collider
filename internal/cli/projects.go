@@ -24,10 +24,10 @@ import (
 // would let a project that reached Stage 1 remotely be settled as "local" by a
 // local Stage 2, and the registry would then carry a privacy decision about a
 // transfer that already happened.
-func settleProjects(cmd *cobra.Command, home string, threads []trace.Thread, gateways ...config.Gateway) error {
+func settleProjects(cmd *cobra.Command, home string, threads []trace.Thread, gateways ...config.Gateway) (map[string]bool, error) {
 	registry, err := projects.Load(home)
 	if err != nil {
-		return withCode(2, "%v", err)
+		return nil, withCode(2, "%v", err)
 	}
 	var names []string
 	for _, thread := range threads {
@@ -55,7 +55,7 @@ func settleProjects(cmd *cobra.Command, home string, threads []trace.Thread, gat
 		fmt.Fprintf(cmd.ErrOrStderr(), "  warn: project registry not saved: %v\n", saveErr)
 	}
 	if settleErr != nil {
-		return withCode(2, "privacy: %v", settleErr)
+		return nil, withCode(2, "privacy: %v", settleErr)
 	}
 	// Only the first-seen settlements are worth a line: an established project is the
 	// normal case and printing it every hour is how a useful notice becomes noise.
@@ -65,7 +65,60 @@ func settleProjects(cmd *cobra.Command, home string, threads []trace.Thread, gat
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "  project %s: not seen before, recorded as %s (no remote gateway was called this run)\n", projects.Key(verdict.Project), verdict.Privacy)
 	}
-	return nil
+	withheld := map[string]bool{}
+	for _, verdict := range verdicts {
+		if verdict.Withheld {
+			withheld[projects.Key(verdict.Project)] = true
+		}
+	}
+	return withheld, nil
+}
+
+// threadWithheld reports whether one thread belongs to a project the run must
+// keep home. The unattributed sentinel covers threads with no project hint: they
+// settle under it, so they withhold under it too.
+func threadWithheld(thread trace.Thread, withheld map[string]bool) bool {
+	if len(withheld) == 0 {
+		return false
+	}
+	if thread.ProjectHint == "" {
+		return withheld[projects.Unattributed]
+	}
+	return withheld[projects.Key(thread.ProjectHint)]
+}
+
+// filterWithheldThreads drops the threads a remote run must keep home, loudly:
+// a quiet absence reads as "no friction this week", which is the one answer a
+// privacy lock must never impersonate. The withheld threads are not watermarked
+// either — they were never processed, so a later local run must still see them.
+func filterWithheldThreads(cmd *cobra.Command, threads []trace.Thread, withheld map[string]bool) ([]trace.Thread, []collide.WithheldProject) {
+	if len(withheld) == 0 {
+		return threads, nil
+	}
+	counts := map[string]int{}
+	order := []string{}
+	kept := make([]trace.Thread, 0, len(threads))
+	for _, thread := range threads {
+		if !threadWithheld(thread, withheld) {
+			kept = append(kept, thread)
+			continue
+		}
+		key := thread.ProjectHint
+		if key == "" {
+			key = projects.Unattributed
+		}
+		key = projects.Key(key)
+		if counts[key] == 0 {
+			order = append(order, key)
+		}
+		counts[key]++
+	}
+	var out []collide.WithheldProject
+	for _, key := range order {
+		fmt.Fprintf(cmd.ErrOrStderr(), "  privacy: withheld %d thread(s) for %s — confirmed local, never leaves this machine (not processed, not watermarked)\n", counts[key], key)
+		out = append(out, collide.WithheldProject{Project: key, Threads: counts[key]})
+	}
+	return kept, out
 }
 
 // settleCheckpointProjects applies the same first-seen rule to a --from-stage1
@@ -73,7 +126,7 @@ func settleProjects(cmd *cobra.Command, home string, threads []trace.Thread, gat
 // egress left in the run. Without this, resuming a checkpoint would skip the gate
 // that the original run had to pass, because the threads (and their hints) are not
 // loaded on the resume path.
-func settleCheckpointProjects(cmd *cobra.Command, home string, clusters []collide.Cluster, gateway config.Gateway) error {
+func settleCheckpointProjects(cmd *cobra.Command, home string, clusters []collide.Cluster, gateway config.Gateway) (map[string]bool, error) {
 	threads := make([]trace.Thread, 0, len(clusters))
 	for _, cluster := range clusters {
 		if cluster.ProjectHint == "" {
@@ -82,9 +135,35 @@ func settleCheckpointProjects(cmd *cobra.Command, home string, clusters []collid
 		threads = append(threads, trace.Thread{ID: cluster.ClusterID, ProjectHint: cluster.ProjectHint})
 	}
 	if len(threads) == 0 {
-		return nil
+		return nil, nil
 	}
 	return settleProjects(cmd, home, threads, gateway)
+}
+
+// filterWithheldClusters applies the same lock to a resumed checkpoint: the
+// clusters carry project hints, and a locked project's cluster was paid for
+// locally but must still not reach a remote Stage 2.
+func filterWithheldClusters(cmd *cobra.Command, clusters []collide.Cluster, withheld map[string]bool) []collide.Cluster {
+	if len(withheld) == 0 {
+		return clusters
+	}
+	kept := make([]collide.Cluster, 0, len(clusters))
+	dropped := 0
+	for _, cluster := range clusters {
+		key := cluster.ProjectHint
+		if key == "" {
+			key = projects.Unattributed
+		}
+		if withheld[projects.Key(key)] {
+			dropped++
+			continue
+		}
+		kept = append(kept, cluster)
+	}
+	if dropped > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(), "  privacy: withheld %d cluster(s) of confirmed-local projects — they never reach a remote collision engine\n", dropped)
+	}
+	return kept
 }
 
 // remoteGateway reports whether this run can reach a remote model, which is what the

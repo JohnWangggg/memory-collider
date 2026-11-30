@@ -72,7 +72,7 @@ func TestSettleProjectsBlocksRemoteEgressForANewProject(t *testing.T) {
 	threads := []trace.Thread{{ID: "th-1", ProjectHint: "/Users/dev/brand-new"}}
 	remote := config.Gateway{IsLocal: false}
 	cmd, _, _ := newTestCmd(t)
-	err := settleProjects(cmd, home, threads, remote)
+	_, err := settleProjects(cmd, home, threads, remote)
 	if err == nil || !strings.Contains(err.Error(), "has not been seen before") {
 		t.Fatalf("a new project must not reach a remote gateway: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestSettleProjectsRecordsANewProjectOnALocalRun(t *testing.T) {
 	threads := []trace.Thread{{ID: "th-1", ProjectHint: "/Users/dev/brand-new"}}
 	local := config.Gateway{IsLocal: true}
 	cmd, _, stderr := newTestCmd(t)
-	if err := settleProjects(cmd, home, threads, local); err != nil {
+	if _, err := settleProjects(cmd, home, threads, local); err != nil {
 		t.Fatalf("a local run cannot leak, so it must not block: %v", err)
 	}
 	if !strings.Contains(stderr.String(), "recorded as local") {
@@ -109,7 +109,7 @@ func TestSettleProjectsStaysQuietForAnEstablishedProject(t *testing.T) {
 	}
 	cmd, _, stderr := newTestCmd(t)
 	threads := []trace.Thread{{ID: "th-1", ProjectHint: "/Users/dev/known"}}
-	if err := settleProjects(cmd, home, threads, config.Gateway{IsLocal: false}); err != nil {
+	if _, err := settleProjects(cmd, home, threads, config.Gateway{IsLocal: false}); err != nil {
 		t.Fatalf("a confirmed remote project may be sent: %v", err)
 	}
 	if strings.Contains(stderr.String(), "not seen before") {
@@ -196,5 +196,73 @@ func writeFrictionSessionAt(t *testing.T, home, project, threadID string) {
 	}
 	if err := os.WriteFile(frictionSessionPath(home), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatalf("write session: %v", err)
+	}
+}
+
+func TestSettleProjectsWithholdsAConfirmedLocalProjectInARemoteRun(t *testing.T) {
+	home := setupHome(t)
+	if _, errOut, err := runCLI(t, "projects", "confirm", "/Users/dev/client-work", "--privacy", "local"); err != nil {
+		t.Fatalf("confirm: %v (%s)", err, errOut)
+	}
+	threads := []trace.Thread{{ID: "th-1", ProjectHint: "/Users/dev/client-work"}}
+	cmd, _, _ := newTestCmd(t)
+	withheld, err := settleProjects(cmd, home, threads, config.Gateway{IsLocal: false})
+	if err != nil {
+		t.Fatalf("a confirmed lock must not stop the run for every other project: %v", err)
+	}
+	if !withheld["/Users/dev/client-work"] {
+		t.Fatalf("the lock must be reported so the caller can drop the threads: %+v", withheld)
+	}
+}
+
+func TestFilterWithheldThreadsDropsLoudlyAndKeepsTheRest(t *testing.T) {
+	threads := []trace.Thread{
+		{ID: "th-local", ProjectHint: "/Users/dev/client-work"},
+		{ID: "th-remote", ProjectHint: "/Users/dev/oss-work"},
+		{ID: "th-local-2", ProjectHint: "/Users/dev/client-work"},
+		{ID: "th-unattributed"},
+	}
+	withheld := map[string]bool{"/Users/dev/client-work": true}
+	cmd, _, stderr := newTestCmd(t)
+	kept, report := filterWithheldThreads(cmd, threads, withheld)
+	if len(kept) != 2 {
+		t.Fatalf("only the locked project's threads are dropped: %+v", kept)
+	}
+	for _, thread := range kept {
+		if thread.ProjectHint == "/Users/dev/client-work" {
+			t.Fatalf("a locked thread survived the filter: %+v", thread)
+		}
+	}
+	if len(report) != 1 || report[0].Threads != 2 || report[0].Project != "/Users/dev/client-work" {
+		t.Fatalf("the disclosure must count what the lock cost: %+v", report)
+	}
+	out := stderr.String()
+	if !strings.Contains(out, "withheld 2 thread(s)") || !strings.Contains(out, "never leaves this machine") {
+		t.Fatalf("a quiet absence reads as a clean week; the filter must disclose: %q", out)
+	}
+}
+
+func TestFilterWithheldThreadsHonorsTheUnattributedSentinel(t *testing.T) {
+	threads := []trace.Thread{
+		{ID: "th-unattributed"},
+		{ID: "th-attributed", ProjectHint: "/Users/dev/oss-work"},
+	}
+	withheld := map[string]bool{projects.Unattributed: true}
+	cmd, _, _ := newTestCmd(t)
+	kept, _ := filterWithheldThreads(cmd, threads, withheld)
+	if len(kept) != 1 || kept[0].ID != "th-attributed" {
+		t.Fatalf("unattributed threads withhold under their sentinel: %+v", kept)
+	}
+}
+
+func TestFilterWithheldThreadsIsANoOpWithoutLocks(t *testing.T) {
+	threads := []trace.Thread{{ID: "th-1", ProjectHint: "/Users/dev/oss-work"}}
+	cmd, _, stderr := newTestCmd(t)
+	kept, report := filterWithheldThreads(cmd, threads, nil)
+	if len(kept) != 1 || len(report) != 0 {
+		t.Fatalf("no locks means no filtering: %+v", kept)
+	}
+	if stderr.String() != "" {
+		t.Fatalf("no locks means nothing to disclose: %q", stderr.String())
 	}
 }

@@ -229,6 +229,18 @@ func runProjectAudit(ctx context.Context, cmd *cobra.Command, cfg *config.Config
 			fmt.Fprintf(cmd.ErrOrStderr(), "  %s: no thread of this project in the window; nothing recorded\n", target.root)
 			continue
 		}
+		// The first-seen privacy gate is not part of the skip: even though every
+		// kept thread belongs to this project, the judge is still a remote-capable
+		// gateway, and a project confirmed local must never reach it.
+		settleWithheld, err := settleProjects(cmd, home, kept, cfg.Gateways[cfg.Routing.TraceExtractor], cfg.Gateways[cfg.Routing.CollisionEngine])
+		if err != nil {
+			return err
+		}
+		kept, _ = filterWithheldThreads(cmd, kept, settleWithheld)
+		if len(kept) == 0 {
+			fmt.Fprintf(cmd.ErrOrStderr(), "  %s: every thread withheld by the privacy lock; nothing recorded\n", target.root)
+			continue
+		}
 		// 设计规格 §13.1: the prescreen gate is skipped in project mode, and the
 		// reason is load-bearing — project membership (thread.ProjectHint under
 		// the project root) is a far stronger relevance signal than anything a

@@ -482,12 +482,24 @@ type Report struct {
 	Rejected           []Rejected         `json:"rejected"`
 	SuppressedByCap    int                `json:"suppressed_by_cap"`
 	SuppressedByReview []Suppressed       `json:"suppressed_by_review,omitempty"`
+	// WithheldLocalProjects names the confirmed-local projects whose threads a
+	// remote run dropped before any egress. It is a disclosure, not a result:
+	// without it a patrol blind to half the user's work reads as a quiet week.
+	WithheldLocalProjects []WithheldProject `json:"withheld_local_projects,omitempty"`
 	// Recurrences names earlier guardrails this run saw fail again. The caller
 	// fills it: the tracker lives in state/outcomes.jsonl, which the pipeline
 	// itself must not know about.
 	Recurrences []Recurrence `json:"recurrences,omitempty"`
 	Usage       llm.Usage    `json:"usage"`
 	Warnings    []string     `json:"warnings,omitempty"`
+}
+
+// WithheldProject counts the threads one confirmed-local project kept home in
+// a remote run. The count is the disclosure: zero means the lock cost nothing,
+// anything else is the size of the blind spot the user chose.
+type WithheldProject struct {
+	Project string `json:"project"`
+	Threads int    `json:"threads"`
 }
 
 // Recurrence is a previously applied guardrail whose friction came back.

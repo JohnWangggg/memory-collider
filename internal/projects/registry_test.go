@@ -115,18 +115,33 @@ func TestSettleRecordsUnknownProjectsOnALocalRun(t *testing.T) {
 	}
 }
 
-func TestSettleRefusesARemoteGatewayForALocalProject(t *testing.T) {
+func TestSettleWithholdsALocalProjectInARemoteRun(t *testing.T) {
 	home := t.TempDir()
 	registry, _ := Load(home)
 	if err := registry.Confirm("/Users/dev/client-work", Local, "cli", ""); err != nil {
 		t.Fatalf("confirm: %v", err)
 	}
-	_, err := Settle(registry, []string{"/Users/dev/client-work"}, true)
-	if err == nil || !strings.Contains(err.Error(), "confirmed local-locked") {
-		t.Fatalf("a local-locked project must not go remote: %v", err)
+	verdicts, err := Settle(registry, []string{"/Users/dev/client-work"}, true)
+	if err != nil {
+		t.Fatalf("a confirmed lock is settled already, so the run must not stop: %v", err)
 	}
-	if !strings.Contains(err.Error(), "collider projects confirm") {
-		t.Fatalf("the error must name the override: %v", err)
+	if len(verdicts) != 1 || !verdicts[0].Withheld {
+		t.Fatalf("a local-locked project in a remote run must be marked withheld: %+v", verdicts)
+	}
+}
+
+func TestSettleDoesNotWithholdALocalProjectInALocalRun(t *testing.T) {
+	home := t.TempDir()
+	registry, _ := Load(home)
+	if err := registry.Confirm("/Users/dev/client-work", Local, "cli", ""); err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	verdicts, err := Settle(registry, []string{"/Users/dev/client-work"}, false)
+	if err != nil {
+		t.Fatalf("a local run cannot leak: %v", err)
+	}
+	if len(verdicts) != 1 || verdicts[0].Withheld {
+		t.Fatalf("nothing leaves on a local run, so nothing is withheld: %+v", verdicts)
 	}
 }
 
