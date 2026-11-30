@@ -1,0 +1,296 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/schedule"
+)
+
+func TestScheduleInstallWritesALoadableAgent(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the launchd branch only exists on darwin")
+	}
+	home := compiledHome(t)
+	// The plist must land under a user home, not the Memory Collider home: launchd
+	// only scans ~/Library/LaunchAgents. Redirect that home so the test never
+	// enrolls a job in the developer's own session.
+	userHome := t.TempDir()
+	previousHome := userHomeDir
+	userHomeDir = func() (string, error) { return userHome, nil }
+	defer func() { userHomeDir = previousHome }()
+
+	var calls [][]string
+	previous := schedulerRunner
+	schedulerRunner = func(name string, args ...string) (string, error) {
+		calls = append(calls, append([]string{name}, args...))
+		if name == "launchctl" && len(args) > 0 && args[0] == "unload" {
+			// The first install has nothing loaded; launchctl complains and the
+			// install must carry on to the load.
+			return "", errors.New("Could not find specified service")
+		}
+		return "", nil
+	}
+	defer func() { schedulerRunner = previous }()
+
+	out, errOut, err := runCLI(t, "--home", home, "schedule", "install", "--interval", "daily", "--hour", "3")
+	if err != nil {
+		t.Fatalf("install: %v (%s)", err, errOut)
+	}
+	plistPath := schedule.PlistPath(userHome)
+	raw, readErr := os.ReadFile(plistPath)
+	if readErr != nil {
+		t.Fatalf("the agent file must exist: %v", readErr)
+	}
+	body := string(raw)
+	for _, want := range []string{"com.memory-collider.patrol", "<key>Hour</key>", "<integer>3</integer>", "patrol", "--home", home} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("plist missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "Weekday") {
+		t.Fatal("a daily agent must not be pinned to one weekday")
+	}
+	if !strings.Contains(out, "installed ") || !strings.Contains(out, "next run: ") {
+		t.Fatalf("install must report what it did: %q", out)
+	}
+	loaded := false
+	for _, call := range calls {
+		if len(call) >= 2 && call[0] == "launchctl" && call[1] == "load" {
+			loaded = true
+		}
+	}
+	if !loaded {
+		t.Fatalf("the agent must be loaded, calls = %v", calls)
+	}
+}
+
+func TestScheduleInstallRefusesABadIntervalOrHour(t *testing.T) {
+	home := compiledHome(t)
+	if _, _, err := runCLI(t, "--home", home, "schedule", "install", "--interval", "hourly"); err == nil {
+		t.Fatal("hourly is not a supported interval")
+	}
+	if _, _, err := runCLI(t, "--home", home, "schedule", "install", "--hour", "24"); err == nil {
+		t.Fatal("hour 24 does not exist")
+	}
+}
+
+func TestScheduleStatusSaysWhenNothingIsInstalled(t *testing.T) {
+	home := compiledHome(t)
+	userHome := t.TempDir()
+	previousHome := userHomeDir
+	userHomeDir = func() (string, error) { return userHome, nil }
+	defer func() { userHomeDir = previousHome }()
+	previous := schedulerRunner
+	schedulerRunner = func(string, ...string) (string, error) { return "", errors.New("not loaded") }
+	defer func() { schedulerRunner = previous }()
+
+	out, _, err := runCLI(t, "--home", home, "schedule", "status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if runtime.GOOS == "darwin" && !strings.Contains(out, "not installed") {
+		t.Fatalf("status must name the absence: %q", out)
+	}
+}
+
+func TestScheduleRemoveDeletesTheAgent(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the launchd branch only exists on darwin")
+	}
+	home := compiledHome(t)
+	userHome := t.TempDir()
+	previousHome := userHomeDir
+	userHomeDir = func() (string, error) { return userHome, nil }
+	defer func() { userHomeDir = previousHome }()
+	previous := schedulerRunner
+	schedulerRunner = func(string, ...string) (string, error) { return "", nil }
+	defer func() { schedulerRunner = previous }()
+
+	if _, _, err := runCLI(t, "--home", home, "schedule", "install"); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if _, err := os.Stat(schedule.PlistPath(userHome)); err != nil {
+		t.Fatalf("expected the agent file: %v", err)
+	}
+	out, _, err := runCLI(t, "--home", home, "schedule", "remove")
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if !strings.Contains(out, "removed ") {
+		t.Fatalf("remove must say so: %q", out)
+	}
+	if _, err := os.Stat(schedule.PlistPath(userHome)); !os.IsNotExist(err) {
+		t.Fatalf("the agent file must be gone: %v", err)
+	}
+	_ = filepath.Join(home, "reports")
+}
+
+// The Windows branch is unreachable behind runtime.GOOS on this host, so these
+// tests call the three entry points directly with the schtasks seam replaced.
+// That is the difference between "it compiles for Windows" and "the argv is right".
+
+func windowsHome(t *testing.T) string {
+	t.Helper()
+	return t.TempDir()
+}
+
+func specForWindows(t *testing.T) schedule.Spec {
+	t.Helper()
+	return schedule.Spec{
+		Binary:   `C:\Program Files\Memory Collider\collider.exe`,
+		Home:     `C:\Users\me\.memory-collider`,
+		Days:     7,
+		Interval: "weekly",
+		Hour:     9,
+		Extra:    []string{"--limit", "20"},
+	}
+}
+
+func TestWindowsInstallWritesTheWrapperThenFilesTheTask(t *testing.T) {
+	home := windowsHome(t)
+	var calls [][]string
+	previous := schedulerRunner
+	schedulerRunner = func(name string, args ...string) (string, error) {
+		calls = append(calls, append([]string{name}, args...))
+		return "", nil
+	}
+	defer func() { schedulerRunner = previous }()
+
+	cmd, out, _ := newTestCmd(t)
+	if err := installWindowsSchedule(cmd, home, specForWindows(t), false); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	scriptPath := schedule.WindowsScriptPath(home)
+	body, err := os.ReadFile(scriptPath)
+	if err != nil {
+		t.Fatalf("wrapper must be on disk for the task to run: %v", err)
+	}
+	if !strings.Contains(string(body), "patrol --home") {
+		t.Fatalf("wrapper must run patrol:\n%s", body)
+	}
+	if len(calls) != 1 || calls[0][0] != "schtasks" {
+		t.Fatalf("exactly one schtasks call, got %v", calls)
+	}
+	if !argvHas(calls[0], "/tn", schedule.TaskName) || !argvHas(calls[0], "/tr", `"`+scriptPath+`"`) {
+		t.Fatalf("task must be filed against the wrapper, got %v", calls[0])
+	}
+	if !strings.Contains(out.String(), schedule.TaskName) {
+		t.Fatalf("install must report the task name: %s", out.String())
+	}
+}
+
+func TestWindowsInstallDoesNotFileATaskWhenTheWrapperCannotBeWritten(t *testing.T) {
+	// A path that cannot exist: a file where the directory should be.
+	home := filepath.Join(t.TempDir(), "blocked")
+	if err := os.WriteFile(home, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	previous := schedulerRunner
+	schedulerRunner = func(name string, args ...string) (string, error) {
+		calls = append(calls, append([]string{name}, args...))
+		return "", nil
+	}
+	defer func() { schedulerRunner = previous }()
+
+	cmd, _, _ := newTestCmd(t)
+	if err := installWindowsSchedule(cmd, home, specForWindows(t), false); err == nil {
+		t.Fatal("a wrapper that could not be written must fail the install")
+	}
+	if len(calls) != 0 {
+		t.Fatalf("a task pointing at a missing wrapper would fail silently every run: %v", calls)
+	}
+}
+
+func TestWindowsInstallDryRunTouchesNothing(t *testing.T) {
+	home := windowsHome(t)
+	previous := schedulerRunner
+	schedulerRunner = func(name string, args ...string) (string, error) {
+		t.Fatalf("dry run must not call %s", name)
+		return "", nil
+	}
+	defer func() { schedulerRunner = previous }()
+
+	cmd, out, _ := newTestCmd(t)
+	if err := installWindowsSchedule(cmd, home, specForWindows(t), true); err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	if _, err := os.Stat(schedule.WindowsScriptPath(home)); !os.IsNotExist(err) {
+		t.Fatal("dry run must not write the wrapper")
+	}
+	if !strings.Contains(out.String(), "schtasks") || !strings.Contains(out.String(), "/create") {
+		t.Fatalf("dry run must print the command it would run: %s", out.String())
+	}
+}
+
+func TestWindowsStatusSeparatesAMissingTaskFromAMissingWrapper(t *testing.T) {
+	home := windowsHome(t)
+	previous := schedulerRunner
+	schedulerRunner = func(name string, args ...string) (string, error) {
+		return "", errors.New("ERROR: The system cannot find the file specified.")
+	}
+	defer func() { schedulerRunner = previous }()
+
+	cmd, out, _ := newTestCmd(t)
+	if err := statusWindowsSchedule(cmd, home); err != nil {
+		t.Fatalf("an unregistered task is a normal state: %v", err)
+	}
+	got := out.String()
+	if !strings.Contains(got, "absent") || !strings.Contains(got, "never ran") || !strings.Contains(got, "not registered") {
+		t.Fatalf("status must name all three facts, got:\n%s", got)
+	}
+}
+
+func TestWindowsRemoveIsSafeBeforeTheTaskEverExisted(t *testing.T) {
+	home := windowsHome(t)
+	previous := schedulerRunner
+	schedulerRunner = func(name string, args ...string) (string, error) {
+		return "", errors.New("ERROR: The system cannot find the file specified.")
+	}
+	defer func() { schedulerRunner = previous }()
+
+	cmd, out, errOut := newTestCmd(t)
+	if err := removeWindowsSchedule(cmd, home); err != nil {
+		t.Fatalf("remove on a clean machine must succeed: %v", err)
+	}
+	if !strings.Contains(errOut.String(), "warn: schtasks delete") {
+		t.Fatalf("the failed delete must be reported, got %q", errOut.String())
+	}
+	if !strings.Contains(out.String(), "removed task") {
+		t.Fatalf("remove must confirm, got %q", out.String())
+	}
+}
+
+func TestWindowsRemoveDeletesTheWrapper(t *testing.T) {
+	home := windowsHome(t)
+	if err := writePrivateFile(schedule.WindowsScriptPath(home), []byte("@echo off\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	previous := schedulerRunner
+	schedulerRunner = func(name string, args ...string) (string, error) { return "", nil }
+	defer func() { schedulerRunner = previous }()
+
+	cmd, _, _ := newTestCmd(t)
+	if err := removeWindowsSchedule(cmd, home); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if _, err := os.Stat(schedule.WindowsScriptPath(home)); !os.IsNotExist(err) {
+		t.Fatal("a wrapper left behind would keep the old schedule visible to a human")
+	}
+}
+
+// argvHas reports whether the flag/value pair appears in one argv, which is what
+// `schtasks /tr "<path>"` has to say for the task to point at the wrapper.
+func argvHas(argv []string, flag, value string) bool {
+	for index := 0; index+1 < len(argv); index++ {
+		if argv[index] == flag && argv[index+1] == value {
+			return true
+		}
+	}
+	return false
+}

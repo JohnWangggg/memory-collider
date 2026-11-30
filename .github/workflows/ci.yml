@@ -1,0 +1,124 @@
+name: ci
+
+# The gate that decides whether a commit is releasable. Every step here is a
+# command a maintainer runs by hand, in the same order, so a red CI run is always
+# reproducible locally.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # gofmt and vet are separate steps because they are the two failures a
+      # reader can fix in seconds, and burying them inside `go test` output wastes
+      # that.
+      - name: gofmt
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l internal cmd)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt needed: $unformatted"
+            exit 1
+          fi
+      - name: vet
+        run: go vet ./...
+      # -race on the supported test matrix: the transaction layer and the run lock are
+      # the parts whose bugs only appear when two goroutines touch them at once.
+      # Windows remains a cross-compile target, not a full test target yet: the
+      # suite still carries Unix path and permission assumptions that must be fixed
+      # honestly rather than hidden by a green checkmark.
+      - name: test
+        run: go test -race -count=1 ./...
+      # The prototype is the reference implementation of the five redlines; a
+      # change that breaks it means the Go pipeline and the design document have
+      # parted ways.
+      - name: phase0 reference pipeline
+        run: python3 -m unittest discover -s phase0 -p "test_*.py"
+      # Mock mode costs nothing and asserts the same 5 redlines the live run does.
+      # A live run is deliberately not in CI: it spends money and its pass rate
+      # depends on a remote model, which is not a property of the commit.
+      - name: golden set (mock)
+        run: go run ./cmd/collider eval
+      - name: bloat set (mock)
+        run: go run ./cmd/collider eval --bloat
+
+  hygiene:
+    name: public hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # This is the privacy equivalent of a compile error: real session artifacts
+      # and personal paths must fail before any release or PR merge, not after.
+      - run: scripts/check_public_hygiene.sh
+
+  cross:
+    name: cross-compile
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {goos: linux, goarch: amd64}
+          - {goos: linux, goarch: arm64}
+          - {goos: darwin, goarch: arm64}
+          - {goos: windows, goarch: amd64}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The scheduler and notifier are per-OS files; a build that only succeeds on
+      # the author's machine is the failure this job exists for.
+      - name: build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: go build -o /dev/null ./cmd/collider
+
+  vuln:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      # Pinned: an unpinned vulncheck turns a green history red on someone else's
+      # release schedule.
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - run: govulncheck ./...
+
+  schema:
+    name: json contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Every --json command must emit exactly one parseable document. It is cheap
+      # here and it is the contract scripts depend on.
+      - run: go test ./internal/cli/ -count=1 -run 'JSON'

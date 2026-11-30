@@ -1,0 +1,24 @@
+# Build output
+/collider
+/memory-collider
+/bin/
+/dist/
+
+# Per-machine state: never commit a user's config, keys or ledgers
+.memory-collider/
+*.local.yaml
+
+# Editor / OS noise
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Go
+*.test
+*.out

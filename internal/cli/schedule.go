@@ -1,0 +1,218 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/johnwangggg/memory-collider/internal/schedule"
+)
+
+// userHomeDir is the seam tests replace with a temp dir: a test that installed a
+// real launchd agent would leave a job behind in the developer's own session.
+var userHomeDir = os.UserHomeDir
+
+// schedulerRunner is the seam tests replace: installing an agent must not enroll
+// a real launchd job or rewrite the developer's crontab during `go test`.
+var schedulerRunner = func(name string, args ...string) (string, error) {
+	out, err := exec.Command(name, args...).CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+func newScheduleCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "schedule",
+		Short: "Register a recurring `collider patrol` with launchd, cron or Task Scheduler",
+		Long: "Write the timer that runs `collider patrol` unattended. macOS gets a launchd\n" +
+			"agent under ~/Library/LaunchAgents, Linux a crontab line, and Windows a\n" +
+			"Task Scheduler job running a generated .cmd wrapper. Nothing is applied by\n" +
+			"a patrol: it surfaces work for a human.",
+	}
+	cmd.AddCommand(newScheduleInstallCmd(), newScheduleStatusCmd(), newScheduleRemoveCmd())
+	return cmd
+}
+
+func newScheduleInstallCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "install",
+		Short: "Write and load the timer",
+		RunE:  runScheduleInstall,
+	}
+	cmd.Flags().String("interval", "weekly", "daily or weekly")
+	cmd.Flags().Int("hour", 9, "local hour (0-23) the patrol should start")
+	cmd.Flags().Int("days", 7, "trace window handed to `collider patrol`")
+	cmd.Flags().Bool("dry-run", false, "print the artifact instead of writing it")
+	return cmd
+}
+
+func newScheduleStatusCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Show whether a timer is installed and when it next runs",
+		RunE:  runScheduleStatus,
+	}
+}
+
+func newScheduleRemoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove",
+		Short: "Unload and delete the timer",
+		RunE:  runScheduleRemove,
+	}
+}
+
+// buildSpec assembles the patrol the scheduler will run. The binary path is
+// resolved, never assumed: a scheduler has no PATH from this shell.
+func buildSpec(cmd *cobra.Command, home string) (schedule.Spec, error) {
+	interval, _ := cmd.Flags().GetString("interval")
+	if !schedule.ValidInterval(interval) {
+		return schedule.Spec{}, withCode(2, "interval must be daily or weekly, got %q", interval)
+	}
+	hour, _ := cmd.Flags().GetInt("hour")
+	if hour < 0 || hour > 23 {
+		return schedule.Spec{}, withCode(2, "hour must be 0-23, got %d", hour)
+	}
+	days, _ := cmd.Flags().GetInt("days")
+	binary, err := os.Executable()
+	if err != nil {
+		return schedule.Spec{}, withCode(2, "cannot resolve this binary's path: %v", err)
+	}
+	if resolved, err := filepath.Abs(binary); err == nil {
+		binary = resolved
+	}
+	return schedule.Spec{Binary: binary, Home: home, Days: days, Interval: interval, Hour: hour}, nil
+}
+
+func runScheduleInstall(cmd *cobra.Command, _ []string) error {
+	_, home, err := loadConfig(cmd)
+	if err != nil {
+		return err
+	}
+	spec, err := buildSpec(cmd, home)
+	if err != nil {
+		return err
+	}
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	out := cmd.OutOrStdout()
+
+	if runtime.GOOS == "windows" {
+		return installWindowsSchedule(cmd, home, spec, dryRun)
+	}
+	if runtime.GOOS != "darwin" {
+		// A crontab is the user's own file: printing the exact line is honest, and
+		// silently appending to it would be the sort of side effect nobody finds.
+		fmt.Fprintln(out, "add this line to your crontab (`crontab -e`):")
+		fmt.Fprintln(out)
+		fmt.Fprintln(out, spec.CronLine())
+		return nil
+	}
+
+	userHome, homeErr := userHomeDir()
+	if homeErr != nil {
+		return withCode(2, "cannot resolve the user home launchd scans: %v", homeErr)
+	}
+	plistPath := schedule.PlistPath(userHome)
+	content := spec.Plist(schedule.LogPath(home))
+	if dryRun {
+		fmt.Fprintf(out, "# %s\n%s", plistPath, content)
+		return nil
+	}
+	if err := writePrivateFile(plistPath, []byte(content)); err != nil {
+		return withCode(1, "write %s: %v", plistPath, err)
+	}
+	if err := os.Chmod(plistPath, 0o644); err != nil {
+		return withCode(1, "chmod %s: %v", plistPath, err)
+	}
+	// load -w is idempotent: reloading an already-loaded label is what makes
+	// `install` safe to re-run after changing the hour.
+	if _, err := schedulerRunner("launchctl", "unload", plistPath); err != nil {
+		// A label that was never loaded is the normal first install; launchctl says
+		// so on stderr and the load below is what matters.
+	}
+	if _, err := schedulerRunner("launchctl", "load", "-w", plistPath); err != nil {
+		return withCode(1, "launchctl load %s: %v", plistPath, err)
+	}
+	fmt.Fprintf(out, "installed %s\n", plistPath)
+	fmt.Fprintf(out, "runs every %s at %02d:00, log: %s\n", spec.Interval, spec.Hour, schedule.LogPath(home))
+	fmt.Fprintf(out, "next run: %s\n", spec.NextRun(time.Now()).Format(time.RFC3339))
+	return nil
+}
+
+func runScheduleStatus(cmd *cobra.Command, _ []string) error {
+	_, home, err := loadConfig(cmd)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if runtime.GOOS == "windows" {
+		return statusWindowsSchedule(cmd, home)
+	}
+	if runtime.GOOS != "darwin" {
+		fmt.Fprintln(out, "cron: check `crontab -l` for a line containing `collider patrol`")
+		return nil
+	}
+	userHome, homeErr := userHomeDir()
+	if homeErr != nil {
+		return withCode(2, "cannot resolve the user home launchd scans: %v", homeErr)
+	}
+	plistPath := schedule.PlistPath(userHome)
+	info, err := os.Stat(plistPath)
+	if err != nil {
+		fmt.Fprintf(out, "not installed (%s is absent)\n", plistPath)
+		fmt.Fprintln(out, "install with: collider schedule install")
+		return nil
+	}
+	fmt.Fprintf(out, "agent:  %s\n", plistPath)
+	fmt.Fprintf(out, "wrote:  %s\n", info.ModTime().Format(time.RFC3339))
+	logPath := schedule.LogPath(home)
+	if logInfo, err := os.Stat(logPath); err == nil {
+		fmt.Fprintf(out, "log:    %s (%d bytes, last write %s)\n", logPath, logInfo.Size(), logInfo.ModTime().Format(time.RFC3339))
+	} else {
+		fmt.Fprintf(out, "log:    %s (never ran)\n", logPath)
+	}
+	loaded, err := schedulerRunner("launchctl", "list", schedule.AgentLabel)
+	if err != nil || loaded == "" {
+		fmt.Fprintln(out, "loaded: no (launchctl does not know the label)")
+		fmt.Fprintln(out, "load with: collider schedule install")
+		return nil
+	}
+	fmt.Fprintf(out, "loaded: yes\n%s\n", loaded)
+	return nil
+}
+
+func runScheduleRemove(cmd *cobra.Command, _ []string) error {
+	// No loadConfig: a broken config.yaml must not be able to keep a timer alive.
+	out := cmd.OutOrStdout()
+	if runtime.GOOS == "windows" {
+		// No loadConfig here either: removing the timer must work when the config is
+		// broken, and --home is the only input the file locations need.
+		home, err := resolveHome(cmd)
+		if err != nil {
+			return withCode(2, "%v", err)
+		}
+		return removeWindowsSchedule(cmd, home)
+	}
+	if runtime.GOOS != "darwin" {
+		fmt.Fprintln(out, "remove the `collider patrol` line from your crontab (`crontab -e`)")
+		return nil
+	}
+	userHome, homeErr := userHomeDir()
+	if homeErr != nil {
+		return withCode(2, "cannot resolve the user home launchd scans: %v", homeErr)
+	}
+	plistPath := schedule.PlistPath(userHome)
+	if _, err := schedulerRunner("launchctl", "unload", plistPath); err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "  warn: launchctl unload: %v\n", err)
+	}
+	if err := os.Remove(plistPath); err != nil && !os.IsNotExist(err) {
+		return withCode(1, "remove %s: %v", plistPath, err)
+	}
+	fmt.Fprintf(out, "removed %s\n", plistPath)
+	return nil
+}

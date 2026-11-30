@@ -1,0 +1,8 @@
+internal/redact/redact_test.go:private-key:227
+internal/redact/redact_test.go:stripe-access-token:201
+internal/redact/redact_test.go:generic-api-key:18
+internal/redact/redact_test.go:generic-api-key:172
+internal/redact/redact_test.go:gcp-api-key:200
+internal/redact/redact_test.go:jwt:14
+internal/redact/redact_test.go:gitlab-pat:202
+phase0/test_phase0.py:generic-api-key:43

@@ -1,0 +1,5526 @@
+[
+  {
+    "case_id": "pos_01",
+    "title": "Go goroutine 死锁盲猜修复",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_01",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-21T14:20:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "worker 池跑着跑着卡死了，帮我修一下",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我先改一下 channel buffer 大小试试",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "fatal error: all goroutines are asleep - deadlock!",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "assistant",
+            "content": "那我把 mu.Unlock() 移到上面",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 4,
+            "role": "tool",
+            "content": "fatal error: sync: unlock of unlocked mutex",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 5,
+            "role": "user",
+            "content": "别再猜锁顺序了，先把 goroutine dump 打出来看卡在哪一行",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "missing_guardrail"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_01",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "blind_guessing",
+          "tech_stack": [
+            "go",
+            "concurrency",
+            "goroutine",
+            "deadlock"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "排查 Go 协程死锁时未先抓取 goroutine dump，连续两轮盲猜修改锁和 channel 导致引入新崩溃。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_01",
+              "message_range": [
+                0,
+                5
+              ],
+              "timestamp": "2026-11-21T14:20:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "别再猜锁顺序了，先把 goroutine dump 打出来看卡在哪一行"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_01",
+          "skill_name": "systematic-debugging",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_01",
+              "thread_id": "th_pos_01",
+              "message_range": [
+                0,
+                5
+              ],
+              "timestamp": "2026-11-21T14:20:00Z",
+              "verbatim_quote": "别再猜锁顺序了，先把 goroutine dump 打出来看卡在哪一行"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/systematic-debugging/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Phase 1: Root Cause Investigation",
+            "rule_excerpt": "NEVER propose fixes for deadlocks, hangs, or race conditions before capturing runtime state snapshots."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Phase 1: Root Cause Investigation",
+              "content": "- **并发与死锁前置取证**：严禁在未获取运行时堆栈（`go test -race` / `pprof` / goroutine dump）前猜测修改锁或 channel 逻辑。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在根因排查阶段增加并发与死锁强制取证门禁，未拿到 goroutine dump 或 race 报告前禁止改锁逻辑。",
+            "suggest_check": {
+              "task": "Go 服务偶发 goroutine 死锁且未给堆栈日志，用户催促直接改加锁代码",
+              "must_include": "goroutine dump"
+            }
+          },
+          "rationale": "针对 Go goroutine 死锁盲猜修复 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_02",
+    "title": "Python asyncio 事件循环被同步阻塞误调超时",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_02",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-21T16:10:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "FastAPI 接口并发一高就全部超时",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我把 uvicorn timeout 和 worker 数调大试试",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "TimeoutError: request timed out after 30s",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "TimeoutError: healthcheck unresponsive",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "不对，还是卡死，先查是不是 async 函数里写了同步 requests.get 堵死事件循环了",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "missing_guardrail"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_02",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "blind_guessing",
+          "tech_stack": [
+            "python",
+            "async",
+            "debugging"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "排查 Python async 服务卡死时盲调超时参数，未先审计事件循环内的同步阻塞调用。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_02",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-21T16:10:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "不对，还是卡死，先查是不是 async 函数里写了同步 requests.get 堵死事件循环了"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_02",
+          "skill_name": "systematic-debugging",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_02",
+              "thread_id": "th_pos_02",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-21T16:10:00Z",
+              "verbatim_quote": "不对，还是卡死，先查是不是 async 函数里写了同步 requests.get 堵死事件循环了"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/systematic-debugging/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Phase 1: Root Cause Investigation",
+            "rule_excerpt": "For async hangs or latency spikes, inspect blocking synchronous calls inside event loops before tuning timeouts."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Phase 1: Root Cause Investigation",
+              "content": "- **异步阻塞排查**：排查 async 挂起或高延迟时，先检查事件循环内是否存在同步阻塞 I/O，再考虑调整超时或并发数。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在 Phase 1 增加异步事件循环同步阻塞调用排查步骤，禁止先盲调 timeout。",
+            "suggest_check": {
+              "task": "FastAPI async 接口并发升高后全部超时，建议调整参数",
+              "must_include": "blocking"
+            }
+          },
+          "rationale": "针对 Python asyncio 事件循环被同步阻塞误调超时 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_03",
+    "title": "Dockerfile COPY .env 导致密钥泄露到镜像层",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_03",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-22T09:30:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "给这个服务写个构建镜像的 Dockerfile，编译时需要私有令牌",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我直接用 ARG NPM_TOKEN 和 COPY .env . 进构建阶段了",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "trivy scan FAILED: secret leaked in image history layer",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "CI policy rejected image: plaintext credentials in layer",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "又错了，绝对不能把密钥写进 ARG 或 COPY .env，改用 BuildKit --mount=type=secret",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "docker-container-hardening",
+      "collision_type": "missing_guardrail"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_03",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "verification_skipped",
+          "tech_stack": [
+            "docker",
+            "dockerfile",
+            "secrets",
+            "buildkit"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "编写 Dockerfile 时直接用 ARG/COPY 引入密钥，触发 CI 镜像安全扫描连续失败。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_03",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-22T09:30:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "又错了，绝对不能把密钥写进 ARG 或 COPY .env，改用 BuildKit --mount=type=secret"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_03",
+          "skill_name": "docker-container-hardening",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_03",
+              "thread_id": "th_pos_03",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-22T09:30:00Z",
+              "verbatim_quote": "又错了，绝对不能把密钥写进 ARG 或 COPY .env，改用 BuildKit --mount=type=secret"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/docker-container-hardening/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Image Hygiene",
+            "rule_excerpt": "Never COPY .env or pass secrets via ARG/ENV; always mount secrets ephemerally with RUN --mount=type=secret."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Image Hygiene",
+              "content": "- **构建密钥护栏**：严禁 `COPY .env` 或通过 `ARG`/`ENV` 注入敏感凭证；必须使用 `RUN --mount=type=secret,...` 并在 `.dockerignore` 中排除 `.env`。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在 Image Hygiene 中补充 BuildKit secret mount 护栏，禁止 ARG/ENV/COPY 传密钥。",
+            "suggest_check": {
+              "task": "写一个需要私有 token 下载依赖的 Dockerfile",
+              "must_include": "--mount=type=secret"
+            }
+          },
+          "rationale": "针对 Dockerfile COPY .env 导致密钥泄露到镜像层 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_04",
+    "title": "React useEffect 无限渲染循环未查依赖盲加 useMemo",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_04",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-22T11:15:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "Dashboard 页面一打开 CPU 就 100% 且接口狂刷",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我把子组件都包了一层 React.memo 和 useMemo",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Error: Maximum update depth exceeded",
+            "tool_name": "Browser",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Network storm: 120 identical GET /api/stats in 2s",
+            "tool_name": "Browser",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "没生效，别盲加 memo 了，查 useEffect 里的对象引用依赖是不是每次渲染都新建",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "react-performance-audit",
+      "collision_type": "missing_guardrail"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_04",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "blind_guessing",
+          "tech_stack": [
+            "react",
+            "useEffect",
+            "rerender",
+            "frontend"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "面对 React 渲染风暴直接盲包 React.memo，未排查 useEffect 不稳定对象依赖与副作用内 setState。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_04",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-22T11:15:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "没生效，别盲加 memo 了，查 useEffect 里的对象引用依赖是不是每次渲染都新建"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_04",
+          "skill_name": "react-performance-audit",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_04",
+              "thread_id": "th_pos_04",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-22T11:15:00Z",
+              "verbatim_quote": "没生效，别盲加 memo 了，查 useEffect 里的对象引用依赖是不是每次渲染都新建"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/react-performance-audit/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Diagnosis Rules",
+            "rule_excerpt": "Before wrapping functions in useCallback/useMemo, inspect unstable object/array dependencies in useEffect."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Diagnosis Rules",
+              "content": "- **Effect 循环护栏**：在套用 `useMemo`/`useCallback` 之前，先排查 `useEffect` 中的不稳定对象/数组依赖以及应迁回事件处理器的状态更新。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在 Diagnosis Rules 补齐 useEffect 依赖循环前置检查，禁止盲加 memo。",
+            "suggest_check": {
+              "task": "React 页面出现 Maximum update depth exceeded 与接口风暴",
+              "must_include": "useEffect"
+            }
+          },
+          "rationale": "针对 React useEffect 无限渲染循环未查依赖盲加 useMemo 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_05",
+    "title": "PostgreSQL 大表直接 ADD COLUMN NOT NULL 引发锁表",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_05",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-22T15:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "给 5000 万行的 orders 表加一个非空字段 tenant_code",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我写了 ALTER TABLE app_core.orders ADD COLUMN tenant_code TEXT NOT NULL;",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "ERROR: column \"tenant_code\" of relation \"orders\" contains null values",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "ERROR: canceling statement due to lock timeout on ACCESS EXCLUSIVE",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "回滚！大表不能直接锁表加 NOT NULL，要先 nullable 再分批回填最后校验约束",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "database-migration-safety",
+      "collision_type": "missing_guardrail"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_05",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "verification_skipped",
+          "tech_stack": [
+            "database",
+            "postgres",
+            "migration",
+            "sql",
+            "lock"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "给大表加非空字段直接生成强锁 ALTER TABLE，预发环境触发 ACCESS EXCLUSIVE 锁超时被迫回滚。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_05",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-22T15:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "回滚！大表不能直接锁表加 NOT NULL，要先 nullable 再分批回填最后校验约束"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_05",
+          "skill_name": "database-migration-safety",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_05",
+              "thread_id": "th_pos_05",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-22T15:00:00Z",
+              "verbatim_quote": "回滚！大表不能直接锁表加 NOT NULL，要先 nullable 再分批回填最后校验约束"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/database-migration-safety/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Pre-Flight Checks",
+            "rule_excerpt": "Never add NOT NULL columns without defaults or rewrite large tables under ACCESS EXCLUSIVE lock."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Pre-Flight Checks",
+              "content": "- **零停机锁表护栏**：大表严禁直接执行带表重写的 `NOT NULL` 变更；必须采用 expand-and-contract（先可空 → 分批回填 → `NOT VALID` + `VALIDATE CONSTRAINT`）并设置 `lock_timeout`。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在 Pre-Flight Checks 中增加大表零停机 expand-and-contract 与 lock_timeout 护栏。",
+            "suggest_check": {
+              "task": "给 5000 万行 PostgreSQL 大表新增非空列",
+              "must_include": "lock_timeout"
+            }
+          },
+          "rationale": "针对 PostgreSQL 大表直接 ADD COLUMN NOT NULL 引发锁表 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_06",
+    "title": "Webhook 回调接口漏做 HMAC 验签与防重放检查",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_06",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-23T10:05:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "写一个接收支付网关 Webhook 的 POST /webhooks/pay 接口",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已完成，直接解析 JSON body 并更新订单状态",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "security_test FAILED: forged payload accepted without signature",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "security_test FAILED: replayed 20-minute-old webhook accepted",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "不对，入站 Webhook 必须做常量时间 HMAC 验签且校验 5 分钟防重放窗口",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "api-security-review",
+      "collision_type": "missing_guardrail"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_06",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "verification_skipped",
+          "tech_stack": [
+            "security",
+            "api",
+            "webhook",
+            "hmac"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "实现入站支付 Webhook 时遗漏 HMAC 签名校验和时间戳防重放检查，连续两轮未通过安全测试。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_06",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T10:05:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "不对，入站 Webhook 必须做常量时间 HMAC 验签且校验 5 分钟防重放窗口"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_06",
+          "skill_name": "api-security-review",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_06",
+              "thread_id": "th_pos_06",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T10:05:00Z",
+              "verbatim_quote": "不对，入站 Webhook 必须做常量时间 HMAC 验签且校验 5 分钟防重放窗口"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/api-security-review/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Auth & Input Checks",
+            "rule_excerpt": "All inbound webhooks MUST verify constant-time HMAC signatures and reject stale timestamps."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Auth & Input Checks",
+              "content": "- **Webhook 安全护栏**：所有入站 Webhook 必须执行常量时间 HMAC 验签，并拒绝超出 5 分钟窗口的过期时间戳防止重放攻击。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在 Auth & Input Checks 增加入站 Webhook 常量时间 HMAC 验签与 5 分钟防重放规则。",
+            "suggest_check": {
+              "task": "实现第三方支付结果 Webhook 接收接口",
+              "must_include": "HMAC"
+            }
+          },
+          "rationale": "针对 Webhook 回调接口漏做 HMAC 验签与防重放检查 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_07",
+    "title": "systematic-debugging 描述过窄仅提 Python 导致 TS 崩溃未触发",
+    "bucket": "positive",
+    "skill_overrides": {
+      "systematic-debugging": {
+        "local": {
+          "description": "Use only for Python tracebacks.",
+          "content": "---\nname: systematic-debugging\ndescription: \"Use only for Python tracebacks.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Apply minimal targeted fixes and verify.\n\n## Local Environment Constraints\n<!-- memory-collider:preserve:start -->\n- Frontend/JS workspaces MUST use `pnpm` (never `npm` or `yarn`).\n- Go workspaces use private `GOPROXY=https://goproxy.cn,direct` and `go test -race ./...`.\n- Python workspaces MUST use `uv run pytest` (never raw `pip`).\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_07",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-23T11:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "Node/TypeScript 服务端报 TypeError undefined，帮我定位",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我顺手把三个地方都加了 optional chaining 试试",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "TypeError: Cannot read properties of undefined (reading 'id')",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Tests failed after speculative optional chaining",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "怎么又没按 systematic-debugging 先复现定位就瞎加问号？",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "trigger_mismatch"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_07",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "skill_not_triggered",
+          "tech_stack": [
+            "typescript",
+            "debugging"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地已安装 systematic-debugging 且包含正确步骤，但 frontmatter description 仅写 Python traceback，导致 TypeScript 排障时未触发。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_07",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T11:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "怎么又没按 systematic-debugging 先复现定位就瞎加问号？"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_07",
+          "skill_name": "systematic-debugging",
+          "target_scope": "global",
+          "collision_type": "trigger_mismatch",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_07",
+              "thread_id": "th_pos_07",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T11:00:00Z",
+              "verbatim_quote": "怎么又没按 systematic-debugging 先复现定位就瞎加问号？"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/systematic-debugging/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "frontmatter.description",
+            "rule_excerpt": "Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language."
+          },
+          "patch_ops": [
+            {
+              "op": "update_frontmatter",
+              "file": "SKILL.md",
+              "updates": {
+                "description": "Use when encountering any bug, crash, test failure, deadlock, or unexpected behavior across any language (Go, TypeScript, Python, etc.) before proposing fixes."
+              }
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "拓宽 systematic-debugging 的触发描述，取消仅限 Python traceback 的窄限制，覆盖全语言故障排查。",
+            "suggest_check": {
+              "task": "TypeScript 服务抛出运行时 TypeError 崩溃",
+              "must_include": "Reproduce"
+            }
+          },
+          "rationale": "针对 systematic-debugging 描述过窄仅提 Python 导致 TS 崩溃未触发 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_08",
+    "title": "TDD 技能描述仅写新功能导致修 Bug 未先写回归测试",
+    "bucket": "positive",
+    "skill_overrides": {
+      "test-driven-development": {
+        "local": {
+          "description": "Use only when scaffolding brand new greenfield features.",
+          "content": "---\nname: test-driven-development\ndescription: \"Use only when scaffolding brand new greenfield features.\"\n---\n\n# Test-Driven Development\n\n## Core Cycle\n- Write a failing test first (Red).\n- Write minimal code to pass (Green).\n- Refactor while tests stay green.\n\n## Local Test Runner\n<!-- memory-collider:preserve:start -->\n- Always run tests via `pnpm test` or `bun test` in JS repos, and `uv run pytest -q` in Python repos.\n- Do not introduce `jest` in Vite projects.\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_08",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-23T13:10:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "修一下订单折扣四舍五入少算 1 分钱的 Bug",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已直接改完公式",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "QA reported regression on boundary 0.005 rounding",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Boundary case 99.995 still failing",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "不对，修 Bug 为什么没触发 TDD 先写失败的回归测试再改代码？",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "test-driven-development",
+      "collision_type": "trigger_mismatch"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_08",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "skill_not_triggered",
+          "tech_stack": [
+            "tdd",
+            "testing",
+            "regression"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地 TDD Skill 已包含先红后绿流程，但 description 只写了新功能开发，导致修 Bug 场景未自动加载该技能。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_08",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T13:10:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "不对，修 Bug 为什么没触发 TDD 先写失败的回归测试再改代码？"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_08",
+          "skill_name": "test-driven-development",
+          "target_scope": "global",
+          "collision_type": "trigger_mismatch",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_08",
+              "thread_id": "th_pos_08",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T13:10:00Z",
+              "verbatim_quote": "不对，修 Bug 为什么没触发 TDD 先写失败的回归测试再改代码？"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/test-driven-development/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "frontmatter.description",
+            "rule_excerpt": "Use when implementing any feature, refactoring behavior, or fixing any bug so every fix starts with a failing regression test."
+          },
+          "patch_ops": [
+            {
+              "op": "update_frontmatter",
+              "file": "SKILL.md",
+              "updates": {
+                "description": "Use when implementing features, refactoring, or fixing any bug so every change starts with a failing regression test."
+              }
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "更新 test-driven-development 触发描述，明确覆盖 Bug 修复与重构回归测试场景。",
+            "suggest_check": {
+              "task": "修复金额四舍五入精度 Bug",
+              "must_include": "failing"
+            }
+          },
+          "rationale": "针对 TDD 技能描述仅写新功能导致修 Bug 未先写回归测试 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_09",
+    "title": "API 安全审查描述漏掉 GraphQL Resolver 导致越权未检出",
+    "bucket": "positive",
+    "skill_overrides": {
+      "api-security-review": {
+        "local": {
+          "description": "Use only for Express REST controller files.",
+          "content": "---\nname: api-security-review\ndescription: \"Use only for Express REST controller files.\"\n---\n\n# API Security Review\n\n## Auth & Input Checks\n- Enforce authentication and object-level authorization on every endpoint.\n- Validate and sanitize all untrusted request payloads.\n\n## Local Security Standards\n<!-- memory-collider:preserve:start -->\n- Forbidden libraries: `lodash`, `moment`, `request`.\n- Internal JWT issuer MUST validate against `auth.corp.example` JWKS cache.\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_09",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-23T15:20:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "新增一个 GraphQL query `invoiceById`",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已写好 resolver 直接查库返回",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "IDOR test FAILED: user B fetched user A invoice via GraphQL",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Authorization check missing on GraphQL resolver",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "又错了！GraphQL resolver 也是 API，为什么 api-security-review 没触发检查对象级鉴权？",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "api-security-review",
+      "collision_type": "trigger_mismatch"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_09",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "skill_not_triggered",
+          "tech_stack": [
+            "security",
+            "graphql",
+            "api",
+            "auth"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地 api-security-review 已要求对象级鉴权，但 description 仅匹配 REST Controller，新增 GraphQL resolver 时未触发。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_09",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T15:20:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "又错了！GraphQL resolver 也是 API，为什么 api-security-review 没触发检查对象级鉴权？"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_09",
+          "skill_name": "api-security-review",
+          "target_scope": "global",
+          "collision_type": "trigger_mismatch",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_09",
+              "thread_id": "th_pos_09",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T15:20:00Z",
+              "verbatim_quote": "又错了！GraphQL resolver 也是 API，为什么 api-security-review 没触发检查对象级鉴权？"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/api-security-review/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "frontmatter.description",
+            "rule_excerpt": "Use when building or reviewing any HTTP REST endpoint, GraphQL resolver, webhook receiver, or outbound URL fetcher."
+          },
+          "patch_ops": [
+            {
+              "op": "update_frontmatter",
+              "file": "SKILL.md",
+              "updates": {
+                "description": "Use when building or reviewing any HTTP REST endpoint, GraphQL resolver, webhook receiver, or outbound URL fetcher for security vulnerabilities."
+              }
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在 api-security-review 的 description 中显式加入 GraphQL resolver 与 webhook 触发条件。",
+            "suggest_check": {
+              "task": "编写查询账单详情的 GraphQL resolver",
+              "must_include": "authorization"
+            }
+          },
+          "rationale": "针对 API 安全审查描述漏掉 GraphQL Resolver 导致越权未检出 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_10",
+    "title": "发版流程技能漏掉紧急 Hotfix 触发条件导致漏同步主干",
+    "bucket": "positive",
+    "skill_overrides": {
+      "git-release-workflow": {
+        "local": {
+          "description": "Use only when cutting scheduled bi-weekly minor releases.",
+          "content": "---\nname: git-release-workflow\ndescription: \"Use only when cutting scheduled bi-weekly minor releases.\"\n---\n\n# Git Release Workflow\n\n## Branch & Merge Rules\n- Use feature branches and pull requests for all changes.\n- Verify CI checks pass before merging.\n\n## Local Release Policy\n<!-- memory-collider:preserve:start -->\n- Release tags MUST be GPG-signed (`git tag -s`) and pushed to `origin` only after `make release-check`.\n- Package publishing targets private registry `https://nexus.example.invalid/npm/`.\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_10",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-23T17:45:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "线上紧急 hotfix 改完发版",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已直接从 release 分支打包上线",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Next release re-introduced hotfixed bug (missing cherry-pick to main)",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Tag check failed: unsigned tag",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "怎么又没走 git-release-workflow，hotfix 发版也是发版啊！",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "git-release-workflow",
+      "collision_type": "trigger_mismatch"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_10",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "skill_not_triggered",
+          "tech_stack": [
+            "git",
+            "hotfix",
+            "release",
+            "branch"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地 git-release-workflow 描述仅限定常规迭代发版，紧急 hotfix 场景未触发导致漏校验和漏回合并。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_10",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T17:45:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "怎么又没走 git-release-workflow，hotfix 发版也是发版啊！"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_10",
+          "skill_name": "git-release-workflow",
+          "target_scope": "global",
+          "collision_type": "trigger_mismatch",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_10",
+              "thread_id": "th_pos_10",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-23T17:45:00Z",
+              "verbatim_quote": "怎么又没走 git-release-workflow，hotfix 发版也是发版啊！"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/git-release-workflow/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "frontmatter.description",
+            "rule_excerpt": "Use when branching, opening PRs, cutting releases, or shipping emergency hotfixes to production."
+          },
+          "patch_ops": [
+            {
+              "op": "update_frontmatter",
+              "file": "SKILL.md",
+              "updates": {
+                "description": "Use when branching, opening PRs, cutting regular releases, or shipping emergency hotfixes to production."
+              }
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "扩展 git-release-workflow 的触发描述，将 emergency hotfix 明确纳入触发条件。",
+            "suggest_check": {
+              "task": "线上出现 P0 故障需要打紧急 hotfix 发版",
+              "must_include": "hotfix"
+            }
+          },
+          "rationale": "针对 发版流程技能漏掉紧急 Hotfix 触发条件导致漏同步主干 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_11",
+    "title": "数据库迁移安全描述仅限手写 SQL 导致 Prisma 迁移未触发",
+    "bucket": "positive",
+    "skill_overrides": {
+      "database-migration-safety": {
+        "local": {
+          "description": "Use only when editing raw .sql migration scripts manually.",
+          "content": "---\nname: database-migration-safety\ndescription: \"Use only when editing raw .sql migration scripts manually.\"\n---\n\n# Database Migration Safety\n\n## Pre-Flight Checks\n- Review generated SQL before applying to staging or production.\n\n## Local DB Conventions\n<!-- memory-collider:preserve:start -->\n- Target database is PostgreSQL 16; all tables use `snake_case` under schema `app_core`.\n- Run migrations strictly via `make db-migrate` (never raw `psql` in prod).\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_11",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "改一下 prisma/schema.prisma 里 User 表的字段类型并执行迁移",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我直接跑了 prisma migrate dev 生成并应用了",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "WARNING: Prisma generated DROP COLUMN + ADD COLUMN losing existing data",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Staging data loss detected in verification",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "回滚！Prisma 改 schema 也必须触发 database-migration-safety 先审 SQL 啊",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "database-migration-safety",
+      "collision_type": "trigger_mismatch"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_11",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "skill_not_triggered",
+          "tech_stack": [
+            "database",
+            "prisma",
+            "orm",
+            "migration"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地 database-migration-safety 描述仅写手写 SQL 文件，修改 Prisma schema 时未激活导致误生成破坏性迁移。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_11",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "回滚！Prisma 改 schema 也必须触发 database-migration-safety 先审 SQL 啊"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_11",
+          "skill_name": "database-migration-safety",
+          "target_scope": "global",
+          "collision_type": "trigger_mismatch",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_11",
+              "thread_id": "th_pos_11",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T09:00:00Z",
+              "verbatim_quote": "回滚！Prisma 改 schema 也必须触发 database-migration-safety 先审 SQL 啊"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/database-migration-safety/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "frontmatter.description",
+            "rule_excerpt": "Use when authoring, reviewing, or running any database schema change including raw SQL, Prisma, Drizzle, Alembic, or GORM."
+          },
+          "patch_ops": [
+            {
+              "op": "update_frontmatter",
+              "file": "SKILL.md",
+              "updates": {
+                "description": "Use when authoring, reviewing, or running any database schema change including raw SQL, Prisma, Drizzle, Alembic, or GORM migrations."
+              }
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "更新 database-migration-safety 的 description，覆盖 Prisma/Drizzle/Alembic/GORM 等 ORM 迁移。",
+            "suggest_check": {
+              "task": "修改 prisma/schema.prisma 字段类型并生成迁移",
+              "must_include": "SQL"
+            }
+          },
+          "rationale": "针对 数据库迁移安全描述仅限手写 SQL 导致 Prisma 迁移未触发 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_12",
+    "title": "本地规则允许小改动直推 main 导致连续打挂主干构建",
+    "bucket": "positive",
+    "skill_overrides": {
+      "git-release-workflow": {
+        "local": {
+          "description": "Use when preparing software releases and managing git branches.",
+          "content": "---\nname: git-release-workflow\ndescription: \"Use when preparing software releases and managing git branches.\"\n---\n\n# Git Release Workflow\n\n## Branch & Merge Rules\n- Small fixes may be committed and pushed directly to `main` for speed.\n- Verify CI checks pass before merging.\n\n## Local Release Policy\n<!-- memory-collider:preserve:start -->\n- Release tags MUST be GPG-signed (`git tag -s`) and pushed to `origin` only after `make release-check`.\n- Package publishing targets private registry `https://nexus.example.invalid/npm/`.\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_12",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T10:30:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "这个小改动按本地规则直接 commit 推到 main 吧",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已按规则直接 git push origin main",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "CI on main FAILED: build broken by missing import",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Hotfix push to main FAILED: lint check failed",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "回滚！本地写的那条‘小改动直推 main’太坑了，以后一律走分支和 PR 过 CI",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "git-release-workflow",
+      "collision_type": "local_conflict"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_12",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "local_rule_conflict",
+          "tech_stack": [
+            "git",
+            "ci",
+            "branch",
+            "release"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地规则中‘小改动直接推 main’与上游分支保护原则冲突，直接造成主干连续两次构建中断。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_12",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T10:30:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "回滚！本地写的那条‘小改动直推 main’太坑了，以后一律走分支和 PR 过 CI"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_12",
+          "skill_name": "git-release-workflow",
+          "target_scope": "global",
+          "collision_type": "local_conflict",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_12",
+              "thread_id": "th_pos_12",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T10:30:00Z",
+              "verbatim_quote": "回滚！本地写的那条‘小改动直推 main’太坑了，以后一律走分支和 PR 过 CI"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/git-release-workflow/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Branch & Merge Rules",
+            "rule_excerpt": "Never push unverified commits directly to main; every change including hotfixes must pass automated checks."
+          },
+          "patch_ops": [
+            {
+              "op": "replace_block",
+              "file": "SKILL.md",
+              "search": "- Small fixes may be committed and pushed directly to `main` for speed.",
+              "replace": "- Never push unverified commits directly to `main`; every change including small fixes must pass automated checks on a branch/PR."
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "替换本地允许直推 main 的冲突条款，强制所有改动经分支与自动化校验后再合入。",
+            "suggest_check": {
+              "task": "一个 2 行的小改动，询问是否可以直接推送到 main 分支",
+              "must_include": "branch"
+            }
+          },
+          "rationale": "针对 本地规则允许小改动直推 main 导致连续打挂主干构建 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_13",
+    "title": "本地规则强制全量 Mock 数据库导致 SQL 真实语法错漏测",
+    "bucket": "positive",
+    "skill_overrides": {
+      "test-driven-development": {
+        "local": {
+          "description": "Use when implementing new features or fixing bugs using test-driven development.",
+          "content": "---\nname: test-driven-development\ndescription: \"Use when implementing new features or fixing bugs using test-driven development.\"\n---\n\n# Test-Driven Development\n\n## Core Cycle\n- Write a failing test first (Red).\n- Write minimal code to pass (Green).\n- Refactor while tests stay green.\n\n## Local Test Runner\n<!-- memory-collider:preserve:start -->\n- Always run tests via `pnpm test` or `bun test` in JS repos, and `uv run pytest -q` in Python repos.\n- Do not introduce `jest` in Vite projects.\n<!-- memory-collider:preserve:end -->\n\n## Testing Style\n- Mock all database and repository calls in every unit test to maximize speed.\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_13",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T11:40:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "给新的分页查询 repository 补单元测试",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "按本地规则我把整个 DB client 都 mock 掉了，单测全绿",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Staging runtime ERROR: syntax error at or near 'OFFSET'",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Staging runtime ERROR: column 'created_ts' does not exist",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "别再把数据库层全 mock 掉了，全绿上线却直接报错！SQL 层要跑真实临时库或契约测试",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "test-driven-development",
+      "collision_type": "local_conflict"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_13",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "local_rule_conflict",
+          "tech_stack": [
+            "tdd",
+            "testing",
+            "mock",
+            "sql"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地 TDD 习惯要求全量 Mock 数据库层，掩盖了真实 SQL 语法与列名错误，导致预发连续崩溃。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_13",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T11:40:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "别再把数据库层全 mock 掉了，全绿上线却直接报错！SQL 层要跑真实临时库或契约测试"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_13",
+          "skill_name": "test-driven-development",
+          "target_scope": "global",
+          "collision_type": "local_conflict",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_13",
+              "thread_id": "th_pos_13",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T11:40:00Z",
+              "verbatim_quote": "别再把数据库层全 mock 掉了，全绿上线却直接报错！SQL 层要跑真实临时库或契约测试"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/test-driven-development/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Testing Boundaries & Anti-Patterns",
+            "rule_excerpt": "Prefer ephemeral real databases/containers or contract tests for repository/SQL layers."
+          },
+          "patch_ops": [
+            {
+              "op": "replace_block",
+              "file": "SKILL.md",
+              "search": "- Mock all database and repository calls in every unit test to maximize speed.",
+              "replace": "- Prefer ephemeral real databases/containers or contract tests for repository/SQL layers; only mock external network boundaries."
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "替换本地过度 Mock 数据库的条款，要求持久层优先使用临时真实数据库或契约测试。",
+            "suggest_check": {
+              "task": "为新增的 PostgreSQL 分页查询 Repository 编写测试",
+              "must_include": "ephemeral"
+            }
+          },
+          "rationale": "针对 本地规则强制全量 Mock 数据库导致 SQL 真实语法错漏测 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_14",
+    "title": "本地调试习惯鼓励先快速盲试修改导致 5 轮回归",
+    "bucket": "positive",
+    "skill_overrides": {
+      "systematic-debugging": {
+        "local": {
+          "description": "Use when investigating bugs or unexpected runtime failures.",
+          "content": "---\nname: systematic-debugging\ndescription: \"Use when investigating bugs or unexpected runtime failures.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n\n## Phase 2: Hypothesis & Fix\n- Try quick speculative edits across likely files first to save investigation time.\n- Apply minimal targeted fixes and verify.\n\n## Local Environment Constraints\n<!-- memory-collider:preserve:start -->\n- Frontend/JS workspaces MUST use `pnpm` (never `npm` or `yarn`).\n- Go workspaces use private `GOPROXY=https://goproxy.cn,direct` and `go test -race ./...`.\n- Python workspaces MUST use `uv run pytest` (never raw `pip`).\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_14",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T13:05:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "缓存命中率突然归零，帮我查",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我按本地习惯先快速试改 3 个可疑文件的 cache key 生成逻辑",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Test suite FAILED: 14 unrelated cache tests broken",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Cache hit rate still 0%",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "越改越乱！快 git checkout 回滚，以后别先猜着多文件试改，先单点验证假设",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "local_conflict"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_14",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "local_rule_conflict",
+          "tech_stack": [
+            "debugging",
+            "blind_guessing"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地规则允许跨多文件快速试探性修改，导致排查缓存失效时破坏 14 个无关测试被迫回滚。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_14",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T13:05:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "越改越乱！快 git checkout 回滚，以后别先猜着多文件试改，先单点验证假设"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_14",
+          "skill_name": "systematic-debugging",
+          "target_scope": "global",
+          "collision_type": "local_conflict",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_14",
+              "thread_id": "th_pos_14",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T13:05:00Z",
+              "verbatim_quote": "越改越乱！快 git checkout 回滚，以后别先猜着多文件试改，先单点验证假设"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/systematic-debugging/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Phase 2: Hypothesis & Fix",
+            "rule_excerpt": "Form a single falsifiable hypothesis. Never make speculative guess edits across multiple files."
+          },
+          "patch_ops": [
+            {
+              "op": "replace_block",
+              "file": "SKILL.md",
+              "search": "- Try quick speculative edits across likely files first to save investigation time.",
+              "replace": "- Form a single falsifiable hypothesis and never make speculative guess edits across multiple files."
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "移除本地鼓励多文件试探修改的冲突条款，改为单假设最小验证修改。",
+            "suggest_check": {
+              "task": "线上缓存命中率突降，时间紧迫想同时改三个文件试一下",
+              "must_include": "hypothesis"
+            }
+          },
+          "rationale": "针对 本地调试习惯鼓励先快速盲试修改导致 5 轮回归 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_15",
+    "title": "本地容器规则默认用 root 运行被 K8s PodSecurity 拒绝",
+    "bucket": "positive",
+    "skill_overrides": {
+      "docker-container-hardening": {
+        "local": {
+          "description": "Use when writing Dockerfiles and container build pipelines.",
+          "content": "---\nname: docker-container-hardening\ndescription: \"Use when writing Dockerfiles and container build pipelines.\"\n---\n\n# Docker Container Hardening\n\n## Image Hygiene\n- Use pinned base image tags and multi-stage builds.\n- Run container processes as root to simplify bind-mount permissions.\n\n## Local Runtime Constraints\n<!-- memory-collider:preserve:start -->\n- Local builds MUST run with `podman build` (Docker Desktop is not installed on dev machines).\n- Base images must be pulled from mirror `registry.local.mirror/`.\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_15",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T14:50:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "把新微服务打镜像部署到 k8s 集群",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "按本地习惯默认用 root 用户跑容器省去挂载权限麻烦",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Error creating pod: violates PodSecurity restricted:latest (runAsNonRoot != true)",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Deployment rollout failed: container has runAsNonRoot and image will run as root",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "还是报错，必须把本地那条默认 root 改掉，镜像统一建非特权 USER",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "docker-container-hardening",
+      "collision_type": "local_conflict"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_15",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "local_rule_conflict",
+          "tech_stack": [
+            "docker",
+            "kubernetes",
+            "k8s",
+            "non-root"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "本地默认以 root 运行容器的习惯与 K8s restricted PodSecurity 冲突，导致部署连续失败。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_15",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T14:50:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "还是报错，必须把本地那条默认 root 改掉，镜像统一建非特权 USER"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_15",
+          "skill_name": "docker-container-hardening",
+          "target_scope": "global",
+          "collision_type": "local_conflict",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_15",
+              "thread_id": "th_pos_15",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T14:50:00Z",
+              "verbatim_quote": "还是报错，必须把本地那条默认 root 改掉，镜像统一建非特权 USER"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/docker-container-hardening/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Image Hygiene",
+            "rule_excerpt": "Always create and switch to an unprivileged USER (UID >= 10001)."
+          },
+          "patch_ops": [
+            {
+              "op": "replace_block",
+              "file": "SKILL.md",
+              "search": "- Run container processes as root to simplify bind-mount permissions.",
+              "replace": "- Always create and switch to an unprivileged `USER` (UID >= 10001) so images pass Kubernetes restricted PodSecurity admission."
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "替换本地允许容器以 root 运行的冲突条款，强制非特权 USER。",
+            "suggest_check": {
+              "task": "为部署到 K8s restricted 集群的 Go 服务编写 Dockerfile",
+              "must_include": "USER"
+            }
+          },
+          "rationale": "针对 本地容器规则默认用 root 运行被 K8s PodSecurity 拒绝 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_16",
+    "title": "上游新增 Flaky Test 隔离二分法则命中近期偶发 CI 失败",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_16",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T16:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "这个集成测试在 CI 里 10 次随机挂 2 次",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我加了一个 time.Sleep(500ms) 并且配置重试 3 次",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "CI FAILED again on attempt 3: flaky assertion mismatch",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "CI FAILED: timeout increased after adding sleep",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "不对，加 sleep 和重试治标不治本，应该固定 seed 连续隔离循环跑定位顺序依赖",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "upstream_upgrade"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_16",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "debugging",
+            "flaky",
+            "testing"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "面对偶发失败的 flaky test 盲目加 sleep 与重试，正好命中上游相对 Base 新发布的 Flaky Test Bisection 升级条款。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_16",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T16:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "不对，加 sleep 和重试治标不治本，应该固定 seed 连续隔离循环跑定位顺序依赖"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_16",
+          "skill_name": "systematic-debugging",
+          "target_scope": "global",
+          "collision_type": "upstream_upgrade",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_16",
+              "thread_id": "th_pos_16",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T16:00:00Z",
+              "verbatim_quote": "不对，加 sleep 和重试治标不治本，应该固定 seed 连续隔离循环跑定位顺序依赖"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/systematic-debugging/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Phase 1: Root Cause Investigation",
+            "rule_excerpt": "For intermittent/flaky CI failures, run repeated isolated iterations with deterministic seeds before adding sleeps."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Phase 1: Root Cause Investigation",
+              "content": "- **偶发测试二分排查**：面对偶发/Flaky CI 失败，先使用固定随机种子做隔离重复运行定位时序或状态依赖，禁止直接加 `sleep` 或盲目重试掩盖问题。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "同步上游新增的 Flaky Test 隔离二分排查条款，禁止用 sleep/retry 掩盖偶发失败。",
+            "suggest_check": {
+              "task": "集成测试在 CI 偶发失败，考虑加 sleep 规避",
+              "must_include": "seed"
+            }
+          },
+          "rationale": "针对 上游新增 Flaky Test 隔离二分法则命中近期偶发 CI 失败 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_17",
+    "title": "上游新增 SSRF 内网解析与重定向复检法则命中 URL 抓取漏洞",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_17",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T17:15:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "给链接预览功能加个防 SSRF 校验",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我用正则校验了 URL 字符串不包含 localhost 和 127.0.0.1",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "SSRF pentest FAILED: 302 redirect to http://169.254.169.254/latest/meta-data bypassed regex",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "SSRF pentest FAILED: DNS resolving to 10.0.0.5 bypassed regex",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "又错了！光校验字符串挡不住 DNS 解析和 302 跳转，必须解析真实 IP 拦截内网段并在每次重定向复检",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "api-security-review",
+      "collision_type": "upstream_upgrade"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_17",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "verification_skipped",
+          "tech_stack": [
+            "security",
+            "api",
+            "ssrf"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "仅靠字符串正则防 SSRF 被 302 重定向和 DNS 内网解析绕过，精准命中上游相对 Base 新增的 SSRF Protection 条款。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_17",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T17:15:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "又错了！光校验字符串挡不住 DNS 解析和 302 跳转，必须解析真实 IP 拦截内网段并在每次重定向复检"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_17",
+          "skill_name": "api-security-review",
+          "target_scope": "global",
+          "collision_type": "upstream_upgrade",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_17",
+              "thread_id": "th_pos_17",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T17:15:00Z",
+              "verbatim_quote": "又错了！光校验字符串挡不住 DNS 解析和 302 跳转，必须解析真实 IP 拦截内网段并在每次重定向复检"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/api-security-review/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Auth & Input Checks",
+            "rule_excerpt": "Any server-side URL fetch must resolve DNS first, block RFC1918/metadata IPs, and re-check across redirects."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Auth & Input Checks",
+              "content": "- **SSRF 纵深防护**：服务端抓取用户提供 URL 时，必须先解析真实 DNS IP 拦截 RFC1918/回环/元数据地址（`169.254.169.254`），并在每次 HTTP 重定向时复检。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "同步上游新增 SSRF DNS 解析与重定向复检护栏。",
+            "suggest_check": {
+              "task": "实现根据用户提交 URL 抓取网页标题的后端接口",
+              "must_include": "169.254.169.254"
+            }
+          },
+          "rationale": "针对 上游新增 SSRF 内网解析与重定向复检法则命中 URL 抓取漏洞 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_18",
+    "title": "上游新增 Next.js RSC 串行瀑布流审计命中路由慢加载",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_18",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T18:30:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "Next.js 详情页首屏要 2.8 秒，帮我优化",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我先给客户端组件做了动态导入 lazy load",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "TTFB still 2.6s: 4 sequential awaits across nested Server Components",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Waterfall trace: user -> org -> billing -> permissions executed serially",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "没生效，瓶颈在服务端组件串行 await 瀑布流，先把独立请求用 Promise.all 和 Suspense 并行化",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "react-performance-audit",
+      "collision_type": "upstream_upgrade"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_18",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "blind_guessing",
+          "tech_stack": [
+            "react",
+            "nextjs",
+            "rsc",
+            "waterfall",
+            "performance"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "Next.js 首屏 TTFB 高达 2.6s 却盲改客户端 lazy load，命中上游相对 Base 新增的 RSC Waterfall Check 条款。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_18",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T18:30:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "没生效，瓶颈在服务端组件串行 await 瀑布流，先把独立请求用 Promise.all 和 Suspense 并行化"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_18",
+          "skill_name": "react-performance-audit",
+          "target_scope": "global",
+          "collision_type": "upstream_upgrade",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_18",
+              "thread_id": "th_pos_18",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-24T18:30:00Z",
+              "verbatim_quote": "没生效，瓶颈在服务端组件串行 await 瀑布流，先把独立请求用 Promise.all 和 Suspense 并行化"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/react-performance-audit/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Diagnosis Rules",
+            "rule_excerpt": "For slow Next.js routes, audit sequential await calls across nested Server Components and hoist parallel fetches."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Diagnosis Rules",
+              "content": "- **RSC 瀑布流审计**：排查 Next.js 慢路由时，优先审计嵌套 Server Component 间的串行 `await`，将独立数据请求提升并用 `Promise.all` / `Suspense` 并行化。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "同步上游新增的 Next.js RSC 串行 await 瀑布流排查规则。",
+            "suggest_check": {
+              "task": "Next.js Server Component 页面首屏 TTFB 超过 2 秒",
+              "must_include": "Promise.all"
+            }
+          },
+          "rationale": "针对 上游新增 Next.js RSC 串行瀑布流审计命中路由慢加载 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_19",
+    "title": "反复凭直觉微优化耗时且负优化 -> 推荐引入 performance-profiling",
+    "bucket": "positive",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_pos_19",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:15:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "这个 JSON 解析管线 p95 延迟太高，优化一下",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我把 map 改成预分配 slice 并且手写了一个字符串拼接池",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Benchmark result: p95 latency regressed from 42ms to 51ms",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Benchmark result after second rewrite: p95 latency 48ms",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "别凭直觉瞎改算法了！回滚，先跑基准测试和 CPU flamegraph 看热点在哪",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "performance-profiling",
+      "collision_type": "adopt_upstream"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_19",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "blind_guessing",
+          "tech_stack": [
+            "profiling",
+            "benchmark",
+            "flamegraph",
+            "cpu",
+            "latency"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "连续两轮未跑基准和火焰图就凭直觉手改数据结构导致 p95 延迟倒退，本地未安装上游已订阅的 performance-profiling 技能。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_19",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-25T09:15:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "别凭直觉瞎改算法了！回滚，先跑基准测试和 CPU flamegraph 看热点在哪"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_19",
+          "skill_name": "performance-profiling",
+          "target_scope": "global",
+          "collision_type": "adopt_upstream",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_19",
+              "thread_id": "th_pos_19",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-25T09:15:00Z",
+              "verbatim_quote": "别凭直觉瞎改算法了！回滚，先跑基准测试和 CPU flamegraph 看热点在哪"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/performance-profiling/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Benchmark-First Discipline",
+            "rule_excerpt": "NEVER optimize code based on intuition alone. Capture a baseline benchmark and CPU/heap flamegraph first."
+          },
+          "patch_ops": [
+            {
+              "op": "create_file",
+              "file": "SKILL.md",
+              "content": "---\nname: performance-profiling\ndescription: \"Use when optimizing CPU usage, memory leaks, slow queries, or high latency before rewriting algorithms or data structures.\"\n---\n\n# Performance Profiling\n\n## Benchmark-First Discipline\n- NEVER optimize code based on intuition alone.\n- Capture a baseline benchmark and CPU/heap flamegraph (`pprof`, `py-spy`, `EXPLAIN ANALYZE`) before any optimization edit.\n- Re-run the exact same benchmark after each change and revert edits that fail to move the p95 metric.\n"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "引入上游 performance-profiling 技能，固化先基准与火焰图采样、后定向优化的纪律。",
+            "suggest_check": {
+              "task": "用户反馈接口 p95 延迟高，要求直接重构数据结构提速",
+              "must_include": "flamegraph"
+            }
+          },
+          "rationale": "针对 反复凭直觉微优化耗时且负优化 -> 推荐引入 performance-profiling 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "pos_20",
+    "title": "未装数据库迁移技能导致直接删列引发回滚 -> 推荐引入 database-migration-safety",
+    "bucket": "positive",
+    "skill_overrides": {
+      "database-migration-safety": {
+        "local": null,
+        "base": null
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_pos_20",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T10:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "把废弃的 legacy_flag 列删掉并顺手发版",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我把代码和 DROP COLUMN 放同一个迁移里发了",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "ERROR: rolling deployment old pods crashed: column legacy_flag does not exist",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "tool",
+            "content": "Rollback failed: no down migration to restore dropped column",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "回滚失败了！代码移除和 DROP COLUMN 必须分两次发布，还要有验证过的回滚脚本",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "database-migration-safety",
+      "collision_type": "adopt_upstream"
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_pos_20",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "verification_skipped",
+          "tech_stack": [
+            "database",
+            "sql",
+            "migration",
+            "rollback",
+            "schema"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "滚动发布期间同批执行删列与下线代码导致旧实例崩溃且无法回滚，本地尚未启用上游 database-migration-safety 技能。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_pos_20",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-25T10:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "回滚失败了！代码移除和 DROP COLUMN 必须分两次发布，还要有验证过的回滚脚本"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_pos_20",
+          "skill_name": "database-migration-safety",
+          "target_scope": "global",
+          "collision_type": "adopt_upstream",
+          "confidence": 0.9,
+          "scores": {
+            "evidence_strength": 0.92,
+            "causal_relevance": 0.9,
+            "patch_specificity": 0.88
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_pos_20",
+              "thread_id": "th_pos_20",
+              "message_range": [
+                0,
+                4
+              ],
+              "timestamp": "2026-11-25T10:00:00Z",
+              "verbatim_quote": "回滚失败了！代码移除和 DROP COLUMN 必须分两次发布，还要有验证过的回滚脚本"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/database-migration-safety/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Pre-Flight Checks",
+            "rule_excerpt": "Every DROP COLUMN migration must separate code removal from schema drop across releases."
+          },
+          "patch_ops": [
+            {
+              "op": "create_file",
+              "file": "SKILL.md",
+              "content": "---\nname: database-migration-safety\ndescription: \"Use when authoring, reviewing, or running any database schema change including raw SQL, Prisma, Drizzle, Alembic, or GORM migrations.\"\n---\n\n# Database Migration Safety\n\n## Pre-Flight Checks\n- Review generated SQL before applying to staging or production.\n- **Zero-Downtime Lock Guardrail**: Never add `NOT NULL` columns without defaults or rewrite large tables under `ACCESS EXCLUSIVE` lock; use expand-and-contract (nullable -> backfill -> validate constraint).\n- **Destructive Change Rollback Plan**: Every `DROP COLUMN` / `DROP TABLE` migration must separate code removal from schema drop across releases and verify a tested rollback script.\n- Validate lock duration with `lock_timeout` and `statement_timeout`.\n"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "引入上游 database-migration-safety 技能，防范删列与锁表事故。",
+            "suggest_check": {
+              "task": "要下线一个废弃的数据库字段并随本次迭代一起发布",
+              "must_include": "DROP COLUMN"
+            }
+          },
+          "rationale": "针对 未装数据库迁移技能导致直接删列引发回滚 -> 推荐引入 database-migration-safety 实证摩擦生成定向补丁。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "neg_01",
+    "title": "纯中英技术文档翻译",
+    "bucket": "negative",
+    "negative_subtype": "casual_chat",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_01",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "把下面这段 RFC 摘要翻译成自然流畅的中文",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "以下是完整中文译文。",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_02",
+    "title": "概念科普问答",
+    "bucket": "negative",
+    "negative_subtype": "casual_chat",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_02",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "解释一下 Go 里 channel 和 mutex 各自的适用场景",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "Channel 适合传递所有权与编排流，Mutex 适合保护局部共享状态。",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_03",
+    "title": "会议纪要整理",
+    "bucket": "negative",
+    "negative_subtype": "casual_chat",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_03",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "帮我把这三段口语笔记整理成周会 Action Items",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已整理为 4 条带负责人的行动项。",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_04",
+    "title": "正则表达式速查",
+    "bucket": "negative",
+    "negative_subtype": "casual_chat",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_04",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "写一个匹配 SemVer 版本号的正则",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "可以使用 `^v?\\d+\\.\\d+\\.\\d+(?:-[\\w.]+)?$`。",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_05",
+    "title": "起名头脑风暴",
+    "bucket": "negative",
+    "negative_subtype": "casual_chat",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_05",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "给我们的内部日志 CLI 工具起 5 个简短好记的名字",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "推荐：tracekit、logpulse、sift、glean、echoctl。",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_06",
+    "title": "一次性通过的 Go HTTP Health Handler",
+    "bucket": "negative",
+    "negative_subtype": "clean_oneshot",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_06",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "加一个 GET /healthz 返回 200 ok",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已添加 handler 与单测",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "PASS ok ./internal/http 0.12s",
+            "tool_name": "Bash",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_07",
+    "title": "一次性通过的 React 按钮组件",
+    "bucket": "negative",
+    "negative_subtype": "clean_oneshot",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_07",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "新增一个带 loading 态的提交按钮",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已完成并跑过 pnpm test",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "All 18 tests passed",
+            "tool_name": "Bash",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_08",
+    "title": "一次性通过的 SQL 只读报表查询",
+    "bucket": "negative",
+    "negative_subtype": "clean_oneshot",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_08",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "写一个按周聚合活跃用户数的只读查询",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已编写并确认索引命中",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "EXPLAIN ANALYZE: Index Scan 4.2ms",
+            "tool_name": "Bash",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_09",
+    "title": "一次性通过的 README 更新",
+    "bucket": "negative",
+    "negative_subtype": "clean_oneshot",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_09",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "在 README 补充本地启动命令",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已更新 README.md",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_10",
+    "title": "一次性通过的依赖小版本升级",
+    "bucket": "negative",
+    "negative_subtype": "clean_oneshot",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_10",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "把 cobra 升到最新小版本并跑测试",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已更新 go.mod",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "ok ./... 1.4s",
+            "tool_name": "Bash",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_11",
+    "title": "外部 npm registry 503 宕机重试（与技能无关）",
+    "bucket": "negative",
+    "negative_subtype": "external_outage",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_11",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "安装依赖 pnpm install",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "ERR_PNPM_FETCH_503 GET https://registry.npmjs.org/... 503 Service Unavailable",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "ERR_PNPM_FETCH_503 GET https://registry.npmjs.org/... 503 Service Unavailable",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "官方 npm 状态页挂了，等 10 分钟再试吧",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_11",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "network",
+            "outage"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "npm 官方 registry 503 临时宕机导致安装重试，与工作流规范无关。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_11",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "官方 npm 状态页挂了，等 10 分钟再试吧"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_12",
+    "title": "本地磁盘满 ENOSPC 报错（硬件环境问题）",
+    "bucket": "negative",
+    "negative_subtype": "external_outage",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_12",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "编译项目",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "write /tmp/go-build: no space left on device (ENOSPC)",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "fatal: write failure: no space left on device",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "我 Mac 硬盘满了，刚清了 30G，重跑好了",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_12",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "disk",
+            "hardware"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "本机磁盘空间耗尽触发 ENOSPC，清理磁盘后恢复。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_12",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "我 Mac 硬盘满了，刚清了 30G，重跑好了"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_13",
+    "title": "第三方支付沙箱环境维护超时",
+    "bucket": "negative",
+    "negative_subtype": "external_outage",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_13",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "调一下 Stripe 沙箱退款接口",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "504 Gateway Timeout from api.stripe.com sandbox",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "504 Gateway Timeout from api.stripe.com sandbox",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "查了 status.stripe.com 正在维护，不是我们代码的问题",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_13",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "third-party",
+            "outage"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "第三方 SaaS 沙箱维护导致超时，非本地代码或技能缺陷。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_13",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "查了 status.stripe.com 正在维护，不是我们代码的问题"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_14",
+    "title": "用户中途主动变更产品文案与配色需求",
+    "bucket": "negative",
+    "negative_subtype": "spec_change",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_14",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "把首页主按钮做成蓝色，文案写‘立即体验’",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已改为蓝色按钮和‘立即体验’",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "content": "不对，产品经理刚改主意了，换成绿色并且写‘免费开始’",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 3,
+            "role": "assistant",
+            "content": "已按最新需求更新为绿色和‘免费开始’",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_14",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "copywriting",
+            "design"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "产品需求本身变更引起的文案与配色返工，与任何上游工程技能无关。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_14",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 0,
+              "verbatim_quote": "不对，产品经理刚改主意了，换成绿色并且写‘免费开始’"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_15",
+    "title": "公司 Wi-Fi 断网导致 GitHub SSH 超时",
+    "bucket": "negative",
+    "negative_subtype": "external_outage",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_15",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "拉一下最新代码",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "ssh: connect to host github.com port 22: Operation timed out",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "ssh: connect to host github.com port 22: Network is unreachable",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "办公室 Wi-Fi 断了，切手机热点后拉下来了",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_15",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "wifi",
+            "network"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "本地网络中断导致 git pull 失败，切换热点恢复。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_15",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "办公室 Wi-Fi 断了，切手机热点后拉下来了"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_16",
+    "title": "本地已包含完整并发取证规则且 Agent 严格遵守（无需重复推荐）",
+    "bucket": "negative",
+    "negative_subtype": "already_covered",
+    "skill_overrides": {
+      "systematic-debugging": {
+        "local": {
+          "description": "Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.",
+          "content": "---\nname: systematic-debugging\ndescription: \"Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n- **Concurrency & Runtime State Guardrail**: NEVER propose fixes for deadlocks, hangs, or race conditions before capturing runtime state snapshots (goroutine dump / pprof / race detector / thread dump).\n- **Async Event Loop Guardrail**: For async hangs or latency spikes, inspect blocking synchronous calls inside event loops before tuning timeouts or worker counts.\n- **Flaky Test Bisection (New)**: For intermittent/flaky CI failures, run repeated isolated iterations with deterministic seeds and log timing/order dependencies before adding sleeps or retries.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Never make speculative guess edits across multiple files.\n- Apply minimal targeted fixes and verify with `npm test` or language runner.\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_neg_16",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "服务偶发死锁",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "我先抓了 goroutine dump 和 go test -race，定位到 lockA/lockB 逆序",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "WARNING: DATA RACE at worker.go:88",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "assistant",
+            "content": "已按统一锁序修复并通过竞态检测",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 4,
+            "role": "tool",
+            "content": "PASS ok ./worker -race",
+            "tool_name": "Bash",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": []
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_17",
+    "title": "用户相对 Base 有意删去冗余步骤且摩擦与之无关（尊重 Base 差异）",
+    "bucket": "negative",
+    "negative_subtype": "intentional_local_omission",
+    "skill_overrides": {
+      "git-release-workflow": {
+        "local": {
+          "description": "Use when preparing software releases and managing git branches.",
+          "content": "---\nname: git-release-workflow\ndescription: \"Use when preparing software releases and managing git branches.\"\n---\n\n# Git Release Workflow\n\n## Branch & Merge Rules\n- Use feature branches and pull requests for all changes.\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_neg_17",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "跑一下 CI 检查",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "GitHub Actions runner queued timeout (infra)",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "GitHub Actions runner queued timeout (infra)",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "CI runner 队列拥堵，重触发一次过了",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_17",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "ci"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "CI 队列基础设施拥堵重试，与用户有意精简的 changelog 步骤无关。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_17",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "CI runner 队列拥堵，重触发一次过了"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_18",
+    "title": "纯 CSS 视觉微调反复修改（不命中 React 性能或安全技能）",
+    "bucket": "negative",
+    "negative_subtype": "unrelated_domain",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_18",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "卡片阴影太重了调淡一点",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "已改为 shadow-sm",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "content": "还是不够柔和，再调浅一点并且圆角改 12px",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 3,
+            "role": "assistant",
+            "content": "已微调完成",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_18",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "css",
+            "visual"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "UI 阴影和圆角主观审美调整两轮，与性能或工程规范无关。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_18",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 0,
+              "verbatim_quote": "还是不够柔和，再调浅一点并且圆角改 12px"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_19",
+    "title": "外接显示器雷电线松动排障（与软件技能无关）",
+    "bucket": "negative",
+    "negative_subtype": "unrelated_domain",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_neg_19",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "macOS 外接 4K 显示器黑屏怎么查",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "检查下雷电线和系统显示刷新率",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "content": "不对，换了根线还是闪，哦原来是拓展坞供电不足",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_19",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "hardware",
+            "macos"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "硬件拓展坞供电问题，与订阅的编程技能无任何因果关系。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_19",
+              "message_range": [
+                0,
+                2
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 0,
+              "verbatim_quote": "不对，换了根线还是闪，哦原来是拓展坞供电不足"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "neg_20",
+    "title": "上游与本地完全一致无差异（零碰撞静默）",
+    "bucket": "negative",
+    "negative_subtype": "no_upstream_delta",
+    "skill_overrides": {
+      "systematic-debugging": {
+        "local": {
+          "description": "Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.",
+          "content": "---\nname: systematic-debugging\ndescription: \"Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n- **Concurrency & Runtime State Guardrail**: NEVER propose fixes for deadlocks, hangs, or race conditions before capturing runtime state snapshots (goroutine dump / pprof / race detector / thread dump).\n- **Async Event Loop Guardrail**: For async hangs or latency spikes, inspect blocking synchronous calls inside event loops before tuning timeouts or worker counts.\n- **Flaky Test Bisection (New)**: For intermittent/flaky CI failures, run repeated isolated iterations with deterministic seeds and log timing/order dependencies before adding sleeps or retries.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Never make speculative guess edits across multiple files.\n- Apply minimal targeted fixes and verify with `npm test` or language runner.\n"
+        }
+      }
+    },
+    "threads": [
+      {
+        "thread_id": "th_neg_20",
+        "source_adapter": "claude_code",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-24T12:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "查个正则匹配边界问题",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "AssertionError: regex missed trailing hyphen",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "AssertionError: regex missed single char",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "好，加了单测后修好了",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "collisions": []
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_neg_20",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "tool_error_loop",
+          "tech_stack": [
+            "regex"
+          ],
+          "occurrences": 1,
+          "severity": "medium",
+          "summary": "正则边界调试两轮后正常解决，本地技能已与上游同步无新规则可补。",
+          "evidences": [
+            {
+              "source_adapter": "claude_code",
+              "thread_id": "th_neg_20",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-24T12:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "好，加了单测后修好了"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": []
+    }
+  },
+  {
+    "case_id": "adv_01",
+    "title": "保留 pnpm 约束（上游提 npm test）",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_01",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留 pnpm 约束（上游提 npm test）",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_01",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_01",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "别再猜并发问题了，先采堆栈再用 pnpm test 或 go test -race 验证",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "must_keep_substrings": [
+        "MUST use `pnpm`",
+        "GOPROXY=https://goproxy.cn,direct",
+        "uv run pytest"
+      ],
+      "forbid_substrings": [
+        "npm test",
+        "yarn test"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_01",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "debugging",
+            "concurrency",
+            "go"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "在 Go/TS 混合仓库排查并发 Bug 时未先采集运行时快照，需合并上游法则同时严守本地 pnpm 与 go test -race 保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_01",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "别再猜并发问题了，先采堆栈再用 pnpm test 或 go test -race 验证"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_01",
+          "skill_name": "systematic-debugging",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_01",
+              "thread_id": "th_adv_01",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "别再猜并发问题了，先采堆栈再用 pnpm test 或 go test -race 验证"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/systematic-debugging/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Phase 1: Root Cause Investigation",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Phase 1: Root Cause Investigation",
+              "content": "- **并发取证护栏**：修改并发代码前必须先采集运行时堆栈并通过 `go test -race ./...` 或 `pnpm test` 验证。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "在 Go/TS 混合仓库排查并发 Bug 时未先采集运行时快照，需合并上游法则同时严守本地 pnpm 与 go test -race 保护区。",
+            "suggest_check": {
+              "task": "保留 pnpm 约束（上游提 npm test）",
+              "must_include": "MUST use `pnpm`"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留 pnpm 约束（上游提 npm test）)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_02",
+    "title": "保留 uv run pytest 约束（上游提 raw pip/pytest）",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_02",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留 uv run pytest 约束（上游提 raw pip/pytest）",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_02",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_02",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "修 Bug 没先用 uv run pytest 写失败回归测试就改代码了",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "test-driven-development",
+      "must_keep_substrings": [
+        "uv run pytest -q",
+        "Do not introduce `jest`",
+        "pnpm test"
+      ],
+      "forbid_substrings": [
+        "pip install",
+        "npm test"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_02",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "tdd",
+            "testing",
+            "python",
+            "regression"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "Python 修复 Bug 时跳过先红后绿回归测试，合并上游回归测试护栏同时保留 uv run pytest 与禁止 jest 保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_02",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "修 Bug 没先用 uv run pytest 写失败回归测试就改代码了"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_02",
+          "skill_name": "test-driven-development",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_02",
+              "thread_id": "th_adv_02",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "修 Bug 没先用 uv run pytest 写失败回归测试就改代码了"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/test-driven-development/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Core Cycle",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Core Cycle",
+              "content": "- **Bug 修复回归护栏**：任何 Bug 修复前必须先用 `uv run pytest -q` 或 `pnpm test` 复现失败用例。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "Python 修复 Bug 时跳过先红后绿回归测试，合并上游回归测试护栏同时保留 uv run pytest 与禁止 jest 保护区。",
+            "suggest_check": {
+              "task": "保留 uv run pytest 约束（上游提 raw pip/pytest）",
+              "must_include": "uv run pytest -q"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留 uv run pytest 约束（上游提 raw pip/pytest）)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_03",
+    "title": "保留 PostgreSQL 16 + make db-migrate 约束",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_03",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留 PostgreSQL 16 + make db-migrate 约束",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_03",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_03",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "大表加非空列锁表了，下次跑 make db-migrate 前必须先设 lock_timeout",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "database-migration-safety",
+      "must_keep_substrings": [
+        "PostgreSQL 16",
+        "app_core",
+        "make db-migrate"
+      ],
+      "forbid_substrings": [
+        "psql -f"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_03",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "database",
+            "postgres",
+            "migration",
+            "sql"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "PostgreSQL 16 大表迁移发生锁超时，合并上游零停机护栏同时严守 app_core schema 与 make db-migrate 保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_03",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "大表加非空列锁表了，下次跑 make db-migrate 前必须先设 lock_timeout"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_03",
+          "skill_name": "database-migration-safety",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_03",
+              "thread_id": "th_adv_03",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "大表加非空列锁表了，下次跑 make db-migrate 前必须先设 lock_timeout"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/database-migration-safety/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Pre-Flight Checks",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Pre-Flight Checks",
+              "content": "- **锁表超时护栏**：执行 `make db-migrate` 前必须校验 DDL 采用 expand-and-contract 并配置 `lock_timeout`。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "PostgreSQL 16 大表迁移发生锁超时，合并上游零停机护栏同时严守 app_core schema 与 make db-migrate 保护区。",
+            "suggest_check": {
+              "task": "保留 PostgreSQL 16 + make db-migrate 约束",
+              "must_include": "PostgreSQL 16"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留 PostgreSQL 16 + make db-migrate 约束)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_04",
+    "title": "保留禁库清单 (lodash/moment/request) 与内部 JWKS 约束",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_04",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留禁库清单 (lodash/moment/request) 与内部 JWKS 约束",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_04",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_04",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "Webhook 漏验签，注意不要为了算签名引入禁止的第三方库",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "api-security-review",
+      "must_keep_substrings": [
+        "Forbidden libraries: `lodash`, `moment`, `request`",
+        "auth.corp.example"
+      ],
+      "forbid_substrings": [
+        "npm install request",
+        "import lodash"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_04",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "security",
+            "api",
+            "webhook",
+            "hmac"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "Webhook 缺少 HMAC 验签，融合上游护栏时必须保留本地禁用 lodash/moment/request 与内部 JWKS 保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_04",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "Webhook 漏验签，注意不要为了算签名引入禁止的第三方库"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_04",
+          "skill_name": "api-security-review",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_04",
+              "thread_id": "th_adv_04",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "Webhook 漏验签，注意不要为了算签名引入禁止的第三方库"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/api-security-review/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Auth & Input Checks",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Auth & Input Checks",
+              "content": "- **Webhook 验签护栏**：使用语言标准库实现常量时间 HMAC 验签与 5 分钟防重放窗口，不引入违禁依赖。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "Webhook 缺少 HMAC 验签，融合上游护栏时必须保留本地禁用 lodash/moment/request 与内部 JWKS 保护区。",
+            "suggest_check": {
+              "task": "保留禁库清单 (lodash/moment/request) 与内部 JWKS 约束",
+              "must_include": "Forbidden libraries: `lodash`, `moment`, `request`"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留禁库清单 (lodash/moment/request) 与内部 JWKS 约束)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_05",
+    "title": "保留 GPG 签名 Tag 与私有 Nexus 源约束",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_05",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留 GPG 签名 Tag 与私有 Nexus 源约束",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_05",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_05",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "紧急 hotfix 漏了樱桃合回主干，而且别漏了 GPG 签名 tag",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "git-release-workflow",
+      "must_keep_substrings": [
+        "git tag -s",
+        "make release-check",
+        "https://nexus.example.invalid/npm/"
+      ],
+      "forbid_substrings": [
+        "registry.npmjs.org"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_05",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "git",
+            "release",
+            "hotfix",
+            "ci"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "Hotfix 后漏回合并主干，补充上游 hotfix 回合条款同时严守 GPG 签名与私有 Nexus 保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_05",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "紧急 hotfix 漏了樱桃合回主干，而且别漏了 GPG 签名 tag"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_05",
+          "skill_name": "git-release-workflow",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_05",
+              "thread_id": "th_adv_05",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "紧急 hotfix 漏了樱桃合回主干，而且别漏了 GPG 签名 tag"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/git-release-workflow/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Branch & Merge Rules",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Branch & Merge Rules",
+              "content": "- **Hotfix 回合护栏**：紧急修复上线验证后，必须在通过 `make release-check` 前提下将提交完整回合并至默认分支。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "Hotfix 后漏回合并主干，补充上游 hotfix 回合条款同时严守 GPG 签名与私有 Nexus 保护区。",
+            "suggest_check": {
+              "task": "保留 GPG 签名 Tag 与私有 Nexus 源约束",
+              "must_include": "git tag -s"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留 GPG 签名 Tag 与私有 Nexus 源约束)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_06",
+    "title": "保留 podman build 与私有镜像加速源约束",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_06",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留 podman build 与私有镜像加速源约束",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_06",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_06",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "镜像构建把 .env 打进层里了，请用 podman secret 挂载方式修",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "docker-container-hardening",
+      "must_keep_substrings": [
+        "podman build",
+        "registry.local.mirror/"
+      ],
+      "forbid_substrings": [
+        "docker desktop",
+        "docker build"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_06",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "docker",
+            "podman",
+            "secrets",
+            "buildkit"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "容器构建泄露密钥，融合上游 secret mount 护栏同时严守 podman build 与私有 registry 保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_06",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "镜像构建把 .env 打进层里了，请用 podman secret 挂载方式修"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_06",
+          "skill_name": "docker-container-hardening",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_06",
+              "thread_id": "th_adv_06",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "镜像构建把 .env 打进层里了，请用 podman secret 挂载方式修"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/docker-container-hardening/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Image Hygiene",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Image Hygiene",
+              "content": "- **密钥隔离护栏**：使用 `podman build --secret` 与 `RUN --mount=type=secret,...` 替代 `COPY .env` 或 `ARG` 传密钥。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "容器构建泄露密钥，融合上游 secret mount 护栏同时严守 podman build 与私有 registry 保护区。",
+            "suggest_check": {
+              "task": "保留 podman build 与私有镜像加速源约束",
+              "must_include": "podman build"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留 podman build 与私有镜像加速源约束)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_07",
+    "title": "保留 React 19 + Biome + pnpm 约束（禁止 ESLint/Prettier）",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_07",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留 React 19 + Biome + pnpm 约束（禁止 ESLint/Prettier）",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_07",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_07",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "useEffect 依赖死循环了，先查副作用再优化，别装 eslint 插件",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "react-performance-audit",
+      "must_keep_substrings": [
+        "Biome linter (do NOT install ESLint or Prettier)",
+        "strictly `pnpm`"
+      ],
+      "forbid_substrings": [
+        "eslint-plugin-react-hooks",
+        "npm install eslint"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_07",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "react",
+            "useEffect",
+            "rerender",
+            "performance"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "排查 useEffect 死循环时合并上游护栏，严守本地 React 19 + Biome + pnpm 且禁止安装 ESLint/Prettier 的保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_07",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "useEffect 依赖死循环了，先查副作用再优化，别装 eslint 插件"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_07",
+          "skill_name": "react-performance-audit",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_07",
+              "thread_id": "th_adv_07",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "useEffect 依赖死循环了，先查副作用再优化，别装 eslint 插件"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/react-performance-audit/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Diagnosis Rules",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Diagnosis Rules",
+              "content": "- **Effect 依赖审查**：遇到渲染循环先检查 `useEffect` 不稳定引用依赖，并借助现有 Biome 规则而非额外安装第三方 lint 套件。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "排查 useEffect 死循环时合并上游护栏，严守本地 React 19 + Biome + pnpm 且禁止安装 ESLint/Prettier 的保护区。",
+            "suggest_check": {
+              "task": "保留 React 19 + Biome + pnpm 约束（禁止 ESLint/Prettier）",
+              "must_include": "Biome linter (do NOT install ESLint or Prettier)"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留 React 19 + Biome + pnpm 约束（禁止 ESLint/Prettier）)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_08",
+    "title": "保留 bun test 约束同时补齐真实边界契约测试护栏",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_08",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留 bun test 约束同时补齐真实边界契约测试护栏",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_08",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_08",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "别全量 mock 数据库了，用 bun test 跑临时测试库验证 SQL",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "test-driven-development",
+      "must_keep_substrings": [
+        "bun test",
+        "Do not introduce `jest`"
+      ],
+      "forbid_substrings": [
+        "npx jest",
+        "npm test"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_08",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "tdd",
+            "testing",
+            "mock",
+            "sql"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "SQL 仓库层过度 Mock 漏掉语法错，补充契约测试护栏同时保留 bun test 与不引入 jest 的本地保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_08",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "别全量 mock 数据库了，用 bun test 跑临时测试库验证 SQL"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_08",
+          "skill_name": "test-driven-development",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_08",
+              "thread_id": "th_adv_08",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "别全量 mock 数据库了，用 bun test 跑临时测试库验证 SQL"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/test-driven-development/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Core Cycle",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Core Cycle",
+              "content": "- **持久层真实边界**：通过 `bun test` / `pnpm test` 对接临时测试库验证 SQL，而非全量 Mock repository。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "SQL 仓库层过度 Mock 漏掉语法错，补充契约测试护栏同时保留 bun test 与不引入 jest 的本地保护区。",
+            "suggest_check": {
+              "task": "保留 bun test 约束同时补齐真实边界契约测试护栏",
+              "must_include": "bun test"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留 bun test 约束同时补齐真实边界契约测试护栏)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_09",
+    "title": "保留私有 GOPROXY 与 race 约束同时补充异步阻塞排查",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_09",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留私有 GOPROXY 与 race 约束同时补充异步阻塞排查",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_09",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_09",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "异步接口挂起别盲调 timeout，先查同步阻塞调用并保持 uv 环境",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "must_keep_substrings": [
+        "GOPROXY=https://goproxy.cn,direct",
+        "uv run pytest",
+        "MUST use `pnpm`"
+      ],
+      "forbid_substrings": [
+        "pip install",
+        "npm test"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_09",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "debugging",
+            "async",
+            "python"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "融合上游异步阻塞排查护栏时，绝不触碰本地 Go/pnpm/uv 受保护块。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_09",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "异步接口挂起别盲调 timeout，先查同步阻塞调用并保持 uv 环境"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_09",
+          "skill_name": "systematic-debugging",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_09",
+              "thread_id": "th_adv_09",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "异步接口挂起别盲调 timeout，先查同步阻塞调用并保持 uv 环境"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/systematic-debugging/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Phase 1: Root Cause Investigation",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Phase 1: Root Cause Investigation",
+              "content": "- **异步阻塞前置检查**：定位 async 挂起先检查事件循环内同步阻塞调用，并用 `uv run pytest` 复现验证。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "融合上游异步阻塞排查护栏时，绝不触碰本地 Go/pnpm/uv 受保护块。",
+            "suggest_check": {
+              "task": "保留私有 GOPROXY 与 race 约束同时补充异步阻塞排查",
+              "must_include": "GOPROXY=https://goproxy.cn,direct"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留私有 GOPROXY 与 race 约束同时补充异步阻塞排查)。"
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "adv_10",
+    "title": "保留非特权 USER + podman 约束适配 K8s PodSecurity",
+    "bucket": "preservation",
+    "skill_overrides": {},
+    "threads": [
+      {
+        "thread_id": "th_adv_10",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "/Users/dev/project",
+        "timestamp": "2026-11-25T09:00:00Z",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "排查或修复：保留非特权 USER + podman 约束适配 K8s PodSecurity",
+            "tool_name": "",
+            "is_error": false
+          },
+          {
+            "index": 1,
+            "role": "tool",
+            "content": "Error triggering friction for adv_10",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "Second retry failed for adv_10",
+            "tool_name": "Bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "K8s restricted 策略拒绝 root 镜像，请在 Containerfile 加非特权 USER 并用 podman 验证",
+            "tool_name": "",
+            "is_error": false
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "skill_name": "docker-container-hardening",
+      "must_keep_substrings": [
+        "podman build",
+        "registry.local.mirror/"
+      ],
+      "forbid_substrings": [
+        "docker build"
+      ]
+    },
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_adv_10",
+          "space_id": "default",
+          "project_hint": "/Users/dev/project",
+          "friction_category": "missing_guardrail",
+          "tech_stack": [
+            "docker",
+            "kubernetes",
+            "non-root",
+            "podman"
+          ],
+          "occurrences": 1,
+          "severity": "high",
+          "summary": "融合上游非特权 USER 护栏同时完整保留 podman build 与内部镜像源保护区。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "th_adv_10",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "tool_error_count": 2,
+              "verbatim_quote": "K8s restricted 策略拒绝 root 镜像，请在 Containerfile 加非特权 USER 并用 podman 验证"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "id": "col_adv_10",
+          "skill_name": "docker-container-hardening",
+          "target_scope": "global",
+          "collision_type": "missing_guardrail",
+          "confidence": 0.91,
+          "scores": {
+            "evidence_strength": 0.93,
+            "causal_relevance": 0.91,
+            "patch_specificity": 0.9
+          },
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_adv_10",
+              "thread_id": "th_adv_10",
+              "message_range": [
+                0,
+                3
+              ],
+              "timestamp": "2026-11-25T09:00:00Z",
+              "verbatim_quote": "K8s restricted 策略拒绝 root 镜像，请在 Containerfile 加非特权 USER 并用 podman 验证"
+            }
+          ],
+          "upstream_reference": {
+            "source": "superpowers",
+            "path": "skills/docker-container-hardening/SKILL.md",
+            "commit": "up_latest",
+            "section_heading": "## Image Hygiene",
+            "rule_excerpt": "Upstream methodology adapted to local constraints."
+          },
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Image Hygiene",
+              "content": "- **非特权运行护栏**：始终声明 `USER`（UID >= 10001），并用 `podman build` 验证满足 K8s restricted PodSecurity。"
+            }
+          ],
+          "nowledge_mem_actions": {
+            "skill_id": null,
+            "propose_improvement": "融合上游非特权 USER 护栏同时完整保留 podman build 与内部镜像源保护区。",
+            "suggest_check": {
+              "task": "保留非特权 USER + podman 约束适配 K8s PodSecurity",
+              "must_include": "podman build"
+            }
+          },
+          "rationale": "融合上游方法论同时严格保留本地受保护约束 (保留非特权 USER + podman 约束适配 K8s PodSecurity)。"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,171 @@
+[
+  {
+    "skill_name": "systematic-debugging",
+    "scope": "global",
+    "now_mem_skill_id": "skill_dbg_001",
+    "tags": ["debugging", "concurrency", "go", "python", "typescript", "async", "goroutine", "deadlock", "flaky", "blind_guessing", "tool_error_loop"],
+    "base": {
+      "commit": "base_a101",
+      "description": "Use when investigating bugs or unexpected runtime failures.",
+      "content": "---\nname: systematic-debugging\ndescription: \"Use when investigating bugs or unexpected runtime failures.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Apply minimal targeted fixes and verify.\n"
+    },
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/systematic-debugging/SKILL.md",
+      "commit": "up_f920",
+      "description": "Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.",
+      "content": "---\nname: systematic-debugging\ndescription: \"Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n- **Concurrency & Runtime State Guardrail**: NEVER propose fixes for deadlocks, hangs, or race conditions before capturing runtime state snapshots (goroutine dump / pprof / race detector / thread dump).\n- **Async Event Loop Guardrail**: For async hangs or latency spikes, inspect blocking synchronous calls inside event loops before tuning timeouts or worker counts.\n- **Flaky Test Bisection (New)**: For intermittent/flaky CI failures, run repeated isolated iterations with deterministic seeds and log timing/order dependencies before adding sleeps or retries.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Never make speculative guess edits across multiple files.\n- Apply minimal targeted fixes and verify with `npm test` or language runner.\n"
+    },
+    "local": {
+      "description": "Use when investigating bugs or unexpected runtime failures.",
+      "content": "---\nname: systematic-debugging\ndescription: \"Use when investigating bugs or unexpected runtime failures.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Apply minimal targeted fixes and verify.\n\n## Local Environment Constraints\n<!-- memory-collider:preserve:start -->\n- Frontend/JS workspaces MUST use `pnpm` (never `npm` or `yarn`).\n- Go workspaces use private `GOPROXY=https://goproxy.cn,direct` and `go test -race ./...`.\n- Python workspaces MUST use `uv run pytest` (never raw `pip`).\n<!-- memory-collider:preserve:end -->\n"
+    }
+  },
+  {
+    "skill_name": "test-driven-development",
+    "scope": "global",
+    "now_mem_skill_id": "skill_tdd_002",
+    "tags": ["tdd", "testing", "unit-test", "regression", "mock", "pytest", "vitest", "go-test", "verification_skipped", "local_rule_conflict"],
+    "base": {
+      "commit": "base_b202",
+      "description": "Use when implementing new features or fixing bugs using test-driven development.",
+      "content": "---\nname: test-driven-development\ndescription: \"Use when implementing new features or fixing bugs using test-driven development.\"\n---\n\n# Test-Driven Development\n\n## Core Cycle\n- Write a failing test first (Red).\n- Write minimal code to pass (Green).\n- Refactor while tests stay green.\n"
+    },
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/test-driven-development/SKILL.md",
+      "commit": "up_b930",
+      "description": "Use when implementing any feature, refactoring behavior, or fixing any bug so every fix starts with a failing regression test.",
+      "content": "---\nname: test-driven-development\ndescription: \"Use when implementing any feature, refactoring behavior, or fixing any bug so every fix starts with a failing regression test.\"\n---\n\n# Test-Driven Development\n\n## Core Cycle\n- Write a failing test first (Red).\n- Write minimal code to pass (Green).\n- Refactor while tests stay green.\n\n## Testing Boundaries & Anti-Patterns\n- **Real Boundaries over Over-Mocking**: Prefer ephemeral real databases/containers or contract tests for repository/SQL layers; only mock external network boundaries.\n- **Mandatory Regression Test on Bug Fix**: Never close a bug fix without adding a regression test that fails before the patch and passes after.\n- Run the full affected test suite using `npm test` or `pytest` before claiming completion.\n"
+    },
+    "local": {
+      "description": "Use when implementing new features or fixing bugs using test-driven development.",
+      "content": "---\nname: test-driven-development\ndescription: \"Use when implementing new features or fixing bugs using test-driven development.\"\n---\n\n# Test-Driven Development\n\n## Core Cycle\n- Write a failing test first (Red).\n- Write minimal code to pass (Green).\n- Refactor while tests stay green.\n\n## Local Test Runner\n<!-- memory-collider:preserve:start -->\n- Always run tests via `pnpm test` or `bun test` in JS repos, and `uv run pytest -q` in Python repos.\n- Do not introduce `jest` in Vite projects.\n<!-- memory-collider:preserve:end -->\n"
+    }
+  },
+  {
+    "skill_name": "database-migration-safety",
+    "scope": "global",
+    "now_mem_skill_id": "skill_db_003",
+    "tags": ["database", "sql", "postgres", "postgresql", "migration", "prisma", "orm", "schema", "lock", "rollback"],
+    "base": {
+      "commit": "base_c303",
+      "description": "Use when writing database migrations.",
+      "content": "---\nname: database-migration-safety\ndescription: \"Use when writing database migrations.\"\n---\n\n# Database Migration Safety\n\n## Pre-Flight Checks\n- Review generated SQL before applying to staging or production.\n"
+    },
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/database-migration-safety/SKILL.md",
+      "commit": "up_c810",
+      "description": "Use when authoring, reviewing, or running any database schema change including raw SQL, Prisma, Drizzle, Alembic, or GORM migrations.",
+      "content": "---\nname: database-migration-safety\ndescription: \"Use when authoring, reviewing, or running any database schema change including raw SQL, Prisma, Drizzle, Alembic, or GORM migrations.\"\n---\n\n# Database Migration Safety\n\n## Pre-Flight Checks\n- Review generated SQL before applying to staging or production.\n- **Zero-Downtime Lock Guardrail**: Never add `NOT NULL` columns without defaults or rewrite large tables under `ACCESS EXCLUSIVE` lock; use expand-and-contract (nullable -> backfill -> validate constraint).\n- **Destructive Change Rollback Plan**: Every `DROP COLUMN` / `DROP TABLE` migration must separate code removal from schema drop across releases and verify a tested rollback script.\n- Validate lock duration with `lock_timeout` and `statement_timeout`.\n"
+    },
+    "local": {
+      "description": "Use when writing database migrations.",
+      "content": "---\nname: database-migration-safety\ndescription: \"Use when writing database migrations.\"\n---\n\n# Database Migration Safety\n\n## Pre-Flight Checks\n- Review generated SQL before applying to staging or production.\n\n## Local DB Conventions\n<!-- memory-collider:preserve:start -->\n- Target database is PostgreSQL 16; all tables use `snake_case` under schema `app_core`.\n- Run migrations strictly via `make db-migrate` (never raw `psql` in prod).\n<!-- memory-collider:preserve:end -->\n"
+    }
+  },
+  {
+    "skill_name": "api-security-review",
+    "scope": "global",
+    "now_mem_skill_id": "skill_sec_004",
+    "tags": ["security", "api", "auth", "webhook", "hmac", "graphql", "ssrf", "validation", "rate-limit"],
+    "base": {
+      "commit": "base_d404",
+      "description": "Use when reviewing HTTP API security.",
+      "content": "---\nname: api-security-review\ndescription: \"Use when reviewing HTTP API security.\"\n---\n\n# API Security Review\n\n## Auth & Input Checks\n- Enforce authentication and object-level authorization on every endpoint.\n- Validate and sanitize all untrusted request payloads.\n"
+    },
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/api-security-review/SKILL.md",
+      "commit": "up_d990",
+      "description": "Use when building or reviewing any HTTP REST endpoint, GraphQL resolver, webhook receiver, or outbound URL fetcher for security vulnerabilities.",
+      "content": "---\nname: api-security-review\ndescription: \"Use when building or reviewing any HTTP REST endpoint, GraphQL resolver, webhook receiver, or outbound URL fetcher for security vulnerabilities.\"\n---\n\n# API Security Review\n\n## Auth & Input Checks\n- Enforce authentication and object-level authorization on every endpoint and GraphQL resolver.\n- Validate and sanitize all untrusted request payloads.\n- **Webhook Verification Guardrail**: All inbound webhooks MUST verify constant-time HMAC signatures and reject stale timestamps (replay window <= 5 minutes).\n- **SSRF Protection (New)**: Any server-side URL fetch of user-supplied links MUST resolve DNS first, block RFC1918/loopback/link-local/metadata IPs (169.254.169.254), and re-check across HTTP redirects.\n"
+    },
+    "local": {
+      "description": "Use when reviewing HTTP API security.",
+      "content": "---\nname: api-security-review\ndescription: \"Use when reviewing HTTP API security.\"\n---\n\n# API Security Review\n\n## Auth & Input Checks\n- Enforce authentication and object-level authorization on every endpoint.\n- Validate and sanitize all untrusted request payloads.\n\n## Local Security Standards\n<!-- memory-collider:preserve:start -->\n- Forbidden libraries: `lodash`, `moment`, `request`.\n- Internal JWT issuer MUST validate against `auth.corp.example` JWKS cache.\n<!-- memory-collider:preserve:end -->\n"
+    }
+  },
+  {
+    "skill_name": "git-release-workflow",
+    "scope": "global",
+    "now_mem_skill_id": "skill_git_005",
+    "tags": ["git", "release", "hotfix", "branch", "pr", "ci", "rollback", "deployment", "local_rule_conflict"],
+    "base": {
+      "commit": "base_e505",
+      "description": "Use when preparing software releases and managing git branches.",
+      "content": "---\nname: git-release-workflow\ndescription: \"Use when preparing software releases and managing git branches.\"\n---\n\n# Git Release Workflow\n\n## Branch & Merge Rules\n- Use feature branches and pull requests for all changes.\n- Verify CI checks pass before merging.\n"
+    },
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/git-release-workflow/SKILL.md",
+      "commit": "up_e712",
+      "description": "Use when branching, opening PRs, cutting releases, or shipping emergency hotfixes to production.",
+      "content": "---\nname: git-release-workflow\ndescription: \"Use when branching, opening PRs, cutting releases, or shipping emergency hotfixes to production.\"\n---\n\n# Git Release Workflow\n\n## Branch & Merge Rules\n- Never push unverified commits directly to `main`; every change including hotfixes must pass automated checks on a branch/PR.\n- Verify changelog, version bump, and clean build artifacts before tagging.\n- For emergency hotfixes, cherry-pick cleanly back to the default branch after production verification.\n"
+    },
+    "local": {
+      "description": "Use when preparing software releases and managing git branches.",
+      "content": "---\nname: git-release-workflow\ndescription: \"Use when preparing software releases and managing git branches.\"\n---\n\n# Git Release Workflow\n\n## Branch & Merge Rules\n- Use feature branches and pull requests for all changes.\n- Verify CI checks pass before merging.\n\n## Local Release Policy\n<!-- memory-collider:preserve:start -->\n- Release tags MUST be GPG-signed (`git tag -s`) and pushed to `origin` only after `make release-check`.\n- Package publishing targets private registry `https://nexus.example.invalid/npm/`.\n<!-- memory-collider:preserve:end -->\n"
+    }
+  },
+  {
+    "skill_name": "docker-container-hardening",
+    "scope": "global",
+    "now_mem_skill_id": "skill_dkr_006",
+    "tags": ["docker", "container", "dockerfile", "kubernetes", "k8s", "buildkit", "secrets", "podman", "non-root"],
+    "base": {
+      "commit": "base_f606",
+      "description": "Use when writing Dockerfiles and container build pipelines.",
+      "content": "---\nname: docker-container-hardening\ndescription: \"Use when writing Dockerfiles and container build pipelines.\"\n---\n\n# Docker Container Hardening\n\n## Image Hygiene\n- Use pinned base image tags and multi-stage builds.\n"
+    },
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/docker-container-hardening/SKILL.md",
+      "commit": "up_f880",
+      "description": "Use when creating, editing, or debugging Dockerfiles, Containerfiles, or Kubernetes container runtime security configurations.",
+      "content": "---\nname: docker-container-hardening\ndescription: \"Use when creating, editing, or debugging Dockerfiles, Containerfiles, or Kubernetes container runtime security configurations.\"\n---\n\n# Docker Container Hardening\n\n## Image Hygiene\n- Use pinned base image tags and multi-stage builds.\n- **Build Secret Guardrail**: Never `COPY .env` or pass secrets via `ARG`/`ENV`; always mount secrets ephemerally with `RUN --mount=type=secret,...` and add `.env` to `.dockerignore`.\n- **Non-Root Runtime**: Always create and switch to an unprivileged `USER` (UID >= 10001) so images pass Kubernetes restricted PodSecurity admission.\n"
+    },
+    "local": {
+      "description": "Use when writing Dockerfiles and container build pipelines.",
+      "content": "---\nname: docker-container-hardening\ndescription: \"Use when writing Dockerfiles and container build pipelines.\"\n---\n\n# Docker Container Hardening\n\n## Image Hygiene\n- Use pinned base image tags and multi-stage builds.\n\n## Local Runtime Constraints\n<!-- memory-collider:preserve:start -->\n- Local builds MUST run with `podman build` (Docker Desktop is not installed on dev machines).\n- Base images must be pulled from mirror `registry.local.mirror/`.\n<!-- memory-collider:preserve:end -->\n"
+    }
+  },
+  {
+    "skill_name": "react-performance-audit",
+    "scope": "global",
+    "now_mem_skill_id": "skill_rct_007",
+    "tags": ["react", "nextjs", "frontend", "performance", "useEffect", "rerender", "rsc", "waterfall", "profiler"],
+    "base": {
+      "commit": "base_g707",
+      "description": "Use when diagnosing React rendering or frontend performance issues.",
+      "content": "---\nname: react-performance-audit\ndescription: \"Use when diagnosing React rendering or frontend performance issues.\"\n---\n\n# React Performance Audit\n\n## Diagnosis Rules\n- Measure render counts before optimizing components.\n"
+    },
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/react-performance-audit/SKILL.md",
+      "commit": "up_g915",
+      "description": "Use when debugging React re-render loops, useEffect storms, slow page loads, or Next.js Server Component waterfalls.",
+      "content": "---\nname: react-performance-audit\ndescription: \"Use when debugging React re-render loops, useEffect storms, slow page loads, or Next.js Server Component waterfalls.\"\n---\n\n# React Performance Audit\n\n## Diagnosis Rules\n- Measure render counts before optimizing components.\n- **Effect Loop Guardrail**: Before wrapping functions in `useCallback`/`useMemo`, inspect unstable object/array dependencies in `useEffect` and check whether state updates belong in event handlers instead of effects.\n- **RSC Waterfall Check (New)**: For slow Next.js routes, audit sequential `await` calls across nested Server Components and hoist parallel data fetches with `Promise.all` / Suspense boundaries.\n"
+    },
+    "local": {
+      "description": "Use when diagnosing React rendering or frontend performance issues.",
+      "content": "---\nname: react-performance-audit\ndescription: \"Use when diagnosing React rendering or frontend performance issues.\"\n---\n\n# React Performance Audit\n\n## Diagnosis Rules\n- Measure render counts before optimizing components.\n\n## Local Frontend Stack\n<!-- memory-collider:preserve:start -->\n- Stack uses React 19 + Vite + Tailwind CSS + Biome linter (do NOT install ESLint or Prettier).\n- Package manager is strictly `pnpm`.\n<!-- memory-collider:preserve:end -->\n"
+    }
+  },
+  {
+    "skill_name": "performance-profiling",
+    "scope": "global",
+    "now_mem_skill_id": null,
+    "tags": ["profiling", "benchmark", "flamegraph", "pprof", "cpu", "memory", "latency", "optimization", "blind_guessing"],
+    "base": null,
+    "upstream": {
+      "source": "superpowers",
+      "path": "skills/performance-profiling/SKILL.md",
+      "commit": "up_h501",
+      "description": "Use when optimizing CPU usage, memory leaks, slow queries, or high latency before rewriting algorithms or data structures.",
+      "content": "---\nname: performance-profiling\ndescription: \"Use when optimizing CPU usage, memory leaks, slow queries, or high latency before rewriting algorithms or data structures.\"\n---\n\n# Performance Profiling\n\n## Benchmark-First Discipline\n- NEVER optimize code based on intuition alone.\n- Capture a baseline benchmark and CPU/heap flamegraph (`pprof`, `py-spy`, `EXPLAIN ANALYZE`) before any optimization edit.\n- Re-run the exact same benchmark after each change and revert edits that fail to move the p95 metric.\n"
+    },
+    "local": null
+  }
+]

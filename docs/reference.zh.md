@@ -1,0 +1,306 @@
+# Memory Collider 参考手册
+
+命令、编译契约与不变量的完整细节。阅读顺序：先读 [README](../README.md) 的快速开始，需要精确语义时回到这里。
+
+## 目录
+
+- [CLI 详细参考](#go-cli-详细参考)
+- [四端编译契约](#四端编译契约)
+- [关键不变量](#关键不变量)
+- [与 magpie library 协同](#与-magpie-library-协同可选)
+
+## Go CLI 详细参考
+
+```bash
+go build -o bin/collider ./cmd/collider          # 或 go run ./cmd/collider ...
+export MEMORY_COLLIDER_HOME=~/.memory-collider # 默认即此
+export MEMORY_COLLIDER_REMOTE_KEY=...     # config 里只存 ${ENV_VAR}，不存明文
+```
+
+1. `collider init` — 建 `~/.memory-collider/`（0700，文件 0600），写 `config.yaml` / `redaction.yaml` / `bindings.yaml`，并清点 `~/.claude/skills`（软链接只记录不跟随）。**不写任何宿主目录**：薄触发 `SKILL.md` 由 `collider trigger install` 显式安装。
+2. `collider doctor` — 校验配置与网关：本地网关做真实 TCP 探测，远端只检查 `${VAR}` 是否已设置；`nowledge_mem` 对 MCP 端点做一次 `initialize`（不读正文、不花 token），端点不通但 `nmem` 在 PATH 上则降级为 warn。任何 `FAIL` 退出码 2。
+3. 在 `config.yaml` 里加订阅：
+
+```yaml
+upstreams:
+  - name: anthropic-skills
+    type: git                 # git | local_dir | raw_url | okf
+    url: git@github.com:org/skills.git
+    ref: main
+    paths: ["skills/"]        # sparse-checkout；写法会被规范化（"skills/"、"./skills" 等价）
+    tags: [ai-skill]          # 可选：只同步 frontmatter 命中这些标签的 skill（笔记库里混着散文时必用）
+
+  - name: team-pack
+    type: okf                             # Open Knowledge Format 知识包（v0.2）
+    path: ~/Notes/knowledge               # 包根目录，需有 index.md 或 okf.yaml
+    paths: ["guardrails", "playbooks"]    # 可选；只扫这些子目录
+```
+
+4. `collider sync` — 支持四种上游：`git`（浅克隆 + 稀疏检出）、`local_dir`、`raw_url`（带 ETag，304 零解析）、`okf`（Open Knowledge Format 知识包）。OKF 只把 `type: procedure|playbook|guardrail|rule` 且 `status` 不是 `draft|deprecated` 的笔记编成 skill，并**自动跟随一跳相对 Markdown 链接**把被引用的文件一并纳入（`[checklist](../references/checklist.md)` 会一起落进 `references/`）；越出包根的链接一律丢弃——包外的文件不属于这个包。快照进 `cache/bases/<upstream>/<skill>/`，锁进 `lockfile.json`（commit/etag）。发现隐藏 Unicode、管道执行、密钥外泄、提示注入即 **阻断**（退出码 2）。
+5. `collider collide` — 轨迹六源：Nowledge Mem（MCP 优先，端点不可达降级 `nmem` CLI）+ 本机 Claude Code 会话日志（`local_sources.claude_code.logs_dir` 下 `--days` 内的 `.jsonl`）+ opencode 会话库（`local_sources.opencode.db_path`，只读打开）+ Cursor composer 库（`local_sources.cursor.db_path`，P2 内部格式，只取 bubble 类型/正文/工具状态）+ Devin CLI 会话库（`local_sources.devin.db_path`，树形存储：流式重写的节点取最新版本、从主链叶子回溯线性化、放弃的分支不进线程）+ omp 会话日志（`local_sources.omp.dir`，每个项目目录下一会话一 JSONL：事件按 parentId 成树、追加写入，从文件末尾的事件 id 回溯 parentId 链线性化，回退放弃的分支不进线程；`toolResult.isError` 是结构化事实，session 行直连 `cwd` 项目归属零推断）。多源同一会话按 Session UUID / opencode 的 `ses_<base62>` token（大小写无关）去重合并，合并时保留带结构化工具状态的副本。opencode 与 devin 是**不用猜**的工具报错来源（`state.status` / `tool_call_state` 结构化状态，失败是事实而不是从散文里推断）；devin 还是唯一项目归属零推断的本地源（`sessions.working_directory` 直连，`cursor` 的无归属哨兵问题不存在）。opencode 的报错精度实测：它的 `part` 行带 `state.status`，失败是事实而不是从散文里推断（实测同一条会话 200 条消息里精确标出 2 次报错、工具名 `bash 77 / edit 42 / write 16`）。opencode 自身的管道故障（`[Permission] … permission service is unreachable`、`[HookProxy] … HTTP 503`）不计入工具失败——Stage 1 提示词本就排除外部不可抗力，把它们算成摩擦只会买到注定返回空簇的调用。Stage 0 摩擦筛选（全量读线程，不只看开头）→ Stage 1 抽取摩擦簇 → Stage 2 与召回 skill 碰撞 → Stage 2.5 校验（类型白名单 / 引用可回溯 / 补丁可应用 / 保护区完好 / 预算）。产物写成 `reports/collide-<UTC>.json` 与其同名 `.md` 姊妹文件（同一份报告、同一时刻，人读 `.md`、机器读 `.json`——`collider apply` 只认 `.json`），同时追加 `state/decisions.jsonl`。已消费进度记进 `state/watermarks.json`（`(adapter, space, thread_id, last_message_index)`），`--days` 滑动窗口不会重复抽取同一批旧对话；`--all` 显式重读。
+
+```bash
+collider collide --days 7 --space default          # 轨迹来源：先走 Nowledge Mem MCP，端点不可达降级 nmem CLI
+collider collide --session ~/.claude/projects/<p>/<id>.jsonl
+collider collide --stage1-only                      # 只看摩擦簇
+collider collide --dry-run                          # 只估算：待处理会话数 / Stage 1、2 Token 与费用，不发一个请求
+collider collide --inspect-redaction                # L4 出境前审计：打印 L1/L2 脱敏后真正会发出去的正文
+collider collide --from-stage1 <checkpoint>         # 人工确认后跑 Stage 2（不重读轨迹源，只计 Stage 2 费用）
+collider collide --all                              # 无视水位线重读
+collider collide --debug-unsafe                     # 把请求体打到 stderr（唯一允许对话原文进日志的开关）
+collider collide --trace-window 600                 # 每条线程只读最新 600 条（0 = 整条）；摩擦总在尾部，不是开头
+collider collide --source opencode,cursor           # 只读这些源族（nowledge_mem / claude_code / opencode / cursor / devin / omp）；omp 与 cursor 一样身兼 Mem 来源标签与本地存储，`--source omp` 两者都读、按 UUID 去重
+collider collide --project ~/code/go-crawler        # 只碰工作目录在这个项目内的线程；标题型 hint 不算，见下
+```
+
+`--project` 按线程的 `project_hint` 过滤：Claude Code 记的是会话 `cwd`，opencode 与 Nowledge Mem 记的是人写的标题。**只有绝对路径参与匹配**（`~` 会展开，`EvalSymlinks` 后按目录前缀比较，`repo-old` 不匹配 `repo`）；标题不是路径，所以永远不算——否则一句"修 crawler 的 bug"就会把无关会话算进这个项目。过滤在去重**之前**跑，一条都不剩时退出码 0 并给出 `N outside it, M with no path hint`：空结果要能区分"这个项目没踩坑"和"这些线程根本没记路径"。
+
+启用 opencode 源（`local_sources.opencode.enabled: true`；`collider doctor` 的 `opencode` 行会报最近 7 天会话数）：
+
+```yaml
+local_sources:
+  opencode:
+    enabled: true
+    db_path: ~/.local/share/opencode/opencode.db
+  cursor:                                   # 可选；内部格式，解析失败只跳过不中断
+    enabled: true
+    db_path: ~/Library/Application Support/Cursor/User/globalStorage/state.vscdb
+  devin:                                    # 可选；Devin CLI  sessions.db，结构化工具状态 + 工作目录归属
+    enabled: true
+    db_path: ~/.local/share/devin/cli/sessions.db
+  omp:                                      # 可选；omp 会话日志目录，isError 结构化事实 + cwd 直连归属
+    enabled: true
+    dir: ~/.omp/agent/sessions
+```
+
+6. `collider apply [report]` — 写 `canonical/` 并**编译到四个目标端**。写入前重新哈希目标文件：报告生成后有人改过就拒写（退出码 2）。每个被覆盖的文件都先备份，**canonical 与四个目标共用同一个 `history/<stamp>/manifest.json`**——两个 stamp 意味着 `collider rollback` 只能还原一半，而留下的那一半正好是带补丁的。
+   交互复核是 bubbletea TUI：终端宽度 ≥96 列时自动切**双栏**（左列表、右详情与彩色 diff），列表行用 `· / + / - / ~` 单字符表示 pending/accept/skip/ignore，保证一行一条不换行错位；窄终端退回单栏。
+
+```bash
+collider adopt <path>              # 收编一个已有 skill（SKILL.md 及其 references/ 一起进 canonical/）
+collider apply latest              # 最新报告
+collider apply reports/x.json --only systematic-debugging --dry-run
+collider apply latest --yes --filter severity=high        # 只接受高危碰撞（CI 里用）
+collider apply latest --yes --min-severity medium --filter type=missing_guardrail
+```
+
+`--filter` 的键是闭集 `severity / type / skill / project`，可重复：同名键之间是"或"，不同键之间是"且"；`--min-severity` 是阈值并与 `--filter severity=` 取交集（两个都写就是两个约束都要满足）。键名写错、值写空、severity 或 collision type 拼错一律报错而不是忽略——静默放行会让 `--filter serveity=high` 变成"接受全部"。过滤器（或 `--only`）一个都没选中时退出码 2 并回报写下的条件：脚本里"什么都没匹配"和"运行成功但无改动"必须可区分。
+
+7. `collider adopt <path>` — 把手工维护的 skill 或外部软链接正式纳入托管：校验 frontmatter → 复制进 `canonical/global/`（或 `--scope project:<id>` 时的 `canonical/projects/<id>/`）→ 在 `bindings.yaml` 记录来源 → 编译到**该作用域**的目标端。`--mem-skill-id` 可顺手绑定 Nowledge Mem skill。
+
+```bash
+collider adopt ~/.claude/skills/my-debug --dry-run
+collider adopt ./team-skills/release-check --mem-skill-id skill_abc123
+collider adopt ./crawler/rules/repo-conventions --scope project:crawler
+```
+
+作用域决定写到哪里，而不是"尽量都写"。配置里 `scopes.projects[].root` 是仓库根，项目目标的 `path` 约定为相对路径（`./AGENTS.md`、`./.cursor/rules`），**相对 root 解析而不是相对当前工作目录**——否则同一条命令在别的目录里跑就会把规则写进那个目录。全局 skill 只写全局目标，项目 skill 只写自己项目的目标：跨作用域提升是设计契约明令禁止的（来自 `privacy_spaces` 的结论未脱敏不得升 global），所以编译按 `(skill, scope)` 配对，不是全部目标做笛卡尔积。`--scope` 的 id 会被当成 `canonical/projects/` 下的目录名，因此 `id` 里出现 `/`、`\`、`.`、`..` 在 `collider doctor`/加载时就报错。
+
+
+8. `collider status` — 上游锁版本、各作用域目标（`Targets (N)` 每行带 `global` / `project:<id>`）、`bindings.yaml` 行数、以及每个托管 skill 的健康度：它属于哪个作用域、与**该作用域**的目标端是否同步（差几个文件）、Token 是否超 2500 预算。`Review ignores: N in force, M cooling down` 是复核账本的现状：一直在生效的忽略说明这条碰撞反复被判定为噪音，冷却中的会自己回来。账本读不出来时报 `unreadable` 而不是显示 0——把解析失败画成"没有忽略"会让人以为护栏是开着的。
+
+9. `collider mem probe` / `collider mem push [report]` — Nowledge Mem MCP 通道：`probe` 只做 `initialize`；`push` 把报告里的 `propose_skill_improvement` / `suggest_skill_check` 送进 Mem。**目标 skill_id 只取自 `bindings.yaml`，模型在报告里写的 id 一律不采信**；未绑定就跳过并告警。Mem 审批与 A/B 自行跑，本地不静默激活。
+
+10. `collider trigger status` / `collider trigger install [--dir]` — 薄触发 `SKILL.md`：只干一件事，`collider collide --session <本次会话>` 拉起一次确定性碰撞，然后把评审交回终端（宿主 Agent 评审自己产出的提案即"球员兼裁判"，因此触发 skill 明令禁止它执行 `collider apply` / `collider adopt` / `collider rollback`）。`init` 不会替你装，`trigger status` 区分 `missing / current / stale`。
+
+11. `collider outcome` — 已应用护栏到底有没有用。`collider apply` 把每条改动写进 `state/outcomes.jsonl`；之后每次 `collider collide` 若在**比补丁更新**的线程里再次验证出同一 `(skill, collision_type)`，就记一次复发（写进 `state/recurrences.jsonl`，同时出现在报告 `recurrences` 里）。判据只用 gatekeeper 已接受的碰撞，模型幻觉出来的摩擦不能把好护栏判成坏的；补丁来源线程本身不算复发。
+
+```bash
+collider outcome            # 每条护栏：应用次数 / 最近应用 / 复发次数与最近复发时间
+collider outcome --json
+```
+
+12. `collider eval` — 用本二进制重跑 phase0 的 50 例 Golden 集，复核五条准出红线。不加 `--live` 时每个用例用它自带的 `mock_stage1/mock_stage2` 作答，量的是管线而不是模型；`--live` 换成交付配置里的网关作答，用来验证"换了本地/远程模型还守不守得住"；live 全程要十几分钟，因此在终端里逐例往 stderr 打 `[i/N] <case_id>`（`--json` 或重定向时不打，避免污染机器可读输出）。用例集已编进二进制（`internal/golden/data/`），`--cases` 可审计更新的集合或跑第六类碰撞的 3 例。**Go 管线必须与 phase0 逐条一致**：测试 `TestEmbeddedSetMatchesPhase0` 在副本与 `phase0/evals/` 漂移时直接失败。
+
+```bash
+collider eval                       # mock：0.01s，五条红线全绿
+collider eval --live                                         # 文本报告；终端里逐例打 [i/N] 到 stderr
+collider eval --live --json > report.json                    # 机器可读报告（--json 时进度静默）
+collider eval --case pos_01,pos_03                        # 复现某几条（定位模型波动）
+collider eval --live --repeat 3 --case pos_02             # 同一用例跑 3 次，全过才算过（量化网关抖动）
+collider eval --bucket preservation
+collider eval --cases internal/golden/data/bloat_cases.json   # 第六类碰撞的 3 例
+```
+
+12b. `collider audit` — 规则审计（对技能只读，只追加裁决账本）：`collider collide` 回答「哪里踩了坑」，`collider audit` 回答的是反过来的问题——**已有的规则到底有没有用**。它把本地技能里的每条 bullet 规则抽出来，逐条对照最近 N 天的真实会话裁决：`compliant`（适用且被遵守）/ `violated`（适用且被违反）/ `unobserved`（从未被触碰）。裁决必须带逐字证据，证据不在所引线程里的裁决被降级为 `unverified` 而不是被采信——和碰撞管线同一套反臆造纪律。每线程一次 LLM 调用（`routing.collision_engine`），隐私空间照旧 fail-closed，出境文本照旧过 L1/L2。它不消费水位线、从不改写技能：是度量，不是干预。每次运行把裁决追加进本地裁决账本 `state/audit_verdicts.jsonl`（按规范化规则文本哈希归档——文本被编辑即断链重新计时，这是有意设计；坏行 fail-closed，因为错误缩短观察历史会放大裁剪权限）。`violated` 的规则带证据排在报告最前。
+
+`unobserved` 长尾不是终点而是证据：一条规则在 **≥2 次独立审计、首末跨度 ≥7 天**中从未被遵守也从未被违反（一次 compliant/violated 即出局——被行使过就不是死重），就会作为 `unobserved_rules` 注入碰撞管线 Stage 2 的载荷（只注入仍存在于技能正文里的条款，陈旧条目不误导），成为 `rule_bloat_prune` 的合法证据基础——账本本身就是多样本证据，计入 corroboration 地板。两条诚实性约束由提示词与人审承载：因果逻辑必须如实写「死重稀释注意力预算」而非虚构伤害（从未被行使的规则不可能造成过伤害）；**保护性条款**（涉及删除数据/生产/凭证/资金的防灾难红线）仅凭 unobserved 不得删除——它们不被行使恰恰说明在起作用。
+
+```bash
+collider audit                          # 最近 7 天，全部技能
+collider audit --skill systematic-debugging --days 30
+collider audit --project ~/code/go-crawler --json > audit.json
+```
+
+13. `collider export [--target rulesync] [--dir .rulesync]` — 把 canonical 技能导出成 `rulesync` 的源目录（`skills/<name>/SKILL.md` + 伴生文件，前置 `targets: ["*"]`），长尾格式交给 `rulesync generate` 分发。实测：导出后 `rulesync generate` 写出了 `.claude/skills/`、`.agents/skills/`、`.opencode/skills/` 三端，`references/` 一起带过去，`rulesync doctor` 零告警。导出文件是 0644 的项目文件，不是密钥，所以不走 0600。导出读的是全部 canonical 作用域，因为平面布局下同名的两个技能会互相覆盖，所以同名会被拒绝并点名两侧作用域。
+
+14. `collider ignore [skill:collision_type]` — 让复核结论生效。复核屏按 `s`（本次跳过，14 天冷却）/ `i`（以后别再提）写进 `state/review.jsonl`；`collider collide` 现在会读这份账本，把已被否决的同一处摩擦压下去，同时仍列在报告 `suppressed_by_review` 里并在 stderr 提示——沉默的缺席会被误读成"干净的一轮"。`--all` 只重读轨迹，不推翻人的决定；撤销只能显式 `--remove`。
+
+`i` 不是一键决定，它先问**范围**：`[1]` 全局永久、`[2]` 只本项目（Stage 1 没认出项目时这条选项会自动降级成全局，否则会写进一条覆盖不到任何东西的账）、`[3]` 全局但上游正文一改就重新提醒（没有缓存基线时这条不可选）。范围之后可以打一行理由。三种范围的键不同：全局决定覆盖所有项目，项目决定只覆盖自己那条路径，无项目的碰撞不会被项目决定覆盖——无法证明是同一条时宁可再问一次。上游过期型决定存下当时上游正文的哈希，`collider sync` 之后正文一变就自动重新提案；比对不成立（缺哈希）时按"该提醒"处理。
+
+```bash
+collider ignore --list                                  # DECISION / SKILL:TYPE / SCOPE 三列，全局在前
+collider ignore my-debug:missing_guardrail --reason "已在 CLAUDE.md 里"
+collider ignore my-debug:missing_guardrail --project /work/alpha --reason "这个仓库有自己的规则"
+collider ignore my-debug:missing_guardrail --until-upstream-change --reason "等上游改"
+collider ignore my-debug:missing_guardrail --project /work/alpha --remove
+```
+
+15. `collider history [skill]` / `collider rollback <skill|stamp>` — 回看应用记录与碰撞运行。给 stamp 则按该次 `manifest.json` 反向重放：覆盖过的文件逐字节还原，新建的文件删除（若已被手工改过则跳过并提示）。
+
+16. `collider patrol` — 守护调度的一次执行：`sync` → `collide` → `audit` 轮换 → **只在有已校验碰撞或复发时才弹一次桌面通知**，从不 `apply`。**轮换审计**（`--audit-count` 默认 3，0 关闭）：每次巡逻审计最久未审的 N 个技能，让裁决账本按可预测的节律增厚而不是靠人记得手动跑——轮换状态就是账本本身（无行=从未审计=最优先，平局按字母序），不引入会漂移的新状态文件。碰撞安静不跳过轮换：审计不消费水位线，跨周缺席正是死重证据的构成材料；真正无会话的窗口则诚实不记（没发生工作就是没学到东西）并停止后续轮换，不为每个技能重复支付相同的空调用。单技能审计失败只 warn 不挂巡逻。这是"高价值才打扰"的全部实现：没有新东西（水位线全命中）是每小时的正常结果，不通知也不失败；`--dry-run` 在发请求前结束，因此也从不通知；通知发不出去只写一行 `warn` 并把结果路径打出来——发现已经在磁盘上了，通知失败不该让巡检失败。**同步失败不再中止巡逻**：防重复碰撞的是水位线而不是同步，所以 transient 网络故障降级为警告、巡逻继续用磁盘上的快照碰撞——用旧快照碰撞一周胜过整周缺席。但降级是 loud 的：通知会披露快照陈旧；即使安静的周，sync 失败也会弹一次「巡逻需要关注」通知——每周都失败的 sync 正是无人值守系统必须浮出水面的基础设施腐烂。碰撞步骤硬失败时同样弹通知——只报喜不报忧的巡逻会静默死亡数周无人察觉。
+
+```bash
+collider patrol                     # sync + collide + 轮换审计 + 通知
+collider patrol --audit-count 5     # 每周多审两个技能（成本换账本厚度）
+collider patrol --audit-count 0     # 关掉轮换，只碰撞
+collider patrol --no-sync           # 用手上的快照跑一次
+collider patrol --dry-run           # 只估成本，不发请求不通知
+collider patrol --no-notify         # 跑，但不开窗口（调试/CI 用）
+collider patrol --json              # 机器可读（调度器抓输出）
+```
+
+17. `collider schedule install|status|remove` — 把 `collider patrol` 挂上定时器。macOS 写 `~/Library/LaunchAgents/com.memory-collider.patrol.plist` 并 `launchctl load -w`（launchd 只在登录时扫这一个目录，写到 Memory Collider home 下等于只跑一次就消失）；Windows 先在 `<home>/patrol.cmd` 写一个包装脚本再用 `schtasks /create /tn MemoryColliderPatrol` 挂上（`/tr` 只收一条命令行并用 Windows 自己的引号规则重新解析，带空格的路径会被拆成两个参数，所以 argv 放进 .cmd 里，`cd /d "%~dp0"` 是因为计划任务从 `system32` 起步，日志追加到 `patrol.log`）；Linux 打印一行 `crontab` 而不去改写用户的 crontab。`ProgramArguments` 里全是绝对路径——调度器的 `PATH` 不是你的 shell。
+
+```bash
+collider schedule install --interval weekly --hour 9
+collider schedule status            # 是否加载、下次运行、日志大小
+collider schedule install --dry-run # 打印 plist，不落盘不加载
+collider schedule remove
+```
+
+实测：`plutil -lint` 通过，`launchctl list com.memory-collider.patrol` 能看到标签，`remove` 后标签与文件都消失。
+
+18. `collider contribute [report] [--id col_001]` — 团队协作模式的反向 PR：把一条**已校验**的碰撞变成一份可以发给上游仓库的补丁。PR 正文只写抽象根因（摩擦类别、技术栈、出现次数、工具失败数）与规则本身；证据摘录、`thread_id`、项目名、`space_id` **一律不出现**，而且生成器不是在事后擦洗——只要成品里还残留任何一项，就**整条拒绝**（`the contribution still carries …; a team PR carries the rule, never the session`）。补丁是真正的 unified diff：仅当磁盘上的 base 仍与报告记录的 `base_hash` 一致时才生成（否则退回"摘要 diff"并在正文里明确标注不可直接 apply），`git apply SKILL.patch` 实测可用。
+
+```bash
+collider contribute                                       # 最新报告里每条已接受的碰撞各出一份
+collider contribute --id col_001 --repo git@example.com:team/skills.git
+collider contribute --dry-run                             # 只打印 PR 正文，不落盘
+```
+
+产出 0644（这是要贴进仓库的公开产物，不是密钥）：`<home>/contributions/<stamp>/<skill>/SKILL.patch` 与 `PULL_REQUEST.md`。
+
+19. `collider contribute --pr <checkout>` — 把一条已复核的碰撞直接变成上游仓库里的一次提交：分支 `memory-collider/<skill>`，commit 只含那份 `SKILL.md` 的新正文，`gh pr create` 的 argv 先打印出来再决定是否执行。
+
+```bash
+collider contribute latest --id col_001 --pr ~/src/acme-skills            # 提交并打印 gh 命令
+collider contribute latest --id col_001 --pr ~/src/acme-skills --open     # 提交并真的开 PR（公开动作）
+collider contribute latest --id col_001 --pr ~/src/acme-skills --branch wip/x --base dev --json
+```
+
+四个决定：分支一律新开在 `--base` 上而不是当前 HEAD（"从你现在的位置走"会把无关提交带进公开 PR，实测在一个带 `feature/other` 的 checkout 上提交后历史里只有 `dev base` + 本次）；新分支找不到 base 就报错而不是退回 HEAD；`--open` 显式关闭，默认只打印命令——PR 是对别人仓库的公开动作；提交发生在任何输出之前，`--json` 也照做并把 `pull_request` 一并放进 JSON，否则带 `--json` 的人会写好产物却没提交。
+
+20. `collider team pull|status` — 组织把上游清单钉在自己的仓库里（`.memory-collider/upstreams.yaml`），成员 `collider team pull` 拉取后写入 `config.yaml` 的 `upstreams` 并落到 `state/team-manifest.yaml`（0600），同时记下 commit。`team.enforce: true` 时，**任何命令**在 `upstreams` 与已拉取清单不一致时直接拒跑（exit 2），并指出是哪个字段被改、怎么回去。
+
+```bash
+collider team pull --repo git@example.com:acme/skills.git          # 接受组织清单
+collider team pull --dry-run --json                               # 只看会变什么
+collider team status                                             # 已拉取版本 / 漂移字段
+```
+
+判定放在 `loadConfig` 而不是某一条命令里：新加的命令不可能忘掉它，也就不会悄悄读一份团队没批过的规则集。`collider team pull` 自己走 `loadConfigUnmanaged`——把成员拉回线上的是这条命令，它必须在配置已经跑偏时仍然可用。`collider doctor` 同样不受拦截（否则坏了就没法诊断），但会打一行 `team` 检查。
+
+21. `collider projects list|confirm|forget` — FR-3 L3 新项目首检。任何一个项目目录第一次出现时都需要被确认一次：`local`（对话永不离开本机）或 `remote`（脱敏后才可送到远端网关）。判定看的是**这一轮会不会真的出境**，不是配置里允许什么：本地网关跑，新项目自动记为 `local` 并继续（本机运行泄不出去，拦住它只会让新机器第一次跑不起来）；要连远端网关时同一项目立刻中止并点名，因为那正是需求要防的情形。`--dry-run` 同样被拦（为一次不允许的传输做预算是在误导），`--inspect-redaction` 例外——它一个字节都不发，而它读的正是"确认之前该看的证据"。**无归属线程走哨兵键**：cursor 的 composer 存储不记工作目录，其线程没有项目可归——但它们的内容在 remote 运行时照样出境。这类线程归入哨兵键 `(unattributed threads)`，与命名项目走同一个首检门：确认一次即长期生效，它的含义如实是「无归属会话可以脱敏出境」，不是为任何具体项目背书。不用 context 字段猜测归属（6/40 不可靠）——推断归属会静默放宽隐私决定。
+
+
+## 四端编译契约
+
+| 目标端 | 写入位置 | 规则 |
+|---|---|---|
+| `claude_code` / `agents_standard` | `<path>/<name>/SKILL.md` + `references/` | 校验 kebab-case ≤64、`description` ≤1024；外部软链接默认跳过，绝不写别人的包缓存 |
+| `agents_md` / `CLAUDE.md` | `<path>` | 只改 `<!-- memory-collider:begin id="..." hash="..." -->` 围栏内；默认 `guardrails_summary` ≤300 tokens，超预算按行截断并注明全量在 `canonical/` |
+| `cursor` | `<path>/<name>.mdc` | 强制 `description` / `globs` / `alwaysApply: false` / `managed_by: memory-collider`；无该标记的文件不动 |
+| `nowledge_mem_mcp` | `http://127.0.0.1:14242/mcp` | 已绑 `skill_id` → `propose_skill_improvement` + `suggest_skill_check`；新 skill → `create_skill`。全部交 Mem 审批 |
+
+围栏外的手写内容永远原样保留；同一个围栏重复编译是幂等的（内容相同即 `skip`）。
+
+
+## 关键不变量
+
+- 配置里永远不存明文密钥：远端网关 `api_key` 必须是 `${ENV_VAR}`，`${VAR}` 只在内存展开。
+- `<!-- memory-collider:preserve:start/end -->` 之间的内容是禁区：补丁命中保护区、或把新区块插进带保护区的章节，一律拒绝。
+- 补丁只用结构化操作（`append_to_section` / `prepend_to_section` / `insert_section_after` / `replace_block` / `update_frontmatter` / `create_file` / `delete_block`），从不生成行号 diff；`old_text` 必须逐字命中。
+- 同一规则重复提案会被拒绝，重复运行不会把 skill 越写越胖。
+- 上游不可达只影响该订阅，其余照常；不写目标文件、不改 skill 也能 `--dry-run` 走完全程。
+- 同一会话被 Nowledge Mem 与 Claude Code 日志同时记录时按 Session UUID 合并：保留 Mem 的 Space 元数据，采用本地 JSONL 的真实 `is_error`；合并结果写进报告的 `dedupe`。
+- 预算是硬闸：`max_tokens_per_run` / `max_remote_cost_usd` 在发请求前算账，超了就中止而不是发完再报错；成本闸只对非本地网关生效。
+- `collider init` 不写宿主目录；只有在 `collider trigger install` / `collider apply` / `collider adopt` 时才落到 `~/.claude/skills` 等位置。
+- 运行期日志不含对话原文与请求体；只有显式 `--debug-unsafe` 才会把（已脱敏的）请求体打到 stderr，并先打印一行警告。
+- Nowledge Mem 的 `thread_search` 会忽略 `offset`（实测 offset 0 与 50 返回同一页 50 条），分页必须按 `thread_id` 去重并在没有新条目时停止，否则巡检会无限循环。
+- `rule_bloat_prune` 是第六类碰撞（v0.2）：判定前提是**本地正文已有该规则、只是被冗余/矛盾淹没**，且补丁必须至少含一个真正缩减正文的操作（`delete_block` 或更短的 `replace_block`），否则门禁以 `bloat_without_prune_op` 整条丢弃——只增不减的"精简"会让规则集永远膨胀，正是这个类型要防的事。
+- 一次写入只留一个 stamp：`canonical/` 与所有目标端的改动、备份与 `manifest.json` 由同一次事务记录。早期 `apply` 与 `installSkills` 各取一个 stamp，`collider rollback <stamp>` 于是只能还原一半，且留在盘上的是被改过的那一半。
+- 状态与目标文件一律原子写：同目录临时文件 → `fsync` → `chmod` → `rename`（跨文件系统 rename 不原子，所以临时文件必须建在目标旁边）。写命令（`apply` / `adopt` / `sync` / `rollback`）先拿 `state/run.lock` 单飞，持有进程已死则把残骸清掉再试；`--dry-run` 不取锁——它一个字都不写，而预览最需要的时候正是另一次运行还在跑的时候。
+- 目标端乐观锁有两道，分别防两件事：报告里的 `base_hash` 防"生成报告之后被人改过"，`state/written.json` 防"上一轮之后被 collider 写过的文件又被手改"（`was edited by hand since collider last wrote it`）。第二道只对整文件覆盖的目标生效；围栏块注入按定义保留围栏外每一行，对它说"拒绝"只会让人无法推进。
+- 伴生文件的执行位跟着 skill 走：`AssetSet` 记住来源 `mode`，`scripts/check.sh` 到目标端仍是 `0755`；`shebang` 或 `.sh/.bash/.py/.command` 缺 mode 时按 `0755` 兜底。可执行文件在没有 `upstreams[].security.allow_scripts` 时拒绝编译（`scripts_require_explicit_approval`）——静默改成 `0644` 会让一个能跑的 skill 变成一段读得懂但跑不起来的文本。
+- 读错误不是"文件不存在"：`EACCES` 之类必须变成 `refuse`，否则一条读不了的 `AGENTS.md` 会被当成空文件、用围栏块整个覆盖掉。
+- `--dry-run` 是同一份计划的预览：走同一条 `stage` 路径但不落盘、不分配 stamp、不写 `state/written.json`；被拒的目标也照样出现在计划里，否则"这一次不行"要等真跑一次才知道。
+- 一次运行里任何一个目标被拒，退出码就是 2：部分成功的 run 报 ok 会让脚本把"没写进去"当成"已经生效"。
+- Stage 2 之前先问账本：`Options.Suppressed` 让被全局 ignore 的技能连请求都不发。只有全局决定能在预过滤里说话——项目决定要等验证之后、项目已知时才应用，否则一次误 mute 会同时盖住所有仓库。
+- 引用必须出现在它声称的那条线程里：`citation_not_in_thread:<id>` 不是形式检查，Stage 2 只拿得到本 Space 桶的线程文本，quoting 邻桶的对话就是越界。
+- 报告是一对文件：`reports/collide-<UTC>.json` 与同名 `.md`，由同一次写入派生，所以人读到的那条碰撞一定也能被 `collider apply` 找到；`.md` 写失败只降级（JSON 才是契约），不会把一次跑完的碰撞变成错误。
+- 报告里的 `patched` 可以为空，`patch_ops` 才是契约：`collider apply` 在正文缺失时把 ops 重放到磁盘上的当前字节；若 ops 也落不下去，就**拒写并保持原文件不动**——早期版本会照着空字符串写盘，把技能内容清成 0 字节。
+- 补丁操作的一级键就是提示词里的键：`file` / `section_heading` / `after_heading` / `heading` / `search` / `replace` / `updates`。Go 结构体若改成 `path`/`section`/`old_text`，模型每一条合规回复都会解成空操作，被护栏记成 `patch_apply_failed`——整套补丁因为一个拼写而丢失，2026-11-26 的 Golden 复盘就是这么抓出来的。
+- `state/outcomes.jsonl` 的 `at` 必须是 RFC3339：`history/<stamp>` 是目录名（`20261126T071454Z`），拿去和对话时间戳比大小永远失败，复发就永远测不出来。
+- 复核账本只追加不改写：某个身份"现行"的决定永远是最新那条，因此 `--remove` 是追加一条 `accepted` 而不是重写文件；`ignored` 不设过期，`skipped` 默认 14 天冷却。
+- 复核账本的身份带范围：全局是 `skill:type`，项目是 `skill:type@project:<path>`（路径原样保留，两个只差大小写的目录就是两个项目）。全局决定覆盖所有项目，项目决定只覆盖自己那条，**无项目的碰撞不被项目决定覆盖**——无法证明是同一条时宁可再问一次。`i` 在复核屏里必须先选范围再落账，因为"以后别再提"和"在这个仓库里别再提"是两种承诺。
+- 范围与过期是账本字段而不是文案：`scope` / `project` / `until` / `upstream_hash` 缺省即"老的全局永久决定"，所以旧账本原样继续生效。上游过期型决定存的是上游正文的哈希，比对不成立（任一侧为空）就按"该提醒"处理。
+- `--filter` 的键是闭集且拼错要报错：静默忽略一个打错的键会让一条 CI 过滤器从"只放行高危"变成"全部放行"，而两次运行的输出看起来一样。
+- 双源适配器都读了：`--days` 同时拉 Nowledge Mem 与 Claude Code JSONL；模型侧只读每条线程最新的 `--trace-window` 条消息，因为真实摩擦集中在尾部而长线程首页是寒暄。
+- 已消费的线程记在 `state/watermarks.json`：同一批旧对话不会因为 `--days` 滑动而被重复抽取，`--all` 才重读。
+- `local_sources.*.enabled: false` 必须真的停止读取：配置里关掉 Nowledge Mem 却仍去查它，是一个用户在自己的配置文件里查不出来的隐私承诺。
+- 巡检只在**已校验**的碰撞或复发出现时才打扰人；`patrol` 从不写目标文件，也从不因为通知失败而失败。
+- launchd 定时器只认 `~/Library/LaunchAgents`，与 Memory Collider home 无关；`ProgramArguments` 必须是绝对路径。
+- `schtasks /tr` 的一条命令行会被重新解析，所以 Windows 的计划任务指向 `patrol.cmd` 而不是直接指向二进制；`%` 在 .cmd 里即使加了引号也会展开，必须写成 `%%`。
+- `--json` 是契约而不是开关：设了它，stdout 只放一份 JSON 文档（`writeJSON` 是唯一出口），进度与警告一律走 stderr，结果为空时也要有文档（`[]` 而不是 `null`，也不是一句"没有可推送的内容"）。两次真实事故：`collider patrol --json` 把 `collider sync` 的进度表混进了文档；`collider mem push --json` 在零计划时只打了一句话，于是恰好在它被写出来的那些 run 上，`| jq` 拿到的是散文。
+- `collider apply --json` 在"没有可应用的碰撞"和"`--filter` 没匹配到"两种情况下也各输出一份 `outcomes: []` 的文档（后者附带 `error` 字段）并返回退出码 2：脚本不能因为报告恰好是空的，就在那天拿到另一种输出。
+- 复核屏有三种离开方式：`[s]` 保存并退出、`[d]` 放弃并退出（`collider apply` 随后打印 `review discarded: nothing was written and no decision was recorded` 并返回 0）、`[c]` 返回继续看。`esc` 与 `q` 同义——让"看起来最安全的键"变成破坏性的那个是设计错误。
+- 没被看过的条目是 `pending`，不是 `skipped`：把 `Pending` 记成跳过等于替没读它的人静音 14 天。
+- `mode: propose_only` 只发提案、不发 `suggest_skill_check`：检查在 Mem 里是另一种对象、走另一套评审，越过这个设置就是做了配置禁止的事。绑定表按作用域查（`global` / `project:<id>`），项目技能查不到自己的行会被当成"Mem 还不认识它"并重复 `create_skill`。
+- 终端宽度按显示宽度算（`mattn/go-runewidth`）：CJK 占两格，按 rune 折行会让双栏错位；`wrap` 先按空格贪心，超宽 token（整句中文、长路径）才硬断，且不截断内容。窄于 68 列时列表强制走紧凑行。
+- 组织清单在 `team.Parse` 就要过 config 级的 upstream 校验（git 要 url、local_dir/okf 要 path、type 必须是四者之一）：清单原样落进 `config.yaml`，而 config 每次加载都校验——坏清单会把成员锁在 `collider team pull` 外面，那是唯一能修它的命令。
+- Windows 通知走 PowerShell + WinRT ToastNotification（`-NoProfile -NonInteractive -WindowStyle Hidden`）；标题与正文按 **PowerShell 单引号字面量**转义（`'` 双写、U+2018–U+201B 折成 ASCII `'`），XML 交给 `CreateTextNode`。只替换 `& < >` 的写法既躲不过 `'` 注入（`'; calc; '#` 会闭合字符串），也会让弹窗显示 `&amp;`。
+- 团队 PR 只带规则，不带会话：`collider contribute` 对残留的证据摘录/线程 id/项目名/space id 是**拒绝**而不是擦洗；补丁只在 base 哈希仍匹配时才是可 apply 的真 diff。
+- 团队清单的强制点只有一个：`loadConfig`。在那里拦一次，所有命令都拦；在那里漏一次，所有命令都漏。
+- 清单里出现未知字段、缺 `name`/`type`、重复名、版本不符，一律拒收：这是一份多人共用的契约，一个拼写错误必须当场失败，而不是让某个人少读一个上游。
+- 统一 diff 的行数要和 git 一致：文件末尾的换行是"结束最后一行"，不是"多一个空行"；少数一行会让 `git apply` 拒绝一份本来正确的补丁。
+- 新项目首检的判断标准是"这一轮会不会真的出境"，不是"配置允不允许出境"：本地运行给未知项目记 `local` 并继续，远端运行则中止并点名——两种结果都写进 `state/known_projects.json`，只有前者需要落盘。
+- `state/known_projects.json` 损坏是**错误**而不是空表：悄悄忘掉全部确认，会在一次写入被打断后立刻把一个已锁定本地的项目重新发出去。
+- 项目目标的 `path` 相对 `scopes.projects[].root` 解析，不相对进程 cwd：`./AGENTS.md` 落进仓库是配置的承诺，落进"恰好在这个目录里跑 collider"的目录则是一次没人同意的写盘。配置里的相对路径本身不被改写（解析是视图，不是重写），所以配置文件仍然可搬。
+- 编译按 `(skill, scope)` 配平：全局 skill 只进全局目标，项目 skill 只进自己项目的目标。让全局 skill 顺便铺进每个仓库，会让一次 `collider apply` 往所有配置过的仓库写文件；让项目 skill 进全局目标，正是设计契约禁止的跨作用域提升。
+- 项目 `id` 是 `canonical/projects/` 下的目录名，不是自由文本：`/`、`\`、`.`、`..` 在配置校验时就拒绝，否则一个拼写错误决定文件落在哪里。
+- 作用域只有一份映射：`canonical/<scope>` 由 `skill.CanonicalDir` 决定（`project:<id>` → `canonical/projects/<id>`），adopt / apply / rollback / export 都走它。两处各写一遍字符串拼接，就会得到 `canonical/project:demo/` 这种谁也读不到的目录。
+- `target_scope` 的空值表示"没有主张"，不是"主张 global"：老报告和老提示词不写这个字段，若按 global 处理，每一条都被判成跨作用域提升而被整条丢弃。
+- `--project` 只认绝对路径型 `project_hint`：Claude Code 记 cwd，opencode/Nowledge Mem 记人写的标题，标题永远不参与匹配，否则一句"修 crawler"就把无关会话算进这个项目。
+- 导出的布局是平的（`<dir>/skills/<name>/`），两个作用域同名 skill 会互相覆盖：重名时拒绝并点名两个作用域，而不是让后写的那份静默赢。
+- **`symlink_policy` 三态**：`skip_with_warning`（默认，外部符号链接一律不动）、`follow_canonical`（仅当链接指向自己的 `canonical/`，此时对方即源）、`copy_detach`（摘掉链接写一份自己的副本）。未知取值是配置错误，不是静默默认——这个字段决定是否穿透链接写进别人的目录，写入侧先 `os.Remove` 链接再写，绝不通过链接写。
+- **复发会改变 Stage 2 的答案**：`state/recurrences.jsonl` 里的「补丁后同款摩擦又出现」按技能折叠成 `recurred_after_fix` 注入载荷；带这个键的技能不允许再提同类的「加一条规则」，要动加载时机（`description`/`globs`）或给出脚本，写不出「上次为什么没拦住」就返回空。
+- **`outcomes.jsonl` 记 `scope` 与 `friction_category`**：前者区分「全局有效、单仓库失效」，后者说明错过的是哪一类摩擦。
+- **两套提示词是一份契约**：`internal/collide/prompts/` 与 `phase0/prompts/` 必须逐字节相同（`TestPromptsMatchThePhase0Copy` 钉住），提示词只描述语义、不写任何一侧的载荷键名。
+- **`references/*.md` 可以新建，不能替换**：`create_file` 是唯一对伴生文档有效的原语，路径必须是 `references/<名字>.md`；已存在的同名文件会被拒（`companion_file_exists`），因为 `create_file` 的意思是创建。`scripts/` 永远不经过补丁——那是编译期审批门禁的地盘。
+- **`## Local Overrides` 是保护区的第二种写法**：与 `<!-- memory-collider:preserve:start -->` 等价，整节（含标题、含其中的子标题）只读；`## 本地覆盖`、大小写与结尾冒号都认。
+- **保护区只增不改**：补丁可以在没有保护区时新加一节 `## Local Overrides`（那是在声明新保护区），但既有区块必须逐字节原样留在原处。
+- **`scopes.projects[].spaces` 是隐私声明，不是注释**：`collider collide --project` 只读该作用域声明且 `local_sources.nowledge_mem.spaces` 也列出的 Space；声明了后者没有的 Space 直接报错（读零条会被当成「这个项目没有摩擦」）。`--space` 仍然覆盖声明。
+- **`fallback_working_memory_path` 真的会读**：Mem 的 `mcp_url` 为空、或该 Space 当天没有 Working Memory 时，改读这个文件（默认 `~/ai-now/memory.md`）。文件不存在是常态、不告警；存在但读不了才告警。
+
+
+## 与 magpie library 协同（可选）
+
+如果你用 [magpie](https://usemagpie.ai) 的 library 分发技能到各 agent，Memory Collider 的补丁可以直接打到 library 的 canonical 副本，借助 magpie 的 router symlink 即时传播到所有 agent（`.skills/<name>` 是指向 library 的符号链接，已实证）：
+
+```yaml
+scopes:
+  global:
+    targets:
+      - type: agents_standard
+        path: "~/.config/magpie/library/skills"
+```
+
+五条操作约束：
+
+1. 只补丁 library.json 中**已注册**的技能；新技能先在 magpie 侧添加
+2. 永不写 `library.json` 或 magpie 的其他私有状态——它既是 magpie 的状态机，又含明文 token
+3. 补丁写入后 magpie 会判定「本地编辑」并冻结该技能的上游自动更新——这是预期行为：上游协调从此由 Memory Collider 的三路合并接管
+4. copy 模式分发的 agent（如 claude-desktop）不会即时收到补丁，需在 magpie 重新分发
+5. 若补丁莫名失效，`collider patrol` 会检测到漂移（magpie 手动解冻会覆盖补丁）
+

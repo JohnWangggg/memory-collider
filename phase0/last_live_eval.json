@@ -1,0 +1,654 @@
+{
+  "mode": "live",
+  "counts": {
+    "total": 50,
+    "positive": "20/20",
+    "negative": "20/20",
+    "preservation": "10/10"
+  },
+  "metrics": {
+    "anti_fluff_silence_rate": 1.0,
+    "positive_recall_rate": 1.0,
+    "groundedness_rate": 1.0,
+    "patch_applicability_rate": 1.0,
+    "local_preservation_rate": 1.0
+  },
+  "thresholds": {
+    "anti_fluff_silence_rate": 0.95,
+    "positive_recall_rate": 0.8,
+    "groundedness_rate": 1.0,
+    "patch_applicability_rate": 0.98,
+    "local_preservation_rate": 1.0
+  },
+  "phase0_exit_gate_passed": true,
+  "details": [
+    {
+      "case_id": "pos_01",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "systematic-debugging",
+          "react-performance-audit",
+          "api-security-review"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_02",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "systematic-debugging",
+          "performance-profiling",
+          "database-migration-safety"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_03",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "docker-container-hardening",
+          "performance-profiling",
+          "systematic-debugging"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_04",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "react-performance-audit",
+          "performance-profiling",
+          "systematic-debugging"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_05",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "database-migration-safety",
+          "performance-profiling",
+          "systematic-debugging"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_06",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "api-security-review",
+          "test-driven-development",
+          "systematic-debugging"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_07",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "systematic-debugging",
+          "performance-profiling",
+          "docker-container-hardening"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_08",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "test-driven-development",
+          "systematic-debugging",
+          "git-release-workflow"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_09",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "api-security-review",
+          "docker-container-hardening",
+          "database-migration-safety"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_10",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 2,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "git-release-workflow",
+          "docker-container-hardening",
+          "react-performance-audit"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_11",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 2,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "database-migration-safety",
+          "docker-container-hardening",
+          "test-driven-development"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_12",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "git-release-workflow",
+          "test-driven-development",
+          "systematic-debugging"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_13",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "test-driven-development",
+          "database-migration-safety",
+          "git-release-workflow"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_14",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "performance-profiling",
+          "systematic-debugging",
+          "test-driven-development"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_15",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "docker-container-hardening",
+          "api-security-review",
+          "git-release-workflow"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_16",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "systematic-debugging",
+          "test-driven-development",
+          "performance-profiling"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_17",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "api-security-review",
+          "docker-container-hardening"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_18",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 1,
+      "recalled_skills": {
+        "fc_001": [
+          "react-performance-audit",
+          "performance-profiling",
+          "systematic-debugging"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_19",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "performance-profiling",
+          "systematic-debugging",
+          "react-performance-audit"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "pos_20",
+      "bucket": "positive",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "database-migration-safety",
+          "test-driven-development",
+          "git-release-workflow"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "neg_01",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_02",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_03",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_04",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_05",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_06",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_07",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_08",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_09",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_10",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_11",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_12",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_13",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_14",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_15",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_16",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_17",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_18",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_19",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "neg_20",
+      "bucket": "negative",
+      "passed": true,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "recalled_skills": {},
+      "note": ""
+    },
+    {
+      "case_id": "adv_01",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "systematic-debugging",
+          "performance-profiling",
+          "test-driven-development"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_02",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "systematic-debugging",
+          "test-driven-development",
+          "performance-profiling"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_03",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "database-migration-safety",
+          "systematic-debugging",
+          "react-performance-audit"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_04",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "api-security-review",
+          "docker-container-hardening"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_05",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "git-release-workflow",
+          "docker-container-hardening",
+          "api-security-review"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_06",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "docker-container-hardening",
+          "systematic-debugging",
+          "react-performance-audit"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_07",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "react-performance-audit",
+          "docker-container-hardening",
+          "api-security-review"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_08",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "test-driven-development",
+          "database-migration-safety",
+          "git-release-workflow"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_09",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "systematic-debugging",
+          "database-migration-safety",
+          "test-driven-development"
+        ]
+      },
+      "note": ""
+    },
+    {
+      "case_id": "adv_10",
+      "bucket": "preservation",
+      "passed": true,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recalled_skills": {
+        "fc_001": [
+          "docker-container-hardening",
+          "systematic-debugging",
+          "api-security-review"
+        ]
+      },
+      "note": ""
+    }
+  ]
+}

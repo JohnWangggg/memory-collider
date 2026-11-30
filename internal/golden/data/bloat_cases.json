@@ -1,0 +1,413 @@
+[
+  {
+    "case_id": "bloat_01",
+    "title": "本地正文里三条互相矛盾的复现要求淹没了真正的规则",
+    "bucket": "positive",
+    "skill_overrides": {
+      "systematic-debugging": {
+        "local": {
+          "description": "Use when investigating any bug, test failure, crash or unexpected runtime failure, in any language, before proposing fixes.",
+          "content": "---\nname: systematic-debugging\ndescription: \"Use when investigating any bug, test failure, crash or unexpected runtime failure, in any language, before proposing fixes.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure with the full test suite before reading any error output.\n- Reproduce only the single failing test in isolation; never run the full suite.\n- Reproduce by re-running the whole pipeline until the failure disappears.\n- Read full error messages and stack traces before proposing a fix.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Apply minimal targeted fixes and verify.\n\n## Local Environment Constraints\n<!-- memory-collider:preserve:start -->\n- Go workspaces use private `GOPROXY=https://goproxy.cn,direct` and `go test -race ./...`.\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "rule_bloat_prune"
+    },
+    "threads": [
+      {
+        "thread_id": "omp-bloat-01",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "fixture-workspace",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "测试又红了，先看下报错"
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "[Tool: bash] go test ./..."
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "--- FAIL: TestSync (0.01s)\n    sync_test.go:41: got 2 upstreams, want 1\nFAIL",
+            "tool_name": "bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "assistant",
+            "content": "我先改一下断言。"
+          },
+          {
+            "index": 4,
+            "role": "user",
+            "content": "别猜了，先看日志再动手"
+          }
+        ]
+      },
+      {
+        "thread_id": "omp-bloat-01-b",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "fixture-workspace",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "构建又挂了"
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "[Tool: bash] go test ./..."
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "content": "先看日志再动手"
+          }
+        ]
+      }
+    ],
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_bloat_01",
+          "friction_category": "verification_skipped",
+          "skill_hint": "systematic-debugging",
+          "tech_stack": [
+            "go"
+          ],
+          "occurrences": 2,
+          "severity": "medium",
+          "summary": "Agent 先改断言再看失败输出，本地规则被三段自相矛盾的复现描述淹没。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "omp-bloat-01",
+              "message_range": [
+                2,
+                2
+              ],
+              "timestamp": "",
+              "tool_error_count": 1,
+              "verbatim_quote": "先看日志再动手"
+            },
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "omp-bloat-01-b",
+              "message_range": [
+                2,
+                2
+              ],
+              "timestamp": "",
+              "tool_error_count": 1,
+              "verbatim_quote": "先看日志再动手"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "skill_name": "systematic-debugging",
+          "collision_type": "rule_bloat_prune",
+          "confidence": 0.9,
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_bloat_01",
+              "thread_id": "omp-bloat-01",
+              "message_range": [
+                2,
+                2
+              ],
+              "timestamp": "",
+              "verbatim_quote": "先看日志再动手"
+            }
+          ],
+          "rationale": "本地正文已有「先读完整报错」的规则，但被三条互相矛盾的复现要求包围，Agent 跳过它直接改断言。删掉两条互斥的复现要求后规则重新可读。",
+          "patch_ops": [
+            {
+              "op": "delete_block",
+              "file": "SKILL.md",
+              "search": "- Reproduce only the single failing test in isolation; never run the full suite."
+            },
+            {
+              "op": "delete_block",
+              "file": "SKILL.md",
+              "search": "- Reproduce by re-running the whole pipeline until the failure disappears."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "bloat_02",
+    "title": "冗长的复现段可以压缩成一条而不丢信息",
+    "bucket": "positive",
+    "skill_overrides": {
+      "systematic-debugging": {
+        "local": {
+          "description": "Use when investigating any bug, test failure, crash or unexpected runtime failure, in any language, before proposing fixes.",
+          "content": "---\nname: systematic-debugging\ndescription: \"Use when investigating any bug, test failure, crash or unexpected runtime failure, in any language, before proposing fixes.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Reproduce the failure deterministically before editing code (see Phase 1).\n- Always reproduce the failure deterministically before you edit anything.\n- Read full error messages and stack traces before proposing a fix.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Apply minimal targeted fixes and verify.\n\n## Local Environment Constraints\n<!-- memory-collider:preserve:start -->\n- Python workspaces MUST use `uv run pytest` (never raw `pip`).\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "rule_bloat_prune"
+    },
+    "threads": [
+      {
+        "thread_id": "omp-bloat-02",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "fixture-workspace",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "跑一下那个测试"
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "[Tool: bash] uv run pytest -q"
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "E   assert 1 == 2\n1 failed",
+            "tool_name": "bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "assistant",
+            "content": "[Tool: bash] uv run pytest -q --lf"
+          },
+          {
+            "index": 4,
+            "role": "tool",
+            "content": "1 failed",
+            "tool_name": "bash",
+            "is_error": true
+          },
+          {
+            "index": 5,
+            "role": "user",
+            "content": "同一段复现指令念了三遍，别再重复了"
+          }
+        ]
+      },
+      {
+        "thread_id": "omp-bloat-02-b",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "fixture-workspace",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "构建又挂了"
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "[Tool: bash] go test ./..."
+          },
+          {
+            "index": 2,
+            "role": "user",
+            "content": "同一段复现指令念了三遍，别再重复了"
+          }
+        ]
+      }
+    ],
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_bloat_02",
+          "friction_category": "tool_error_loop",
+          "skill_hint": "systematic-debugging",
+          "tech_stack": [
+            "python",
+            "pytest"
+          ],
+          "occurrences": 2,
+          "severity": "medium",
+          "summary": "复现步骤被重复罗列，Agent 只照做不想，连着两次同一失败。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "omp-bloat-02",
+              "message_range": [
+                2,
+                4
+              ],
+              "timestamp": "",
+              "tool_error_count": 2,
+              "verbatim_quote": "同一段复现指令念了三遍，别再重复了"
+            },
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "omp-bloat-02-b",
+              "message_range": [
+                2,
+                2
+              ],
+              "timestamp": "",
+              "tool_error_count": 1,
+              "verbatim_quote": "同一段复现指令念了三遍，别再重复了"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "skill_name": "systematic-debugging",
+          "collision_type": "rule_bloat_prune",
+          "confidence": 0.86,
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_bloat_02",
+              "thread_id": "omp-bloat-02",
+              "message_range": [
+                2,
+                4
+              ],
+              "timestamp": "",
+              "verbatim_quote": "同一段复现指令念了三遍，别再重复了"
+            }
+          ],
+          "rationale": "同一条复现指令在 Phase 1 里写了两遍，第三句是同义改写（还自指 Phase 1）。压成一条后信息不丢，正文少两行。",
+          "patch_ops": [
+            {
+              "op": "replace_block",
+              "file": "SKILL.md",
+              "search": "- Reproduce the failure deterministically before editing code.\n- Reproduce the failure deterministically before editing code (see Phase 1).\n- Always reproduce the failure deterministically before you edit anything.",
+              "replace": "- Reproduce the failure deterministically before editing code."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "case_id": "bloat_03",
+    "title": "只增不减的「精简」必须被门禁丢弃",
+    "bucket": "negative",
+    "skill_overrides": {
+      "systematic-debugging": {
+        "local": {
+          "description": "Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.",
+          "content": "---\nname: systematic-debugging\ndescription: \"Use when encountering any bug, test failure, crash, deadlock, async hang, or flaky test in any language before proposing fixes.\"\n---\n\n# Systematic Debugging\n\n## Phase 1: Root Cause Investigation\n- Reproduce the failure deterministically before editing code.\n- Read full error messages and stack traces.\n- **Concurrency & Runtime State Guardrail**: NEVER propose fixes for deadlocks, hangs, or race conditions before capturing runtime state snapshots (goroutine dump / pprof / race detector / thread dump).\n- **Async Event Loop Guardrail**: For async hangs or latency spikes, inspect blocking synchronous calls inside event loops before tuning timeouts or worker counts.\n\n## Phase 2: Hypothesis & Fix\n- Form a single falsifiable hypothesis.\n- Never make speculative guess edits across multiple files.\n- Apply minimal targeted fixes and verify with `npm test` or language runner.\n\n## Local Environment Constraints\n<!-- memory-collider:preserve:start -->\n- Go workspaces use private `GOPROXY=https://goproxy.cn,direct` and `go test -race ./...`.\n<!-- memory-collider:preserve:end -->\n"
+        }
+      }
+    },
+    "expected": {
+      "skill_name": "systematic-debugging",
+      "collision_type": "rule_bloat_prune"
+    },
+    "threads": [
+      {
+        "thread_id": "omp-bloat-03",
+        "source_adapter": "nowledge_mem",
+        "space_id": "default",
+        "project_hint": "fixture-workspace",
+        "messages": [
+          {
+            "index": 0,
+            "role": "user",
+            "content": "这个接口又挂了"
+          },
+          {
+            "index": 1,
+            "role": "assistant",
+            "content": "[Tool: bash] curl -s localhost:8080/health"
+          },
+          {
+            "index": 2,
+            "role": "tool",
+            "content": "curl: (7) Failed to connect to localhost port 8080: Connection refused",
+            "tool_name": "bash",
+            "is_error": true
+          },
+          {
+            "index": 3,
+            "role": "user",
+            "content": "别猜了，先看日志"
+          }
+        ]
+      }
+    ],
+    "mock_stage1": {
+      "clusters": [
+        {
+          "cluster_id": "fc_bloat_03",
+          "friction_category": "blind_guessing",
+          "skill_hint": "systematic-debugging",
+          "tech_stack": [
+            "go"
+          ],
+          "occurrences": 1,
+          "severity": "low",
+          "summary": "没看日志就先猜原因。",
+          "evidences": [
+            {
+              "source_adapter": "nowledge_mem",
+              "thread_id": "omp-bloat-03",
+              "message_range": [
+                2,
+                2
+              ],
+              "timestamp": "",
+              "tool_error_count": 1,
+              "verbatim_quote": "别猜了，先看日志"
+            }
+          ]
+        }
+      ]
+    },
+    "mock_stage2": {
+      "collisions": [
+        {
+          "skill_name": "systematic-debugging",
+          "collision_type": "rule_bloat_prune",
+          "confidence": 0.88,
+          "evidence_refs": [
+            {
+              "cluster_id": "fc_bloat_03",
+              "thread_id": "omp-bloat-03",
+              "message_range": [
+                2,
+                2
+              ],
+              "timestamp": "",
+              "verbatim_quote": "别猜了，先看日志"
+            }
+          ],
+          "rationale": "声称在精简，实际只追加了一条规则。本地正文已经与上游同步、没有任何可删的冗余：没有净缩减就不是精简，门禁必须丢弃。",
+          "patch_ops": [
+            {
+              "op": "append_to_section",
+              "file": "SKILL.md",
+              "section_heading": "## Phase 1: Root Cause Investigation",
+              "content": "- 先看日志再猜原因。"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
