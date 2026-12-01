@@ -85,6 +85,13 @@ const (
 	Promoted   = "promoted"
 	RolledBack = "rolled_back"
 	Rejected   = "rejected"
+	// Distilled closes a verbose proposal whose adoption happened in distilled
+	// form. The measurement identity is the distilled text's hash — that is
+	// what audit extraction sees in the file — so the proposal itself needs a
+	// terminal state that is not "added": treating it as a trial rule would
+	// measure a hash no file bullet ever carries and eventually fabricate a
+	// spurious rollback. Terminal, never auto-resolved.
+	Distilled = "distilled"
 )
 
 // Row is one lifecycle event. The ledger is append-only: the current state of

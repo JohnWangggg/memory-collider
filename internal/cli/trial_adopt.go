@@ -109,7 +109,7 @@ func inferProject(text string, registry map[string]string) string {
 }
 
 func newTrialAdoptCmd() *cobra.Command {
-	var dryRun bool
+	var dryRun, globalAdopt bool
 	cmd := &cobra.Command{
 		Use:   "adopt",
 		Short: "Adopt additive proposals into their inferred project's rules block",
@@ -167,6 +167,56 @@ func newTrialAdoptCmd() *cobra.Command {
 			if len(unmatched) > 0 {
 				unmatched = resolveUnmatchedViaThreads(cmd, cfg, home, state, hashes, unmatched, registry, &batch)
 			}
+			// Whatever neither inference pass can place is almost never project
+			// rules — the residue is cross-project user preference. With --global
+			// those land in the canonical global user-preferences skill's trial
+			// section, which rotation audits like any other skill, so evidence —
+			// not a guess — still decides their fate.
+			if len(unmatched) > 0 && globalAdopt {
+				target := globalUserPreferencesSkill(home)
+				var residue []string
+				for _, text := range unmatched {
+					placed := false
+					for hash, r := range state {
+						if r.RuleText == text {
+							batch = append(batch, adoptable{hash: hash, row: r, target: target})
+							placed = true
+							break
+						}
+					}
+					if !placed {
+						residue = append(residue, text)
+					}
+				}
+				unmatched = residue
+			}
+			// Reconcile before distilling: proposals adopted by an earlier run
+			// already live in their target file in distilled form. Re-distilling
+			// is non-deterministic, so without this check a re-run writes a
+			// near-duplicate bullet beside the original. A distilled bullet is
+			// a compression of its verbose source — when most of a file bullet's
+			// character 4-grams appear in the verbose proposal, that proposal is
+			// already adopted: close it as distilled and touch nothing.
+			var fresh []adoptable
+			for _, b := range batch {
+				target := b.target
+				if target == "" {
+					target = filepath.Join(b.root, "AGENTS.md")
+				}
+				data, err := os.ReadFile(target)
+				if err == nil && alreadyAdopted(string(data), b.row.RuleText) {
+					// Only the proposal closes here: the distilled Added row
+					// already exists from the original adoption, and a second
+					// Added keyed by the verbose hash would measure nothing —
+					// no file bullet carries that hash — and eventually earn a
+					// fabricated rollback.
+					ledgerRows = append(ledgerRows,
+						trial.Row{Action: trial.Distilled, RuleText: b.row.RuleText, Skill: target, Note: "closed by reconcile: already adopted in distilled form"})
+					continue
+				}
+				fresh = append(fresh, b)
+			}
+			batch = fresh
 			distilled := map[string]string{}
 			if len(batch) > 0 && !dryRun {
 				// Chunk the distillation: one prompt carrying dozens of verbose
@@ -203,20 +253,35 @@ func newTrialAdoptCmd() *cobra.Command {
 						continue
 					}
 				}
-				target := filepath.Join(root, "AGENTS.md")
+				target := b.target
+				if target == "" {
+					target = filepath.Join(root, "AGENTS.md")
+				}
 				if dryRun {
 					adopted[target]++
 					continue
 				}
 				data, err := os.ReadFile(target)
-				if err != nil && !os.IsNotExist(err) {
-					failed = append(failed, fmt.Sprintf("%s: %v", hash, err))
-					continue
+				if err != nil {
+					if !os.IsNotExist(err) {
+						failed = append(failed, fmt.Sprintf("%s: %v", hash, err))
+						continue
+					}
+					if b.target != "" {
+						seed, serr := seedUserPreferencesSkill(target)
+						if serr != nil {
+							failed = append(failed, fmt.Sprintf("%s: %v", hash, serr))
+							continue
+						}
+						data = []byte(seed)
+					}
 				}
 				body, err := trial.AddToRulesBlock(string(data), ruleText, collide.RulesSectionStart, collide.RulesSectionEnd)
 				if err != nil {
 					if strings.Contains(err.Error(), "already present") {
-						ledgerRows = append(ledgerRows, trial.Row{Action: trial.Added, RuleText: ruleText, Skill: target, Note: "already present in target"})
+						ledgerRows = append(ledgerRows,
+							trial.Row{Action: trial.Added, RuleText: ruleText, Skill: target, Note: "already present in target"},
+							trial.Row{Action: trial.Distilled, RuleText: row.RuleText, Skill: target, Note: "adopted in distilled form"})
 						continue
 					}
 					failed = append(failed, fmt.Sprintf("%s: %v", hash, err))
@@ -226,7 +291,9 @@ func newTrialAdoptCmd() *cobra.Command {
 					failed = append(failed, fmt.Sprintf("%s: %v", hash, err))
 					continue
 				}
-				ledgerRows = append(ledgerRows, trial.Row{Action: trial.Added, RuleText: ruleText, Skill: target, Risk: trial.RiskAdditive})
+				ledgerRows = append(ledgerRows,
+					trial.Row{Action: trial.Added, RuleText: ruleText, Skill: target, Risk: trial.RiskAdditive},
+					trial.Row{Action: trial.Distilled, RuleText: row.RuleText, Skill: target, Note: "adopted in distilled form"})
 				adopted[target]++
 			}
 			if err := trial.Append(home, ledgerRows...); err != nil {
@@ -260,7 +327,76 @@ func newTrialAdoptCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what would be adopted where, writing nothing")
+	cmd.Flags().BoolVar(&globalAdopt, "global", false, "adopt proposals no project claims into the canonical global user-preferences skill instead of dropping them")
 	return cmd
+}
+
+// alreadyAdopted reports whether some bullet line in the file is a compression
+// of the verbose proposal. Distillation preserves key phrases, so most of a
+// distilled bullet's character 4-grams recur in its verbose source; matching
+// in that direction tolerates the heavy rewriting distillation applies to the
+// remainder. The threshold is deliberately liberal: a false positive closes a
+// proposal whose twin already governs the file (harmless), while a false
+// negative writes a near-duplicate bullet every re-run (corrupting).
+func alreadyAdopted(body, verbose string) bool {
+	nv := strings.Join(strings.Fields(verbose), " ")
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "- "))
+		if len([]rune(trimmed)) < 20 {
+			continue
+		}
+		if gramCoverage(trimmed, nv) >= 0.4 {
+			return true
+		}
+	}
+	return false
+}
+
+// gramCoverage is the fraction of short's character 4-grams present in long.
+func gramCoverage(short, long string) float64 {
+	grams := map[string]bool{}
+	rs := []rune(short)
+	for i := 0; i+4 <= len(rs); i++ {
+		grams[string(rs[i:i+4])] = true
+	}
+	if len(grams) == 0 {
+		return 0
+	}
+	rl := []rune(long)
+	have := map[string]bool{}
+	for i := 0; i+4 <= len(rl); i++ {
+		have[string(rl[i:i+4])] = true
+	}
+	hit := 0
+	for g := range grams {
+		if have[g] {
+			hit++
+		}
+	}
+	return float64(hit) / float64(len(grams))
+}
+
+// globalUserPreferencesSkill is the canonical home of cross-project
+// preferences on probation. Rotation audits canonical skills directly, so
+// rules here are measured exactly like project trial rules.
+func globalUserPreferencesSkill(home string) string {
+	return filepath.Join(home, "canonical", "global", "user-preferences", "SKILL.md")
+}
+
+// seedUserPreferencesSkill creates the skill file with the frontmatter the
+// catalog parser requires. The body stays minimal on purpose: the rules
+// themselves arrive through the trial section.
+func seedUserPreferencesSkill(path string) (string, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
+	}
+	seed := "---\n" +
+		"name: user-preferences\n" +
+		"description: Cross-project behavioral preferences on probation, distilled from memory evidence. Audit evidence decides promotion or rollback, not prediction.\n" +
+		"---\n\n" +
+		"# User Preferences\n\n" +
+		"Probationary cross-project preferences. Each rule here is on trial: sustained compliance promotes it, a single evidenced violation rolls it back.\n"
+	return seed, nil
 }
 
 // distillBatch runs one batched distillation pass over candidate texts on the
@@ -295,6 +431,9 @@ type adoptable struct {
 	hash string
 	row  trial.Row
 	root string
+	// target overrides the AGENTS.md-under-root default — used by the global
+	// channel, whose rules live in a canonical skill file instead.
+	target string
 }
 
 // resolveUnmatchedViaThreads moves proposals from the unmatched list into the
@@ -312,6 +451,7 @@ func resolveUnmatchedViaThreads(cmd *cobra.Command, cfg *config.Config, home str
 		Source string `json:"source"`
 	}
 	memPath := map[string]string{}
+	var memNorms []string
 	for _, line := range strings.Split(string(data), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
@@ -320,7 +460,30 @@ func resolveUnmatchedViaThreads(cmd *cobra.Command, cfg *config.Config, home str
 		if err := json.Unmarshal([]byte(line), &c); err == nil {
 			norm := strings.Join(strings.Fields(c.Text), " ")
 			memPath[norm] = c.Source
+			memNorms = append(memNorms, norm)
 		}
+	}
+	// Ledger rows from the first manual batch carry 300-rune truncations while
+	// the harvest file carries 600 — the same memory, different lengths. Exact
+	// join misses them all, so fall back to a prefix match when the shorter
+	// string is long enough that a coincidence is implausible.
+	lookupSource := func(norm string) (string, bool) {
+		if src, ok := memPath[norm]; ok {
+			return src, true
+		}
+		if len([]rune(norm)) < 100 {
+			return "", false
+		}
+		for _, candidate := range memNorms {
+			shorter, longer := norm, candidate
+			if len(longer) < len(shorter) {
+				shorter, longer = longer, shorter
+			}
+			if len([]rune(shorter)) >= 100 && strings.HasPrefix(longer, shorter) {
+				return memPath[candidate], true
+			}
+		}
+		return "", false
 	}
 	src := cfg.LocalSources.NowledgeMem
 	if !src.Enabled || src.MCPURL == "" {
@@ -331,7 +494,7 @@ func resolveUnmatchedViaThreads(cmd *cobra.Command, cfg *config.Config, home str
 	resolved := 0
 	for _, text := range unmatched {
 		norm := strings.Join(strings.Fields(text), " ")
-		source, ok := memPath[norm]
+		source, ok := lookupSource(norm)
 		if !ok {
 			still = append(still, text)
 			continue
