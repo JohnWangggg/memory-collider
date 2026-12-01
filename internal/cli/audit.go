@@ -26,8 +26,8 @@ const auditThreadCap = 30
 // auditMessagesPerThread and auditRunesPerMessage bound what one thread costs
 // inside the payload. Friction concentrates at the tail, which is why the view
 // keeps the newest messages rather than the first.
-const auditMessagesPerThread = 100
-const auditRunesPerMessage = 400
+const auditMessagesPerThread = 60
+const auditRunesPerMessage = 300
 
 // newAuditCmd is the measurement half of the feedback loop: `collider collide` asks
 // what went wrong, `collider audit` asks whether the rules that already exist are
