@@ -122,7 +122,7 @@ collider eval --bucket preservation
 collider eval --cases internal/golden/data/bloat_cases.json   # 第六类碰撞的 3 例
 ```
 
-12b. `collider audit` — 规则审计（对技能只读，只追加裁决账本）：`collider collide` 回答「哪里踩了坑」，`collider audit` 回答的是反过来的问题——**已有的规则到底有没有用**。它把本地技能里的每条 bullet 规则抽出来，逐条对照最近 N 天的真实会话裁决：`compliant`（适用且被遵守）/ `violated`（适用且被违反）/ `unobserved`（从未被触碰）。裁决必须带逐字证据，证据不在所引线程里的裁决被降级为 `unverified` 而不是被采信——和碰撞管线同一套反臆造纪律。每线程一次 LLM 调用（`routing.collision_engine`），隐私空间照旧 fail-closed，出境文本照旧过 L1/L2。它不消费水位线、从不改写技能：是度量，不是干预。每次运行把裁决追加进本地裁决账本 `state/audit_verdicts.jsonl`（按规范化规则文本哈希归档——文本被编辑即断链重新计时，这是有意设计；坏行 fail-closed，因为错误缩短观察历史会放大裁剪权限）。`violated` 的规则带证据排在报告最前。
+12b. `collider audit` — 规则审计（对技能只读，只追加裁决账本）：`collider collide` 回答「哪里踩了坑」，`collider audit` 回答的是反过来的问题——**已有的规则到底有没有用**。它把本地技能里的每条 bullet 规则抽出来，逐条对照最近 N 天的真实会话裁决：`compliant`（适用且被遵守）/ `violated`（适用且被违反）/ `unobserved`（从未被触碰）。裁决必须带逐字证据，证据不在所引线程里的裁决被降级为 `unverified` 而不是被采信——和碰撞管线同一套反臆造纪律。查找表式的参考数据 bullet（色值、字体名、版本号、参数表）不可裁决——它们只可能被"用到或没用到"，永远不会被报成 `violated`/`compliant`。每线程一次 LLM 调用（`routing.collision_engine`），隐私空间照旧 fail-closed，出境文本照旧过 L1/L2。它不消费水位线、从不改写技能：是度量，不是干预。每次运行把裁决追加进本地裁决账本 `state/audit_verdicts.jsonl`（按规范化规则文本哈希归档——文本被编辑即断链重新计时，这是有意设计；坏行 fail-closed，因为错误缩短观察历史会放大裁剪权限）。`violated` 的规则带证据排在报告最前。
 
 `unobserved` 长尾不是终点而是证据：一条规则在 **≥2 次独立审计、首末跨度 ≥7 天**中从未被遵守也从未被违反（一次 compliant/violated 即出局——被行使过就不是死重），就会作为 `unobserved_rules` 注入碰撞管线 Stage 2 的载荷（只注入仍存在于技能正文里的条款，陈旧条目不误导），成为 `rule_bloat_prune` 的合法证据基础——账本本身就是多样本证据，计入 corroboration 地板。两条诚实性约束由提示词与人审承载：因果逻辑必须如实写「死重稀释注意力预算」而非虚构伤害（从未被行使的规则不可能造成过伤害）；**保护性条款**（涉及删除数据/生产/凭证/资金的防灾难红线）仅凭 unobserved 不得删除——它们不被行使恰恰说明在起作用。
 
