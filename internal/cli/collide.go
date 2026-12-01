@@ -19,6 +19,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/trace"
+	"github.com/johnwangggg/memory-collider/internal/trial"
 	"github.com/johnwangggg/memory-collider/internal/watermark"
 )
 
@@ -1224,6 +1225,26 @@ func historicalRuleRoots(home, globalRulesPath string) []string {
 	globalClean := filepath.Clean(config.ExpandPath(globalRulesPath))
 	var roots []string
 	seen := map[string]bool{}
+	// Trial adoptions write rules into project files through a different ledger
+	// than collision applies, but a rule in a project is a rule needing audit
+	// whoever wrote it. Rolled-back trials drop out because their state row is
+	// no longer "added".
+	if trialRows, err := trial.ReadLedger(home); err == nil {
+		for _, row := range trial.State(trialRows) {
+			if row.Action != trial.Added {
+				continue
+			}
+			base := filepath.Base(row.Skill)
+			if base != "AGENTS.md" && base != "CLAUDE.md" {
+				continue
+			}
+			root := filepath.Dir(row.Skill)
+			if !seen[root] {
+				seen[root] = true
+				roots = append(roots, root)
+			}
+		}
+	}
 	for _, row := range rows {
 		if row.CollisionType != "new_rule" {
 			continue

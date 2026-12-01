@@ -288,12 +288,27 @@ func auditRotation(cmd *cobra.Command, home string, errOut io.Writer, count, day
 		}
 	}
 	type candidate struct {
-		name string
-		last time.Time
+		name    string
+		last    time.Time
+		project string // non-empty: audit this project's rules block instead of a skill
 	}
 	var candidates []candidate
 	for _, sk := range catalog {
 		candidates = append(candidates, candidate{name: sk.Name, last: lastAudit[sk.Name]})
+	}
+	// Projects join the same rotation pool: trial-adopted rules live in project
+	// rules blocks, and a rotation that only measured skills would leave probation
+	// evidence permanently starving. The pool stays one — least-recently-audited
+	// first — so a quiet project cannot starve the skill sweep either.
+	if cfg, _, cfgErr := loadConfig(cmd); cfgErr == nil {
+		targets, _ := collectProjectTargets(cmd, cfg, home, projectAuditOptions{All: true})
+		for _, target := range targets {
+			candidates = append(candidates, candidate{
+				name:    target.key,
+				last:    lastAudit[target.key],
+				project: target.root,
+			})
+		}
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
 		if !candidates[i].last.Equal(candidates[j].last) {
@@ -310,7 +325,12 @@ func auditRotation(cmd *cobra.Command, home string, errOut io.Writer, count, day
 	}
 	fmt.Fprintf(errOut, "patrol: audit rotation — %s\n", strings.Join(names, ", "))
 	for _, c := range candidates {
-		args := []string{"audit", "--skill", c.name, "--days", fmt.Sprint(days)}
+		args := []string{"audit", "--days", fmt.Sprint(days)}
+		if c.project != "" {
+			args = append(args, "--project", c.project)
+		} else {
+			args = append(args, "--skill", c.name)
+		}
 		if err := runSubcommand(cmd, errOut, errOut, args...); err != nil {
 			// An empty week is not a warning worth printing every time: audit
 			// refuses empty windows and that is the common case in quiet periods.

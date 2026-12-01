@@ -28,6 +28,12 @@ import (
 //go:embed prompts/classify.md
 var classifyPrompt string
 
+//go:embed prompts/distill.md
+var distillPrompt string
+
+// DistillPrompt is exported for the tests that pin the prompt's contract.
+func DistillPrompt() string { return distillPrompt }
+
 // ClassifyPrompt is exported for the tests that pin the prompt's contract.
 func ClassifyPrompt() string { return classifyPrompt }
 
@@ -277,6 +283,69 @@ func ParseClassifications(reply string, count int) ([]Classification, error) {
 		if !seen[i] {
 			out[i] = Classification{Kind: KindNotRule, Reason: "classifier omitted item"}
 		}
+	}
+	return out, nil
+}
+
+// AddToRulesBlock inserts a trial bullet inside a project rules file's
+// memory-collider-rules block — the span the project audit mode reads. The
+// trial markers nest inside the block, so audit extraction (which reads
+// bullets and ignores HTML comments) measures probation rules exactly like
+// permanent ones, while a human can still see which rules are on trial.
+// Without a block the standard one is created, mirroring how apply creates
+// rules files.
+func AddToRulesBlock(body, ruleText, rulesStart, rulesEnd string) (string, error) {
+	bullet := "- " + strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(ruleText), "- "))
+	if strings.Contains(body, bullet) {
+		return "", fmt.Errorf("rule already present in file")
+	}
+	start := strings.Index(body, rulesStart)
+	end := strings.Index(body, rulesEnd)
+	if start >= 0 && end > start {
+		// Nest the trial section inside the block, just before its end marker.
+		block := body[start:end]
+		if strings.Contains(block, StartMarker) {
+			if !strings.Contains(block, EndMarker) {
+				return "", fmt.Errorf("trial section corrupt inside rules block")
+			}
+			trialEnd := strings.Index(body, EndMarker)
+			return body[:trialEnd] + bullet + "\n" + body[trialEnd:], nil
+		}
+		section := StartMarker + "\n" + bullet + "\n" + EndMarker + "\n"
+		return body[:end] + section + body[end:], nil
+	}
+	// No rules block: create the canonical one carrying the trial section.
+	base := strings.TrimRight(body, "\n")
+	if base != "" {
+		base += "\n\n"
+	}
+	return base + "## Memory Collider Rules\n\n" + rulesStart + "\n" +
+		StartMarker + "\n" + bullet + "\n" + EndMarker + "\n" + rulesEnd + "\n", nil
+}
+
+// ParseDistilled extracts distilled one-line rules, tolerating prose around
+// the object. Missing indices yield empty strings.
+func ParseDistilled(reply string, count int) ([]string, error) {
+	var envelope struct {
+		Items []struct {
+			Index int    `json:"index"`
+			Rule  string `json:"rule"`
+		} `json:"items"`
+	}
+	start := strings.Index(reply, "{")
+	end := strings.LastIndex(reply, "}")
+	if start < 0 || end <= start {
+		return nil, fmt.Errorf("no JSON object in distill reply")
+	}
+	if err := json.Unmarshal([]byte(reply[start:end+1]), &envelope); err != nil {
+		return nil, fmt.Errorf("distill reply not valid JSON: %w", err)
+	}
+	out := make([]string, count)
+	for _, item := range envelope.Items {
+		if item.Index < 1 || item.Index > count {
+			continue
+		}
+		out[item.Index-1] = strings.Join(strings.Fields(item.Rule), " ")
 	}
 	return out, nil
 }

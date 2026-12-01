@@ -120,3 +120,48 @@ func TestStateCollapsesToLatestRow(t *testing.T) {
 		t.Fatalf("latest row must win, got %q", state[h].Action)
 	}
 }
+
+func TestAddToRulesBlockNestsTrialInsideBlock(t *testing.T) {
+	body := "# Rules\n\n<!-- memory-collider-rules:start -->\n- existing rule\n<!-- memory-collider-rules:end -->\n"
+	out, err := AddToRulesBlock(body, "trial rule", "<!-- memory-collider-rules:start -->", "<!-- memory-collider-rules:end -->")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := strings.Index(out, "<!-- memory-collider-rules:start -->")
+	re := strings.Index(out, "<!-- memory-collider-rules:end -->")
+	ts := strings.Index(out, StartMarker)
+	bullet := strings.Index(out, "- trial rule")
+	if !(rs < ts && ts < bullet && bullet < re) {
+		t.Fatalf("trial bullet must nest inside the rules block:\n%s", out)
+	}
+	// audit extraction reads bullets from the block: the trial rule is inside.
+}
+
+func TestAddToRulesBlockCreatesBlockWhenMissing(t *testing.T) {
+	out, err := AddToRulesBlock("# Project\n", "trial rule", "<!-- memory-collider-rules:start -->", "<!-- memory-collider-rules:end -->")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "<!-- memory-collider-rules:start -->") || !strings.Contains(out, "- trial rule") {
+		t.Fatalf("block not created:\n%s", out)
+	}
+}
+
+func TestAddToRulesBlockAppendsInsideExistingTrialSection(t *testing.T) {
+	one, _ := AddToRulesBlock("# P\n", "rule one", "<!-- memory-collider-rules:start -->", "<!-- memory-collider-rules:end -->")
+	two, err := AddToRulesBlock(one, "rule two", "<!-- memory-collider-rules:start -->", "<!-- memory-collider-rules:end -->")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(two, StartMarker) != 1 || !strings.Contains(two, "- rule one") || !strings.Contains(two, "- rule two") {
+		t.Fatalf("both rules must share one trial section:\n%s", two)
+	}
+	// Removal still works with the nested markers.
+	removed, err := RemoveFromBody(two, "rule one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(removed, "rule one") || !strings.Contains(removed, "rule two") {
+		t.Fatalf("nested removal broken:\n%s", removed)
+	}
+}

@@ -22,7 +22,7 @@ func newTrialCmd() *cobra.Command {
 		Use:   "trial",
 		Short: "Probation lifecycle for rule candidates: evidence decides, not prediction",
 	}
-	cmd.AddCommand(newTrialClassifyCmd(), newTrialAddCmd(), newTrialStatusCmd(), newTrialResolveCmd(), newTrialHarvestCmd())
+	cmd.AddCommand(newTrialClassifyCmd(), newTrialAddCmd(), newTrialStatusCmd(), newTrialResolveCmd(), newTrialHarvestCmd(), newTrialAdoptCmd())
 	return cmd
 }
 
