@@ -10,6 +10,7 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/llm"
+	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
 
@@ -21,7 +22,7 @@ func newTrialCmd() *cobra.Command {
 		Use:   "trial",
 		Short: "Probation lifecycle for rule candidates: evidence decides, not prediction",
 	}
-	cmd.AddCommand(newTrialClassifyCmd(), newTrialAddCmd(), newTrialStatusCmd(), newTrialResolveCmd())
+	cmd.AddCommand(newTrialClassifyCmd(), newTrialAddCmd(), newTrialStatusCmd(), newTrialResolveCmd(), newTrialHarvestCmd())
 	return cmd
 }
 
@@ -67,9 +68,17 @@ func newTrialClassifyCmd() *cobra.Command {
 				return withCode(2, "routing.trace_extractor names unknown gateway %q", cfg.Routing.TraceExtractor)
 			}
 			client := llm.New(cfg.Routing.TraceExtractor, gw, cfg.Routing.PrivacySpaces)
+			// Memory text leaves the machine through the extraction gateway, so
+			// it passes the same L1/L2 redaction every other egress passes.
+			spaces, err := redact.LoadSpaces(cfg.Redaction.CustomRulesFile)
+			if err != nil {
+				return withCode(2, "redaction dictionary: %v", err)
+			}
+			engine := spaces.Global()
 			var numbered strings.Builder
 			for i, c := range candidates {
-				fmt.Fprintf(&numbered, "\n[%d] %s\n", i+1, c.Text)
+				masked, _ := engine.Redact(c.Text)
+				fmt.Fprintf(&numbered, "\n[%d] %s\n", i+1, masked)
 			}
 			reply, err := client.CompleteJSON(cmd.Context(), trial.ClassifyPrompt(), numbered.String(), "default")
 			if err != nil {
@@ -204,20 +213,8 @@ func newTrialResolveCmd() *cobra.Command {
 			if !ok || row.Action != trial.Added {
 				return withCode(2, "no active trial rule with hash %s", hash)
 			}
-			data, err := os.ReadFile(row.Skill)
-			if err != nil {
-				return withCode(2, "read skill: %v", err)
-			}
-			body, err := trial.RemoveFromBody(string(data), row.RuleText)
-			if err != nil {
+			if err := resolveTrialRule(row, action); err != nil {
 				return withCode(2, "%v", err)
-			}
-			if action == trial.Promoted {
-				bullet := "- " + strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(row.RuleText), "- "))
-				body = strings.TrimRight(body, "\n") + "\n\n" + bullet + "\n"
-			}
-			if err := os.WriteFile(row.Skill, []byte(body), 0o644); err != nil {
-				return err
 			}
 			if err := trial.Append(home, trial.Row{
 				Action: action, RuleText: row.RuleText, Skill: row.Skill,

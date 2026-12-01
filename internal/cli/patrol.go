@@ -160,6 +160,18 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 	if auditCount > 0 {
 		auditRotation(cmd, home, errOut, auditCount, days)
 	}
+	// Probation rules are measured by the ordinary audit pipeline, so after the
+	// rotation the evidence may have earned transitions. Auto-resolved trials are
+	// always worth one notification: a rollback means a rule hurt in production,
+	// a promotion means a rule proved itself — the human audits outcomes here,
+	// they never predicted anything.
+	trialDigest := autoResolveTrials(home, errOut)
+	if len(trialDigest) > 0 && !noNotify {
+		body := "Trial rules resolved on evidence:\n" + strings.Join(trialDigest, "\n")
+		if err := notifier().Send("Memory Collider: trial evidence in", notify.OneLine(body)); err != nil {
+			fmt.Fprintf(errOut, "  warn: desktop notification failed: %v\n", err)
+		}
+	}
 	if collideQuiet {
 		if syncFailed != nil {
 			notifyFailure(noNotify, errOut, "upstream sync failed", syncFailed)
