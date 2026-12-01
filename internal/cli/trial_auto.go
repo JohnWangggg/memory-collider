@@ -74,7 +74,7 @@ func autoResolveTrials(home string, errOut io.Writer) []string {
 	now := time.Now()
 	for _, hash := range hashes {
 		row := state[hash]
-		decision, reason := trial.Decide(obs[hash], now)
+		decision, reason := trial.Decide(treatmentOnly(obs[hash], row), now)
 		if decision == trial.Hold {
 			continue
 		}
@@ -96,6 +96,29 @@ func autoResolveTrials(home string, errOut io.Writer) []string {
 		fmt.Fprintf(errOut, "patrol: trial %s\n", line)
 	}
 	return digest
+}
+
+// treatmentOnly drops verdicts whose underlying behavior predates the rule's
+// adoption. Behavior from before the rule existed is the baseline — valuable
+// for measuring the treatment effect, fabricated evidence when counted as a
+// violation of a rule the agent had never seen. Rows recorded before the
+// ledger carried thread times are kept as-is: their audit already ran after
+// adoption in the common case, and discarding real evidence is the worse
+// error. The adoption timestamp is the Added row's own, which is when the
+// rule started governing.
+func treatmentOnly(obs []trial.VerdictObs, row trial.Row) []trial.VerdictObs {
+	adopted, err := time.Parse(time.RFC3339, row.TS)
+	if err != nil {
+		return obs
+	}
+	out := make([]trial.VerdictObs, 0, len(obs))
+	for _, o := range obs {
+		if !o.ThreadEnd.IsZero() && o.ThreadEnd.Before(adopted) {
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // verdictObservations scans the audit ledger into per-hash observation lists.
@@ -120,7 +143,16 @@ func verdictObservations(home string) (map[string][]trial.VerdictObs, error) {
 		if err != nil {
 			continue
 		}
-		out[row.RuleHash] = append(out[row.RuleHash], trial.VerdictObs{Run: row.Run, TS: ts, Verdict: row.Verdict})
+		obs := trial.VerdictObs{Run: row.Run, TS: ts, Verdict: row.Verdict}
+		if row.ThreadEnd != "" {
+			for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+				if parsed, err := time.Parse(layout, row.ThreadEnd); err == nil {
+					obs.ThreadEnd = parsed
+					break
+				}
+			}
+		}
+		out[row.RuleHash] = append(out[row.RuleHash], obs)
 	}
 	return out, nil
 }

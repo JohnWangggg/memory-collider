@@ -61,6 +61,10 @@ type Verdict struct {
 	RuleIndex int    `json:"rule_index"`
 	Verdict   string `json:"verdict"`
 	ThreadID  string `json:"thread_id"`
+	// ThreadTS is the audited thread's own timestamp, copied from the trace at
+	// judgement time. It is what lets later consumers tell behavior that
+	// happened before a rule existed apart from behavior the rule governed.
+	ThreadTS string `json:"thread_ts,omitempty"`
 	// SpaceID is local provenance, not model output: the violation detail log
 	// inherits it so collision feedback can keep one space's evidence inside
 	// that space's Stage 2 request.
@@ -72,6 +76,10 @@ type Verdict struct {
 // RuleVerdict is the aggregate for one rule across every audited thread.
 type RuleVerdict struct {
 	Rule
+	// ThreadEnd is the latest thread timestamp among the threads behind the
+	// verdict, so the ledger can tell pre-adoption baseline behavior apart
+	// from post-adoption treatment.
+	ThreadEnd    string   `json:"thread_end,omitempty"`
 	Verdict      string   `json:"verdict"`
 	CompliantIn  []string `json:"compliant_in,omitempty"`
 	ViolatedIn   []string `json:"violated_in,omitempty"`
@@ -262,6 +270,7 @@ func JudgeThreads(ctx context.Context, stage StageFunc, rules []Rule, threads []
 				verdict.ThreadID = thread.ID
 			}
 			verdict.SpaceID = thread.SpaceID
+			verdict.ThreadTS = thread.Timestamp
 			if verdict.ThreadID != thread.ID || !quoteInMessages(text, verdict.Quote) {
 				verdict.Verdict = Unverified
 			}
@@ -293,6 +302,11 @@ func Aggregate(rules []Rule, verdicts []Verdict) Report {
 				agg.CompliantIn = append(agg.CompliantIn, verdict.ThreadID)
 			case Unverified:
 				agg.UnverifiedIn = append(agg.UnverifiedIn, verdict.ThreadID)
+			}
+			if verdict.Verdict != Unverified && verdict.ThreadTS > agg.ThreadEnd {
+				// RFC3339-ish timestamps compare lexicographically; the trace
+				// loaders all write one of those layouts.
+				agg.ThreadEnd = verdict.ThreadTS
 			}
 			if verdict.Quote != "" && verdict.Verdict != Unverified && !seenEvidence[verdict.Quote] {
 				seenEvidence[verdict.Quote] = true

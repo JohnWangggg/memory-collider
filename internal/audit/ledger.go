@@ -33,6 +33,10 @@ type LedgerRow struct {
 	RuleText string `json:"rule_text"`
 	Verdict  string `json:"verdict"`
 	Threads  int    `json:"threads"`
+	// ThreadEnd is the latest timestamp among the threads behind this verdict.
+	// Consumers deciding a trial rule's fate use it to discount behavior that
+	// predates the rule's adoption: that behavior is baseline, not evidence.
+	ThreadEnd string `json:"thread_end,omitempty"`
 }
 
 // NormalizeRuleText is the identity function for a rule as evidence cares about
@@ -60,14 +64,15 @@ func LedgerRows(report Report, now time.Time) []LedgerRow {
 	rows := make([]LedgerRow, 0, len(report.Rules))
 	for _, rule := range report.Rules {
 		rows = append(rows, LedgerRow{
-			TS:       ts,
-			Run:      ts,
-			Skill:    rule.Skill,
-			Section:  rule.Section,
-			RuleHash: RuleHash(rule.Text),
-			RuleText: rule.Text,
-			Verdict:  rule.Verdict,
-			Threads:  report.Threads,
+			TS:        ts,
+			Run:       ts,
+			Skill:     rule.Skill,
+			Section:   rule.Section,
+			RuleHash:  RuleHash(rule.Text),
+			RuleText:  rule.Text,
+			Verdict:   rule.Verdict,
+			Threads:   report.Threads,
+			ThreadEnd: rule.ThreadEnd,
 		})
 	}
 	return rows

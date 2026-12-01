@@ -18,6 +18,9 @@ type VerdictObs struct {
 	Run     string
 	TS      time.Time
 	Verdict string // audit.Compliant / audit.Violated / audit.Unobserved
+	// ThreadEnd is the latest behavior timestamp behind the verdict. Zero when
+	// the ledger row predates thread-time recording.
+	ThreadEnd time.Time
 }
 
 // Thresholds — deliberately asymmetric, matching the adoption asymmetry.
