@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/johnwangggg/memory-collider/internal/audit"
+	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
 
@@ -28,7 +29,15 @@ func resolveTrialRule(row trial.Row, action string) error {
 	}
 	if action == trial.Promoted {
 		bullet := "- " + strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(row.RuleText), "- "))
-		body = strings.TrimRight(body, "\n") + "\n\n" + bullet + "\n"
+		// Graduation must keep the rule inside the rules block: audit extraction
+		// reads that span, and the violated-verdict feedback loop keeps measuring
+		// permanent rules. Appending at the end of the file would graduate the
+		// rule out of measurement entirely.
+		if idx := strings.Index(body, collide.RulesSectionEnd); idx >= 0 {
+			body = body[:idx] + bullet + "\n" + body[idx:]
+		} else {
+			body = strings.TrimRight(body, "\n") + "\n\n" + bullet + "\n"
+		}
 	}
 	if err := os.WriteFile(row.Skill, []byte(body), 0o644); err != nil {
 		return err
