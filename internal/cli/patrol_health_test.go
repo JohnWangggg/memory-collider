@@ -33,7 +33,9 @@ func TestBudgetWarningFires(t *testing.T) {
 	project := filepath.Join(home, "proj")
 	var bullets []string
 	for i := 0; i < budgetWarnInstructions+5; i++ {
-		bullets = append(bullets, strings.Repeat("x", 30))
+		// Directive-shaped filler: the extraction filter drops non-directive
+		// bullets, and the budget counts instructions, not reference data.
+		bullets = append(bullets, "always verify the workflow invariant number "+strings.Repeat("x", 10)+" before acting")
 	}
 	path := writeSurface(t, project, bullets)
 	if err := trial.Append(home, trialRow("added", path)); err != nil {

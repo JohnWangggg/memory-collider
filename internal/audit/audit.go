@@ -17,6 +17,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -106,6 +107,40 @@ type Report struct {
 	Discarded int           `json:"discarded"`
 }
 
+// Directive-signal matching, applied to a copy of the bullet with markdown
+// emphasis stripped. A bullet earns measurement budget only when it tells the
+// agent to do something; reference data (palettes, glossaries, schema notes)
+// and third-person system documentation cannot be violated, and auditing them
+// — "the thread never used brand color #d97757" — produced 90% noise rows in
+// the first production ledger. The filter never rewrites the text: identity
+// hashes stay stable whether or not a bullet is measured.
+var (
+	directiveCN  = regexp.MustCompile(`必须|须|禁止|严禁|不得|不要|先|再|应当|应该|需要|按|优先|仅|只|统一|强制|确保|保证|避免|拒绝|遵循|遵守|执行|使用|采用|运行|检查|验证|确认|记录|写入|保留|删除|命名|复制|不许|勿|切记|务必|一律|用|报|取|建|置空|写成|配置|记|回写|复用|核对|补`)
+	directiveEN  = regexp.MustCompile(`(?i)\b(use|never|always|must|don't|do not|avoid|prefer|keep|run|check|write|read|create|add|test|verify|follow|place|put|store|copy|ensure|make|set|ask|confirm|require|reject|strip|open|scan|grep|navigate|take|identify|execute|inspect|apply|provide|include|decide|help|draft|rewrite|repeat|wait|answer|share|summarize|reproduce|fix|build|install|commit|push|edit|remove|delete|save|start|stop)\b`)
+	referenceSig = regexp.MustCompile(`(?i)#[0-9a-f]{6}|#[0-9a-f]{3}\b|\d+pt\b|\d+px\b|font fallback`)
+)
+
+// auditable reports whether a bullet is a behavioral directive rather than
+// reference data. Reference markers (hex colors, point sizes) without any
+// directive word are noise; the same markers under a directive ("must use
+// #FF6B6B") stay measurable.
+func auditable(text string) bool {
+	probe := strings.TrimLeft(strings.ReplaceAll(text, "*", ""), " \t_`>")
+	directive := directiveCN.MatchString(probe) || directiveEN.MatchString(probe)
+	if !directive {
+		// Context-prefixed rules — "Python: use uv, never pip." — carry their
+		// scope before a colon and the directive after it.
+		if colon := strings.IndexAny(probe, ":："); colon > 0 && colon < 40 {
+			rest := strings.TrimSpace(probe[colon+1:])
+			directive = directiveCN.MatchString(rest) || directiveEN.MatchString(rest)
+		}
+	}
+	if referenceSig.MatchString(probe) && !directive {
+		return false
+	}
+	return directive
+}
+
 // ExtractRules pulls the auditable bullets out of one skill body. Bullets are
 // the unit because that is how rules are written in every catalog fixture and
 // every real SKILL.md the project ships; a paragraph of prose is guidance, not
@@ -130,6 +165,9 @@ func ExtractRules(skillName, body string) []Rule {
 		if len([]rune(text)) < 8 {
 			// "- yes" is not a rule anyone can violate; demanding a minimum length
 			// keeps the judge from auditing filler.
+			continue
+		}
+		if !auditable(text) {
 			continue
 		}
 		rules = append(rules, Rule{Index: len(rules), Skill: skillName, Section: section, Text: text})
