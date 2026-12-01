@@ -15,6 +15,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/llm"
+	"github.com/johnwangggg/memory-collider/internal/mem"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
@@ -148,11 +149,6 @@ func newTrialAdoptCmd() *cobra.Command {
 			// extraction reads single-line bullets — a rule written undistilled
 			// would measure as a truncated fragment whose hash never joins the
 			// trial ledger. Distillation is what makes probation measurable.
-			type adoptable struct {
-				hash string
-				row  trial.Row
-				root string
-			}
 			var batch []adoptable
 			for _, hash := range hashes {
 				row := state[hash]
@@ -163,18 +159,38 @@ func newTrialAdoptCmd() *cobra.Command {
 				}
 				batch = append(batch, adoptable{hash: hash, row: row, root: root})
 			}
+			// Text inference failed for these — but the memory knows which thread
+			// it was distilled from, and the session stores know where that thread
+			// ran. The chain memory→thread→project is slower (one cached MCP call
+			// per thread) so it only runs for the residue text inference cannot
+			// place.
+			if len(unmatched) > 0 {
+				unmatched = resolveUnmatchedViaThreads(cmd, cfg, home, state, hashes, unmatched, registry, &batch)
+			}
 			distilled := map[string]string{}
 			if len(batch) > 0 && !dryRun {
-				texts := make([]string, len(batch))
-				for i, b := range batch {
-					texts[i] = b.row.RuleText
-				}
-				rules, err := distillBatch(cmd, cfg, texts)
-				if err != nil {
-					return err
-				}
-				for i, b := range batch {
-					distilled[b.hash] = rules[i]
+				// Chunk the distillation: one prompt carrying dozens of verbose
+				// memories degrades the small model's per-item attention, and a
+				// malformed reply then fails the whole batch.
+				const chunk = 30
+				for start := 0; start < len(batch); start += chunk {
+					end := start + chunk
+					if end > len(batch) {
+						end = len(batch)
+					}
+					texts := make([]string, end-start)
+					for i, b := range batch[start:end] {
+						texts[i] = b.row.RuleText
+					}
+					rules, err := distillBatch(cmd, cfg, texts)
+					if err != nil {
+						return err
+					}
+					for i, b := range batch[start:end] {
+						if i < len(rules) {
+							distilled[b.hash] = rules[i]
+						}
+					}
 				}
 			}
 			for _, b := range batch {
@@ -272,4 +288,170 @@ func distillBatch(cmd *cobra.Command, cfg *config.Config, texts []string) ([]str
 		return nil, err
 	}
 	return trial.ParseDistilled(string(reply), len(texts))
+}
+
+// adoptable is one attributable proposal in flight.
+type adoptable struct {
+	hash string
+	row  trial.Row
+	root string
+}
+
+// resolveUnmatchedViaThreads moves proposals from the unmatched list into the
+// adoption batch when the memory→thread→project chain attributes them. The
+// join back to the memory goes through the harvest candidates file, keyed by
+// normalized rule text.
+func resolveUnmatchedViaThreads(cmd *cobra.Command, cfg *config.Config, home string, state map[string]trial.Row, hashes []string, unmatched []string, registry map[string]string, batch *[]adoptable) []string {
+	candidatesPath := filepath.Join(home, "state", "trial_candidates.jsonl")
+	data, err := os.ReadFile(candidatesPath)
+	if err != nil {
+		return unmatched
+	}
+	type cand struct {
+		Text   string `json:"text"`
+		Source string `json:"source"`
+	}
+	memPath := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var c cand
+		if err := json.Unmarshal([]byte(line), &c); err == nil {
+			norm := strings.Join(strings.Fields(c.Text), " ")
+			memPath[norm] = c.Source
+		}
+	}
+	src := cfg.LocalSources.NowledgeMem
+	if !src.Enabled || src.MCPURL == "" {
+		return unmatched
+	}
+	client := mem.New(src.MCPURL, src.AppName, "default", 20)
+	still := []string{}
+	resolved := 0
+	for _, text := range unmatched {
+		norm := strings.Join(strings.Fields(text), " ")
+		source, ok := memPath[norm]
+		if !ok {
+			still = append(still, text)
+			continue
+		}
+		// source 格式 mem:<type>:<path>
+		parts := strings.SplitN(source, ":", 3)
+		if len(parts) < 3 {
+			still = append(still, text)
+			continue
+		}
+		raw, err := memFS(cmd.Context(), client, "cat "+parts[2])
+		if err != nil {
+			still = append(still, text)
+			continue
+		}
+		// The slim cat frontmatter carries only the id; the thread linkage lives
+		// in the full memory object's metadata.
+		memID := frontmatterField(raw, "id")
+		threadID := ""
+		if memID != "" {
+			threadID = memoryThreadID(cmd, client, memID)
+		}
+		if threadID == "" {
+			still = append(still, text)
+			continue
+		}
+		native := nativeThreadID(cmd.Context(), client, home, threadID)
+		if native == "" {
+			still = append(still, text)
+			continue
+		}
+		root := resolveNativeThreadProject(native)
+		if root == "" || scratch(root) {
+			still = append(still, text)
+			continue
+		}
+		// 找到对应的 row 并加入 batch
+		found := false
+		for _, hash := range hashes {
+			row := state[hash]
+			if row.RuleText == text {
+				*batch = append(*batch, adoptable{hash: hash, row: row, root: root})
+				found = true
+				resolved++
+				break
+			}
+		}
+		if !found {
+			still = append(still, text)
+		}
+	}
+	if resolved > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(), "  thread attribution resolved %d proposal(s) text matching could not place\n", resolved)
+	}
+	return still
+}
+
+// frontmatterField reads one key out of a cat reply's YAML frontmatter.
+func frontmatterField(raw, key string) string {
+	var outer struct {
+		Body string `json:"body"`
+	}
+	if err := json.Unmarshal([]byte(raw), &outer); err != nil {
+		return ""
+	}
+	body := outer.Body
+	if !strings.HasPrefix(body, "---") {
+		return ""
+	}
+	end := strings.Index(body[3:], "---")
+	if end < 0 {
+		return ""
+	}
+	for _, line := range strings.Split(body[3:3+end], "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, key+":") {
+			return strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, key+":")), `"'`)
+		}
+	}
+	// source_thread_id lives in nested metadata in some exports; scan the whole cat for it.
+	if key == "source_thread_id" {
+		if idx := strings.Index(raw, "source_thread_id"); idx >= 0 {
+			rest := raw[idx+len("source_thread_id"):]
+			if colon := strings.Index(rest, ":"); colon >= 0 {
+				val := strings.TrimSpace(rest[colon+1:])
+				end := strings.IndexAny(val, ",}\n")
+				if end > 0 {
+					return strings.Trim(val[:end], `"' `)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// memoryThreadID reads metadata.source_thread_id off the full memory object.
+func memoryThreadID(cmd *cobra.Command, client *mem.Client, memoryID string) string {
+	raw, err := client.CallTool(cmd.Context(), "get_memory_by_id", map[string]any{"memory_id": memoryID})
+	if err != nil {
+		return ""
+	}
+	var envelope struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return ""
+	}
+	for _, c := range envelope.Result.Content {
+		var body struct {
+			Metadata struct {
+				SourceThreadID string `json:"source_thread_id"`
+			} `json:"metadata"`
+		}
+		if err := json.Unmarshal([]byte(c.Text), &body); err == nil && body.Metadata.SourceThreadID != "" {
+			return body.Metadata.SourceThreadID
+		}
+	}
+	return ""
 }
