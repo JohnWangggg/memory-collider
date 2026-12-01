@@ -42,6 +42,7 @@ func newPatrolCmd() *cobra.Command {
 	cmd.Flags().Bool("dry-run", false, "estimate the collide cost without calling a gateway, and do not notify")
 	cmd.Flags().Bool("json", false, "emit the collide report as JSON (a scheduler capturing output)")
 	cmd.Flags().Int("audit-count", 3, "rotate-audit this many least-recently-audited skills (0 = skip); feeds the prune evidence ledger")
+	cmd.Flags().Bool("health", false, "run only the consolidation and budget pass, printing its digest")
 	return cmd
 }
 
@@ -63,9 +64,17 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 	dryRun, _ := flags.GetBool("dry-run")
 	asJSON, _ := flags.GetBool("json")
 	auditCount, _ := flags.GetInt("audit-count")
+	healthOnly, _ := flags.GetBool("health")
 
 	out := cmd.OutOrStdout()
 	errOut := cmd.ErrOrStderr()
+
+	if healthOnly {
+		for _, line := range ruleHealthPass(home, errOut) {
+			fmt.Fprintln(out, line)
+		}
+		return nil
+	}
 
 	// One patrol at a time: a scheduled run and a manual one would otherwise both
 	// collide, both write a report and both consume the same watermark. A dry run
@@ -166,6 +175,11 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 	// a promotion means a rule proved itself — the human audits outcomes here,
 	// they never predicted anything.
 	trialDigest := autoResolveTrials(home, errOut)
+	// Consolidation and budget accounting run every patrol, quiet weeks
+	// included: instruction load grows exactly when nothing else is happening,
+	// because additions accumulate while collisions and verdicts come and go.
+	healthDigest := ruleHealthPass(home, errOut)
+	trialDigest = append(trialDigest, healthDigest...)
 	if len(trialDigest) > 0 && !noNotify {
 		body := "Trial rules resolved on evidence:\n" + strings.Join(trialDigest, "\n")
 		if err := notifier().Send("Memory Collider: trial evidence in", notify.OneLine(body)); err != nil {
