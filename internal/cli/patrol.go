@@ -350,7 +350,10 @@ func auditRotation(cmd *cobra.Command, home string, errOut io.Writer, count, day
 			// refuses empty windows and that is the common case in quiet periods.
 			if strings.Contains(err.Error(), "no traces matched the filters") {
 				fmt.Fprintf(errOut, "  audit %s: no sessions in the window; nothing recorded\n", c.name)
-				break
+				// A quiet target must not starve the rest of the rotation:
+				// different surfaces have different activity rhythms, and the
+				// least-recently-audited sort puts the quiet ones first.
+				continue
 			}
 			fmt.Fprintf(errOut, "  warn: audit %s: %v\n", c.name, err)
 		}
