@@ -79,7 +79,12 @@ type RuleVerdict struct {
 	// ThreadEnd is the latest thread timestamp among the threads behind the
 	// verdict, so the ledger can tell pre-adoption baseline behavior apart
 	// from post-adoption treatment.
-	ThreadEnd    string   `json:"thread_end,omitempty"`
+	ThreadEnd string `json:"thread_end,omitempty"`
+	// ViolatedEnd is the latest timestamp among the threads the violation was
+	// actually seen in. Aggregating across every verdicted thread leaks: a
+	// violation witnessed before adoption would otherwise hide behind a newer
+	// compliant thread's timestamp and count as post-adoption evidence.
+	ViolatedEnd  string   `json:"violated_end,omitempty"`
 	Verdict      string   `json:"verdict"`
 	CompliantIn  []string `json:"compliant_in,omitempty"`
 	ViolatedIn   []string `json:"violated_in,omitempty"`
@@ -303,6 +308,9 @@ func Aggregate(rules []Rule, verdicts []Verdict) Report {
 			switch verdict.Verdict {
 			case Violated:
 				agg.ViolatedIn = append(agg.ViolatedIn, verdict.ThreadID)
+				if verdict.ThreadTS > agg.ViolatedEnd {
+					agg.ViolatedEnd = verdict.ThreadTS
+				}
 			case Compliant:
 				agg.CompliantIn = append(agg.CompliantIn, verdict.ThreadID)
 			case Unverified:

@@ -39,6 +39,9 @@ type LedgerRow struct {
 	ThreadEnd string `json:"thread_end,omitempty"`
 	// Judge is the gateway that produced this verdict, when the run recorded it.
 	Judge string `json:"judge,omitempty"`
+	// ViolatedEnd is the latest timestamp among the threads the violation was
+	// seen in — the only timestamp admissible for rollback decisions.
+	ViolatedEnd string `json:"violated_end,omitempty"`
 }
 
 // NormalizeRuleText is the identity function for a rule as evidence cares about
@@ -66,16 +69,17 @@ func LedgerRows(report Report, now time.Time) []LedgerRow {
 	rows := make([]LedgerRow, 0, len(report.Rules))
 	for _, rule := range report.Rules {
 		rows = append(rows, LedgerRow{
-			TS:        ts,
-			Run:       ts,
-			Skill:     rule.Skill,
-			Section:   rule.Section,
-			RuleHash:  RuleHash(rule.Text),
-			RuleText:  rule.Text,
-			Verdict:   rule.Verdict,
-			Threads:   report.Threads,
-			ThreadEnd: rule.ThreadEnd,
-			Judge:     report.Judge,
+			TS:          ts,
+			Run:         ts,
+			Skill:       rule.Skill,
+			Section:     rule.Section,
+			RuleHash:    RuleHash(rule.Text),
+			RuleText:    rule.Text,
+			Verdict:     rule.Verdict,
+			Threads:     report.Threads,
+			ThreadEnd:   rule.ThreadEnd,
+			Judge:       report.Judge,
+			ViolatedEnd: rule.ViolatedEnd,
 		})
 	}
 	return rows

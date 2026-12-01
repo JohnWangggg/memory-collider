@@ -21,6 +21,11 @@ type VerdictObs struct {
 	// ThreadEnd is the latest behavior timestamp behind the verdict. Zero when
 	// the ledger row predates thread-time recording.
 	ThreadEnd time.Time
+	// ViolatedEnd is the latest behavior timestamp among the threads the
+	// violation was seen in. Zero when unknown — and unknown means the
+	// violation cannot convict, because pre- and post-adoption behavior are
+	// indistinguishable without it.
+	ViolatedEnd time.Time
 }
 
 // Thresholds — deliberately asymmetric, matching the adoption asymmetry.

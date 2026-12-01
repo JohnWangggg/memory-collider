@@ -78,6 +78,15 @@ func autoResolveTrials(home string, errOut io.Writer) []string {
 		if decision == trial.Hold {
 			continue
 		}
+		// Rollback is destructive and behavior inside one thread spans the
+		// adoption boundary, so no evidence — however clean — convicts within
+		// the first days of probation. Promotion needs no floor: its own
+		// week-span threshold is stricter already.
+		if decision == trial.Rollback {
+			if adopted, err := time.Parse(time.RFC3339, row.TS); err == nil && now.Before(adopted.Add(72*time.Hour)) {
+				continue
+			}
+		}
 		action := trial.Promoted
 		if decision == trial.Rollback {
 			action = trial.RolledBack
@@ -113,7 +122,19 @@ func treatmentOnly(obs []trial.VerdictObs, row trial.Row) []trial.VerdictObs {
 	}
 	out := make([]trial.VerdictObs, 0, len(obs))
 	for _, o := range obs {
-		if !o.ThreadEnd.IsZero() && o.ThreadEnd.Before(adopted) {
+		if o.Verdict == "violated" {
+			// Conviction needs the violating behavior's own time, and unknown
+			// is inadmissible: a violation without a timestamp cannot be told
+			// apart from pre-adoption baseline behavior, and rollback is
+			// destructive.
+			when := o.ViolatedEnd
+			if when.IsZero() {
+				when = o.ThreadEnd
+			}
+			if when.IsZero() || when.Before(adopted) {
+				continue
+			}
+		} else if !o.ThreadEnd.IsZero() && o.ThreadEnd.Before(adopted) {
 			continue
 		}
 		out = append(out, o)
@@ -148,6 +169,14 @@ func verdictObservations(home string) (map[string][]trial.VerdictObs, error) {
 			for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
 				if parsed, err := time.Parse(layout, row.ThreadEnd); err == nil {
 					obs.ThreadEnd = parsed
+					break
+				}
+			}
+		}
+		if row.ViolatedEnd != "" {
+			for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+				if parsed, err := time.Parse(layout, row.ViolatedEnd); err == nil {
+					obs.ViolatedEnd = parsed
 					break
 				}
 			}
