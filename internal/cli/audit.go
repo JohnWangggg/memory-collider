@@ -56,6 +56,7 @@ func newAuditCmd() *cobra.Command {
 	// switch off is a filter you cannot audit: this flag is the escape hatch for
 	// verifying that the threads it skips really would have come back unobserved.
 	cmd.Flags().Bool("no-relevance-filter", false, "judge every thread, bypassing the lexical relevance pre-filter")
+	cmd.Flags().String("judge", "", "gateway to judge with instead of routing.collision_engine — fast gateways make history-sized baseline sweeps affordable; their verdicts are recorded with the gateway name so high-stakes consumers can tell them apart")
 	return cmd
 }
 
@@ -195,7 +196,14 @@ func runAudit(cmd *cobra.Command, _ []string) error {
 // the budget tracker so a multi-project rotation shares one budget across all
 // its projects — five projects must not cost five allowances.
 func judgeAndRecord(ctx context.Context, cmd *cobra.Command, cfg *config.Config, home string, rules []audit.Rule, skillsText []string, threads []trace.Thread, useGate bool, tracker *llm.BudgetTracker, asJSON bool) error {
-	judgeGW := cfg.Gateways[cfg.Routing.CollisionEngine]
+	judgeName := cfg.Routing.CollisionEngine
+	if override, err := cmd.Flags().GetString("judge"); err == nil && override != "" {
+		if _, ok := cfg.Gateways[override]; !ok {
+			return withCode(2, "--judge names unknown gateway %q", override)
+		}
+		judgeName = override
+	}
+	judgeGW := cfg.Gateways[judgeName]
 	spaces, err := redact.LoadSpaces(cfg.Redaction.CustomRulesFile)
 	if err != nil {
 		return withCode(2, "redaction dictionary: %v", err)
@@ -218,7 +226,7 @@ func judgeAndRecord(ctx context.Context, cmd *cobra.Command, cfg *config.Config,
 		redacted = append(redacted, copyThread)
 	}
 
-	client := llm.New(cfg.Routing.CollisionEngine, judgeGW, cfg.Routing.PrivacySpaces)
+	client := llm.New(judgeName, judgeGW, cfg.Routing.PrivacySpaces)
 	client.SetBudgetTracker(tracker)
 
 	// The gate runs on the extraction tier — the cheap fast model — because
@@ -305,6 +313,7 @@ func judgeAndRecord(ctx context.Context, cmd *cobra.Command, cfg *config.Config,
 	}
 
 	report := audit.Aggregate(rules, verdicts)
+	report.Judge = judgeName
 	// Threads is the count the verdicts actually cover, not the count the run
 	// intended: the ledger rows carry it, and inflating it would make a partial
 	// run indistinguishable from a full one. Aggregate itself needs no knowledge

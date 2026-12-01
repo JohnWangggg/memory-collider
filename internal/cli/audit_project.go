@@ -199,12 +199,21 @@ func runProjectAudit(ctx context.Context, cmd *cobra.Command, cfg *config.Config
 		if problem := projectSpaceProblem(cfg, filter.spaces); problem != "" {
 			return withCode(2, "%s", problem)
 		}
+		// The judge cap is per-project, but the scan cannot share it: the limit
+		// applies per source across every project at once, so the newest
+		// handful of threads is dominated by whatever was recently active and
+		// the project being audited keeps almost none. Reading is cheap local
+		// parsing — judging is the expensive part and stays capped below.
+		scanLimit := opts.Limit * 20
+		if scanLimit < 200 {
+			scanLimit = 200
+		}
 		threads, err := readTraces(ctx, cmd, cfg, traceRead{
 			Source:        opts.Source,
 			Space:         opts.Space,
 			ProjectSpaces: filter.spaces,
 			Days:          opts.Days,
-			Limit:         opts.Limit,
+			Limit:         scanLimit,
 			Window:        opts.TraceWindow,
 		})
 		if err != nil {

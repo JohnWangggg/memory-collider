@@ -90,6 +90,11 @@ type RuleVerdict struct {
 
 // Report is one audit run.
 type Report struct {
+	// Judge is the gateway that produced the verdicts. Fast-gateway sweeps are
+	// affordable enough to scan months of history, but their verdicts are
+	// noisier — recording provenance lets high-stakes consumers weigh them
+	// accordingly instead of treating every row as equal evidence.
+	Judge     string        `json:"judge,omitempty"`
 	Rules     []RuleVerdict `json:"rules"`
 	Threads   int           `json:"threads"`
 	Verdicts  int           `json:"verdicts"`

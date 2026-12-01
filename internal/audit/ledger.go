@@ -37,6 +37,8 @@ type LedgerRow struct {
 	// Consumers deciding a trial rule's fate use it to discount behavior that
 	// predates the rule's adoption: that behavior is baseline, not evidence.
 	ThreadEnd string `json:"thread_end,omitempty"`
+	// Judge is the gateway that produced this verdict, when the run recorded it.
+	Judge string `json:"judge,omitempty"`
 }
 
 // NormalizeRuleText is the identity function for a rule as evidence cares about
@@ -73,6 +75,7 @@ func LedgerRows(report Report, now time.Time) []LedgerRow {
 			Verdict:   rule.Verdict,
 			Threads:   report.Threads,
 			ThreadEnd: rule.ThreadEnd,
+			Judge:     report.Judge,
 		})
 	}
 	return rows
