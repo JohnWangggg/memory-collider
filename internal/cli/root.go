@@ -30,7 +30,7 @@ func NewRootCmd() *cobra.Command {
 		Version:       Version,
 	}
 	root.PersistentFlags().String("home", "", "Memory Collider home directory (default ~/.memory-collider)")
-	root.AddCommand(newInitCmd(), newDoctorCmd(), newSyncCmd(), newCollideCmd(), newApplyCmd(), newHistoryCmd(), newRollbackCmd(), newAdoptCmd(), newMemCmd(), newStatusCmd(), newTriggerCmd(), newIgnoreCmd(), newEvalCmd(), newAuditCmd(), newExportCmd(), newOutcomeCmd(), newPatrolCmd(), newScheduleCmd(), newContributeCmd(), newTeamCmd(), newProjectsCmd())
+	root.AddCommand(newInitCmd(), newDoctorCmd(), newSyncCmd(), newCollideCmd(), newApplyCmd(), newHistoryCmd(), newRollbackCmd(), newAdoptCmd(), newMemCmd(), newStatusCmd(), newTriggerCmd(), newIgnoreCmd(), newEvalCmd(), newAuditCmd(), newExportCmd(), newOutcomeCmd(), newPatrolCmd(), newScheduleCmd(), newContributeCmd(), newTeamCmd(), newProjectsCmd(), newTrialCmd())
 	return root
 }
 
