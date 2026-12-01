@@ -26,7 +26,7 @@ var absPathRe = regexp.MustCompile(`/(?:Users|home)/[^\s，。：:；;"'` + "`" 
 
 // projectRegistry maps project directory basenames to their absolute roots.
 // Sources: known_projects.json plus one level of ~/project. Longest basename
-// wins when several match, because "指纹自动化" must beat a shorter accidental
+// wins when several match, because a long distinctive name must beat a shorter accidental
 // substring.
 func projectRegistry(home string) map[string]string {
 	out := map[string]string{}
