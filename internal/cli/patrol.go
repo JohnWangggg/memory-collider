@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -301,6 +303,18 @@ func auditRotation(cmd *cobra.Command, home string, errOut io.Writer, count, day
 			}
 		}
 	}
+	// The ledger alone cannot carry rotation state: a quiet target records
+	// nothing, so ledger-only ordering leaves it at the front of the queue
+	// forever and every patrol burns all its slots re-visiting the same
+	// dormant surfaces. Visits are therefore tracked in their own file —
+	// the measurement ledger stays pure evidence, and a visited-but-empty
+	// target still rotates to the back.
+	visits := loadRotationVisits(home)
+	for key, ts := range visits {
+		if ts.After(lastAudit[key]) {
+			lastAudit[key] = ts
+		}
+	}
 	type candidate struct {
 		name    string
 		last    time.Time
@@ -338,7 +352,9 @@ func auditRotation(cmd *cobra.Command, home string, errOut io.Writer, count, day
 		names = append(names, c.name)
 	}
 	fmt.Fprintf(errOut, "patrol: audit rotation — %s\n", strings.Join(names, ", "))
+	now := time.Now().UTC()
 	for _, c := range candidates {
+		visits[c.name] = now
 		args := []string{"audit", "--days", fmt.Sprint(days)}
 		if c.project != "" {
 			args = append(args, "--project", c.project)
@@ -358,6 +374,45 @@ func auditRotation(cmd *cobra.Command, home string, errOut io.Writer, count, day
 			fmt.Fprintf(errOut, "  warn: audit %s: %v\n", c.name, err)
 		}
 	}
+	saveRotationVisits(home, visits)
+}
+
+// Rotation visit state: one small JSON file beside the ledgers. Visits are
+// not evidence — they only order the queue — so they do not belong in the
+// verdict ledger that decide logic reads.
+func rotationVisitsPath(home string) string {
+	return filepath.Join(home, "state", "rotation_visits.json")
+}
+
+func loadRotationVisits(home string) map[string]time.Time {
+	out := map[string]time.Time{}
+	data, err := os.ReadFile(rotationVisitsPath(home))
+	if err != nil {
+		return out
+	}
+	var raw map[string]string
+	if json.Unmarshal(data, &raw) != nil {
+		return out
+	}
+	for key, ts := range raw {
+		if parsed, err := time.Parse(time.RFC3339, ts); err == nil {
+			out[key] = parsed
+		}
+	}
+	return out
+}
+
+func saveRotationVisits(home string, visits map[string]time.Time) {
+	raw := map[string]string{}
+	for key, ts := range visits {
+		raw[key] = ts.UTC().Format(time.RFC3339)
+	}
+	data, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(rotationVisitsPath(home)), 0o700)
+	_ = os.WriteFile(rotationVisitsPath(home), data, 0o600)
 }
 
 // notifyFailure posts the one notification a patrol must never stay silent about:
