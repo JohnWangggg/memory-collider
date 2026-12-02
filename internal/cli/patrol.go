@@ -45,6 +45,7 @@ func newPatrolCmd() *cobra.Command {
 	cmd.Flags().Bool("json", false, "emit the collide report as JSON (a scheduler capturing output)")
 	cmd.Flags().Int("audit-count", 3, "rotate-audit this many least-recently-audited skills (0 = skip); feeds the prune evidence ledger")
 	cmd.Flags().Bool("health", false, "run only the consolidation and budget pass, printing its digest")
+	cmd.Flags().Int("throttle-hours", 0, "skip when the last successful patrol is younger than this (0 = never skip; for schedulers that fire daily so a missed week self-heals)")
 	return cmd
 }
 
@@ -67,6 +68,7 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 	asJSON, _ := flags.GetBool("json")
 	auditCount, _ := flags.GetInt("audit-count")
 	healthOnly, _ := flags.GetBool("health")
+	throttleHours, _ := flags.GetInt("throttle-hours")
 
 	out := cmd.OutOrStdout()
 	errOut := cmd.ErrOrStderr()
@@ -78,6 +80,20 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 		return nil
 	}
 
+	// Schedulers on laptops miss their slot whenever the machine is off, so the
+	// robust arrangement is firing daily and letting the patrol itself decide
+	// whether the week already had its run. Throttling keys off the last
+	// *successful* patrol: a failed run leaves no timestamp, so tomorrow's
+	// trigger retries automatically. Manual runs simply omit the flag.
+	if throttleHours > 0 {
+		if last, ok := lastPatrolSuccess(home); ok {
+			if age := time.Since(last); age < time.Duration(throttleHours)*time.Hour {
+				fmt.Fprintf(errOut, "patrol: last successful run %s ago (< %dh throttle); skipping\n", age.Round(time.Hour), throttleHours)
+				return nil
+			}
+		}
+	}
+
 	// One patrol at a time: a scheduled run and a manual one would otherwise both
 	// collide, both write a report and both consume the same watermark. A dry run
 	// writes nothing, so lockRun treats it as a no-op.
@@ -86,6 +102,16 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 		return withCode(1, "patrol: %v", err)
 	}
 	defer func() { release() }()
+
+	// Only a patrol that ran the work counts for the throttle: dry runs and
+	// health passes return before this point, and failures return without
+	// setting the flag — tomorrow's trigger retries them automatically.
+	patrolSucceeded := false
+	defer func() {
+		if patrolSucceeded {
+			recordPatrolSuccess(home, time.Now())
+		}
+	}()
 
 	collideArgs := []string{
 		"collide",
@@ -192,6 +218,7 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 		if syncFailed != nil {
 			notifyFailure(noNotify, errOut, "upstream sync failed", syncFailed)
 		}
+		patrolSucceeded = true
 		return nil
 	}
 
@@ -209,10 +236,12 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 		if syncFailed != nil {
 			notifyFailure(noNotify, errOut, "upstream sync failed", syncFailed)
 		}
+		patrolSucceeded = true
 		return nil
 	}
 	if noNotify {
 		fmt.Fprintf(errOut, "patrol: %d item(s) waiting in %s (notification suppressed)\n", len(report.Accepted), reportPath)
+		patrolSucceeded = true
 		return nil
 	}
 	title, body := patrolMessage(report, reportPath)
@@ -224,9 +253,11 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 		// not turn a successful patrol into a failed one.
 		fmt.Fprintf(errOut, "  warn: desktop notification failed: %v\n", err)
 		fmt.Fprintf(errOut, "patrol: %d item(s) waiting in %s\n", len(report.Accepted), reportPath)
+		patrolSucceeded = true
 		return nil
 	}
 	fmt.Fprintf(errOut, "patrol: notified — %s\n", notify.OneLine(report.Summary()))
+	patrolSucceeded = true
 	return nil
 }
 
@@ -375,6 +406,29 @@ func auditRotation(cmd *cobra.Command, home string, errOut io.Writer, count, day
 		}
 	}
 	saveRotationVisits(home, visits)
+}
+
+// Patrol success bookkeeping for --throttle-hours: one timestamp in one small
+// file. It is ordering state, not evidence, so it stays out of every ledger.
+func patrolSuccessPath(home string) string {
+	return filepath.Join(home, "state", "last_patrol_success")
+}
+
+func lastPatrolSuccess(home string) (time.Time, bool) {
+	data, err := os.ReadFile(patrolSuccessPath(home))
+	if err != nil {
+		return time.Time{}, false
+	}
+	ts, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return ts, true
+}
+
+func recordPatrolSuccess(home string, ts time.Time) {
+	_ = os.MkdirAll(filepath.Dir(patrolSuccessPath(home)), 0o700)
+	_ = os.WriteFile(patrolSuccessPath(home), []byte(ts.UTC().Format(time.RFC3339)), 0o600)
 }
 
 // Rotation visit state: one small JSON file beside the ledgers. Visits are

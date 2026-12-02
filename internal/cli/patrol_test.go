@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -496,5 +497,20 @@ func TestPatrolTreatsAnEmptyCorpusAsAQuietWeek(t *testing.T) {
 	}
 	if got := isNothingNew(nil); got {
 		t.Fatalf("nil error is not a quiet outcome")
+	}
+}
+
+// TestPatrolSuccessRoundTrip pins the throttle bookkeeping: a recorded success
+// reads back, a missing file is simply "no success yet".
+func TestPatrolSuccessRoundTrip(t *testing.T) {
+	home := t.TempDir()
+	if _, ok := lastPatrolSuccess(home); ok {
+		t.Fatal("no success may exist before the first patrol")
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	recordPatrolSuccess(home, now)
+	got, ok := lastPatrolSuccess(home)
+	if !ok || !got.Equal(now) {
+		t.Fatalf("recorded success must read back, got %v %v", got, ok)
 	}
 }
