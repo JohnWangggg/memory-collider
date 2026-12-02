@@ -17,6 +17,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
 	"github.com/johnwangggg/memory-collider/internal/redact"
+	"github.com/johnwangggg/memory-collider/internal/rulever"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
 
@@ -287,9 +288,13 @@ func newTrialAdoptCmd() *cobra.Command {
 					failed = append(failed, fmt.Sprintf("%s: %v", hash, err))
 					continue
 				}
+				_ = rulever.Capture(home, target)
 				if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
 					failed = append(failed, fmt.Sprintf("%s: %v", hash, err))
 					continue
+				}
+				if verr := rulever.Record(home, target, "adopt", ruleText); verr != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "  warn: rulever: %v\n", verr)
 				}
 				ledgerRows = append(ledgerRows,
 					trial.Row{Action: trial.Added, RuleText: ruleText, Skill: target, Risk: trial.RiskAdditive},

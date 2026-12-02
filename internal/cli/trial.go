@@ -11,6 +11,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/redact"
+	"github.com/johnwangggg/memory-collider/internal/rulever"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
 
@@ -138,8 +139,12 @@ func newTrialAddCmd() *cobra.Command {
 			if err != nil {
 				return withCode(2, "%v", err)
 			}
+			_ = rulever.Capture(home, skillFile)
 			if err := os.WriteFile(skillFile, []byte(body), 0o644); err != nil {
 				return err
+			}
+			if verr := rulever.Record(home, skillFile, "add", ruleText); verr != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "  warn: rulever: %v\n", verr)
 			}
 			if err := trial.Append(home, trial.Row{
 				Action: trial.Added, RuleText: ruleText, Skill: skillFile, Risk: trial.RiskAdditive,
@@ -213,7 +218,7 @@ func newTrialResolveCmd() *cobra.Command {
 			if !ok || row.Action != trial.Added {
 				return withCode(2, "no active trial rule with hash %s", hash)
 			}
-			if err := resolveTrialRule(row, action); err != nil {
+			if err := resolveTrialRule(home, row, action); err != nil {
 				return withCode(2, "%v", err)
 			}
 			if err := trial.Append(home, trial.Row{

@@ -11,6 +11,7 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/collide"
+	"github.com/johnwangggg/memory-collider/internal/rulever"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
 
@@ -18,11 +19,12 @@ import (
 // bullet from the skill's trial section, re-add it as a permanent bullet when
 // promoting, and append the lifecycle row. Shared by the manual resolve
 // command and the patrol's automatic pass.
-func resolveTrialRule(row trial.Row, action string) error {
+func resolveTrialRule(home string, row trial.Row, action string) error {
 	data, err := os.ReadFile(row.Skill)
 	if err != nil {
 		return fmt.Errorf("read skill: %w", err)
 	}
+	_ = rulever.Capture(home, row.Skill)
 	body, err := trial.RemoveFromBody(string(data), row.RuleText)
 	if err != nil {
 		return err
@@ -42,7 +44,7 @@ func resolveTrialRule(row trial.Row, action string) error {
 	if err := os.WriteFile(row.Skill, []byte(body), 0o644); err != nil {
 		return err
 	}
-	return nil
+	return rulever.Record(home, row.Skill, action, row.RuleText)
 }
 
 // autoResolveTrials is the patrol's evidence pass over probation rules. It
@@ -91,7 +93,7 @@ func autoResolveTrials(home string, errOut io.Writer) []string {
 		if decision == trial.Rollback {
 			action = trial.RolledBack
 		}
-		if err := resolveTrialRule(row, action); err != nil {
+		if err := resolveTrialRule(home, row, action); err != nil {
 			fmt.Fprintf(errOut, "  warn: auto-%s %s: %v\n", action, hash, err)
 			continue
 		}
