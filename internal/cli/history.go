@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/johnwangggg/memory-collider/internal/paths"
+	"github.com/johnwangggg/memory-collider/internal/rulever"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 )
 
@@ -250,8 +251,12 @@ func rollbackStamp(out io.Writer, home, stamp string, dryRun bool) error {
 			if mode == 0 {
 				mode = 0o600
 			}
+			_ = rulever.Capture(home, file.Path)
 			if err := paths.WriteFile(file.Path, previous, mode); err != nil {
 				return withCode(1, "restore %s: %v", file.Path, err)
+			}
+			if verr := rulever.Record(home, file.Path, "restore", ""); verr != nil {
+				fmt.Fprintf(out, "  warn: rulever: %v\n", verr)
 			}
 			// The record must follow the restore, or the next apply would see its
 			// own rollback as an outside hand edit and refuse the file forever.

@@ -10,6 +10,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -104,10 +105,25 @@ func projectRulesTarget(cfg *config.Config, root string) (projectAuditTarget, st
 	}
 	key := projectLedgerKey(cfg, root)
 	rules := audit.ExtractRules(key, block)
+	for i := range rules {
+		rules[i].Source = rulesFilePathOfRoot(root)
+	}
 	if len(rules) == 0 {
 		return projectAuditTarget{}, "the marker block carries no bullet rules"
 	}
 	return projectAuditTarget{root: root, key: key, rules: rules}, ""
+}
+
+// rulesFilePathOfRoot resolves which file the project audit extracted from,
+// in the same discovery order as collide.RulesFileOfRoot.
+func rulesFilePathOfRoot(root string) string {
+	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
+		path := filepath.Join(root, name)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path
+		}
+	}
+	return ""
 }
 
 // collectProjectTargets resolves the audit's project set. An explicit

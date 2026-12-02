@@ -55,6 +55,11 @@ type Rule struct {
 	Skill   string `json:"skill"`
 	Section string `json:"section,omitempty"`
 	Text    string `json:"text"`
+	// Source is the file the rule was extracted from. The verdict ledger
+	// carries it so consumers can join evidence back to the file that held
+	// the rule — and to the shadow version history of that file — instead of
+	// knowing only the rule text.
+	Source string `json:"source,omitempty"`
 }
 
 // Verdict is one judgement about one rule in one thread.

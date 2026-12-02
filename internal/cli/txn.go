@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/johnwangggg/memory-collider/internal/paths"
+	"github.com/johnwangggg/memory-collider/internal/rulever"
 )
 
 // transaction is one run's set of file writes: the canonical skill files and the
@@ -211,6 +212,9 @@ func (t *transaction) stage(row txnFile, content []byte) (txnFile, error) {
 			return row, fmt.Errorf("detach %s: %w", row.detachPath, err)
 		}
 	}
+	// The shadow capture runs before the write so the pre-mutation baseline
+	// exists even for the first versioned mutation of this file.
+	_ = rulever.Capture(t.home, row.Path)
 	if err := paths.WriteFile(row.Path, content, fileMode(row.Mode)); err != nil {
 		return row, fmt.Errorf("write %s: %w", row.Path, err)
 	}
@@ -264,7 +268,18 @@ func (t *transaction) commit() error {
 	// not later refuse to touch the files it did write.
 	if t.written != nil {
 		t.written.record(t.files)
-		return t.written.save(t.home)
+		if err := t.written.save(t.home); err != nil {
+			return err
+		}
+	}
+	// Version every file the transaction wrote. One commit per file is noisier
+	// than one commit per stamp, but the shadow history must reflect each
+	// file's own evolution — and failure here is loud, never blocking: the
+	// manifest already made the run reversible.
+	for _, row := range t.files {
+		if verr := rulever.Record(t.home, row.Path, "apply", ""); verr != nil {
+			fmt.Fprintf(os.Stderr, "  warn: rulever: %v\n", verr)
+		}
 	}
 	return nil
 }

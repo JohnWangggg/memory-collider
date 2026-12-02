@@ -42,6 +42,9 @@ type LedgerRow struct {
 	// ViolatedEnd is the latest timestamp among the threads the violation was
 	// seen in — the only timestamp admissible for rollback decisions.
 	ViolatedEnd string `json:"violated_end,omitempty"`
+	// Source is the file the rule was extracted from, when the extraction
+	// recorded it — the join key back to the shadow version history.
+	Source string `json:"source,omitempty"`
 }
 
 // NormalizeRuleText is the identity function for a rule as evidence cares about
@@ -80,6 +83,7 @@ func LedgerRows(report Report, now time.Time) []LedgerRow {
 			ThreadEnd:   rule.ThreadEnd,
 			Judge:       report.Judge,
 			ViolatedEnd: rule.ViolatedEnd,
+			Source:      rule.Source,
 		})
 	}
 	return rows
