@@ -1,6 +1,8 @@
 package appui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -28,5 +30,38 @@ func TestVerdictProject(t *testing.T) {
 	}
 	if got := verdictProject("plain-skill"); got != "skills" {
 		t.Fatalf("skill bucket: %q", got)
+	}
+}
+
+func TestLoadSnapshotUsesExplicitHome(t *testing.T) {
+	home := t.TempDir()
+	state := filepath.Join(home, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	row := `{"ts":"2026-01-01T00:00:00Z","action":"added","rule_hash":"hash-1","rule_text":"标题: # 标题\n\n必须先看日志。","skill":"demo","source":"test"}` + "\n"
+	if err := os.WriteFile(filepath.Join(state, "trials.jsonl"), []byte(row), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snap := LoadSnapshot(home)
+	if snap.Home != state || len(snap.Rules) != 1 || snap.Rules[0].Hash != "hash-1" {
+		t.Fatalf("explicit home was not honored: %+v", snap)
+	}
+	empty := LoadSnapshot(t.TempDir())
+	if len(empty.Rules) != 0 {
+		t.Fatalf("an empty explicit home must not fall back to the user's real ledger: %+v", empty)
+	}
+}
+
+func TestUIPrefsUseExplicitHome(t *testing.T) {
+	home := t.TempDir()
+	if err := saveUIPrefs(home, uiPreferences{Skin: skinPaperOrangeName}); err != nil {
+		t.Fatalf("save prefs: %v", err)
+	}
+	if got := loadUIPrefs(home); got.Skin != skinPaperOrangeName {
+		t.Fatalf("explicit home prefs not loaded: %+v", got)
+	}
+	if got := loadUIPrefs(t.TempDir()); got.Skin != skinObsidianName {
+		t.Fatalf("empty explicit home must not inherit the user's real prefs: %+v", got)
 	}
 }

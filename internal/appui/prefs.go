@@ -21,17 +21,17 @@ const (
 
 var skinOrder = []string{skinObsidianName, skinPaperBlueName, skinPaperOrangeName}
 
-func uiPrefsPath() string {
-	dir := stateDir()
+func uiPrefsPath(home string) string {
+	dir := stateDir(home)
 	if dir == "" {
 		return ""
 	}
 	return filepath.Join(dir, "ui_prefs.json")
 }
 
-func loadUIPrefs() uiPreferences {
+func loadUIPrefs(home string) uiPreferences {
 	prefs := uiPreferences{Skin: skinObsidianName}
-	path := uiPrefsPath()
+	path := uiPrefsPath(home)
 	if path == "" {
 		return prefs
 	}
@@ -46,8 +46,8 @@ func loadUIPrefs() uiPreferences {
 	return prefs
 }
 
-func saveUIPrefs(prefs uiPreferences) error {
-	path := uiPrefsPath()
+func saveUIPrefs(home string, prefs uiPreferences) error {
+	path := uiPrefsPath(home)
 	if path == "" {
 		return nil
 	}

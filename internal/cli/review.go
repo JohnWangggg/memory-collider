@@ -121,7 +121,7 @@ func reviewCollisions(cmd *cobra.Command, home string, cfg *config.Config, repor
 
 	var reviewed tui.Outcome
 	if useGUI {
-		reviewed, err = appui.Review(items)
+		reviewed, err = appui.Review(items, home)
 	} else {
 		reviewed, err = tui.Review(items)
 	}

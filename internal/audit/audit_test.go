@@ -58,6 +58,43 @@ func TestExtractRulesPullsBulletsWithSections(t *testing.T) {
 	}
 }
 
+// TestExtractRulesSkipsLookupData pins the category-error guard: palette and
+// typography entries are reference data and cannot be violated, while bullets
+// that prescribe behavior remain auditable even when they mention the same
+// values.
+func TestExtractRulesSkipsLookupData(t *testing.T) {
+	body := `---
+name: brand-guidelines
+description: Brand reference
+---
+
+## Colors
+
+- Dark: #141413 - Primary text and dark backgrounds
+- Orange: #d97757 - Primary accent
+- **Headings**: Poppins (with Arial fallback)
+- Body size: 16px line height 24px
+
+## Usage Rules
+
+- Must use #d97757 for brand accents in launch materials.
+- Python: use uv, never pip.
+- 禁止把品牌色改成渐变。
+`
+	rules := ExtractRules("brand-guidelines", body)
+	if len(rules) != 3 {
+		t.Fatalf("reference data must not enter measurement: %+v", rules)
+	}
+	for _, rule := range rules {
+		if strings.Contains(rule.Text, "Poppins") || strings.Contains(rule.Text, "Primary accent") || strings.Contains(rule.Text, "16px") {
+			t.Fatalf("lookup data escaped into the audit list: %+v", rule)
+		}
+	}
+	if !strings.Contains(rules[0].Text, "Must use #d97757") {
+		t.Fatalf("a directive mentioning a color is still a rule: %+v", rules)
+	}
+}
+
 // fakeJudge replays one canned answer per call.
 func fakeJudge(t *testing.T, answers []string) (StageFunc, *int) {
 	t.Helper()

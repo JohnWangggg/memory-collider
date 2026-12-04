@@ -36,11 +36,11 @@ type reviewUI struct {
 // Review is the native-window counterpart of tui.Review. It owns no ledger,
 // backup or compiler: the caller pre-renders every item and receives the same
 // Decision-shaped answer back.
-func Review(items []tui.Item) (tui.Outcome, error) {
+func Review(items []tui.Item, home string) (tui.Outcome, error) {
 	if len(items) == 0 {
 		return tui.Outcome{}, nil
 	}
-	prefs := loadUIPrefs()
+	prefs := loadUIPrefs(home)
 	skinIndex := skinIndexFor(prefs.Skin)
 	if skinIndex < 0 {
 		skinIndex = 0

@@ -104,21 +104,24 @@ type app struct {
 	prefsNotice   string
 	verdictFilter int
 	projectFilter string
+	home          string
 }
 
 // Run loads the snapshot and opens the window. It blocks until the window
-// closes, like any GUI app's main loop.
-func Run() error {
-	prefs := loadUIPrefs()
+// closes, like any GUI app's main loop. The home comes from the CLI so the
+// global --home contract means the same thing on every command.
+func Run(home string) error {
+	prefs := loadUIPrefs(home)
 	skinIndex := skinIndexFor(prefs.Skin)
 	if skinIndex < 0 {
 		skinIndex = 0
 	}
 	a := &app{
-		snap:      LoadSnapshot(),
+		snap:      LoadSnapshot(home),
 		page:      "overview",
 		sections:  map[string]bool{"main": true},
 		skinIndex: skinIndex,
+		home:      home,
 	}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
@@ -160,7 +163,7 @@ func (a *app) body(c *ui.Context) {
 			skin := a.skinIndex
 			if ui.Segmented(c.Key("skin"), &skin, "黑", "纸蓝", "纸橙").FillEqually().Label("Skin").Changed() {
 				a.skinIndex = skin
-				if err := saveUIPrefs(uiPreferences{Skin: skinOrder[skin]}); err != nil {
+				if err := saveUIPrefs(a.home, uiPreferences{Skin: skinOrder[skin]}); err != nil {
 					a.prefsNotice = "外观偏好写入失败: " + err.Error()
 				} else {
 					a.prefsNotice = ""

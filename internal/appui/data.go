@@ -1,6 +1,7 @@
-// Package appui is the native desktop window behind `sf ui`. It reads the
-// same state files the CLI owns and never writes any of them: the window is
-// a viewer for the evidence machine, not a second writer.
+// Package appui is the native desktop window behind `collider ui`. It reads
+// the same state files the CLI owns and never writes any of them: the window is
+// a viewer for the evidence machine, not a second writer. Its one write is its
+// own appearance preference file.
 package appui
 
 import (
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // RuleState is one trial rule with its lifecycle position and the evidence
@@ -45,20 +48,23 @@ type Snapshot struct {
 	Home     string
 }
 
-func stateDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
+func stateDir(home string) string {
+	if home == "" {
+		var err error
+		home, err = paths.Home()
+		if err != nil {
+			return ""
+		}
 	}
-	return filepath.Join(home, ".memory-collider", "state")
+	return filepath.Join(home, "state")
 }
 
 // LoadSnapshot replays trials.jsonl into per-rule state and joins the audit
 // verdict counts onto each rule. Missing files are not errors: a fresh
 // machine simply has an empty snapshot.
-func LoadSnapshot() *Snapshot {
-	s := &Snapshot{Home: stateDir()}
-	dir := stateDir()
+func LoadSnapshot(home string) *Snapshot {
+	s := &Snapshot{Home: stateDir(home)}
+	dir := stateDir(home)
 
 	type event struct {
 		TS       string `json:"ts"`
