@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/johnwangggg/memory-collider/internal/paths"
 )
@@ -40,11 +41,62 @@ type VerdictRow struct {
 	Threads  int    `json:"threads"`
 }
 
+// TrialFunnel is the latest lifecycle position of every proposed rule. It is
+// deliberately not event volume: re-reading the ledger must answer "where are
+// rules now", not "how many times did the machine touch them".
+type TrialFunnel struct {
+	Proposed   int
+	Active     int
+	Promoted   int
+	RolledBack int
+	Rejected   int
+	Distilled  int
+}
+
+// VerdictTrendPoint is one UTC day of audit outcomes.
+type VerdictTrendPoint struct {
+	Day        string
+	Compliant  int
+	Violated   int
+	Unobserved int
+}
+
+// SkillSignal aggregates the audit evidence for one skill or project bucket.
+type SkillSignal struct {
+	Skill       string
+	Label       string
+	Compliant   int
+	Violated    int
+	Unobserved  int
+	Recurrences int
+}
+
+func (s SkillSignal) evidence() int { return s.Compliant + s.Violated + s.Unobserved }
+
+// PatrolSummary is the cost-versus-interruption roll-up over the newest
+// collide reports. Reports are the only durable record of both model cost and
+// whether a run met the notification bar.
+type PatrolSummary struct {
+	Runs              int
+	HighValueRuns     int
+	Collisions        int
+	Recurrences       int
+	InTokens          int
+	OutTokens         int
+	CostUSD           float64
+	LatestAt          string
+	RecurrenceBySkill map[string]int
+}
+
 // Snapshot is everything the window shows, loaded once at startup.
 type Snapshot struct {
 	Rules    []RuleState
 	Verdicts []VerdictRow            // newest first
 	History  map[string][]VerdictRow // per rule hash, newest first
+	Funnel   TrialFunnel
+	Trend    []VerdictTrendPoint // oldest first, at most seven measured days
+	Skills   []SkillSignal       // highest-signal first, at most five
+	Patrol   PatrolSummary
 	Home     string
 }
 
@@ -64,6 +116,10 @@ func stateDir(home string) string {
 // machine simply has an empty snapshot.
 func LoadSnapshot(home string) *Snapshot {
 	s := &Snapshot{Home: stateDir(home)}
+	baseHome := home
+	if baseHome == "" {
+		baseHome, _ = paths.Home()
+	}
 	dir := stateDir(home)
 
 	type event struct {
@@ -92,8 +148,29 @@ func LoadSnapshot(home string) *Snapshot {
 		}
 	}
 
+	for _, e := range latest {
+		switch e.Action {
+		case "proposed":
+			s.Funnel.Proposed++
+		case "added", "adopted":
+			s.Funnel.Active++
+		case "promoted":
+			s.Funnel.Promoted++
+		case "rolled_back":
+			s.Funnel.RolledBack++
+		case "rejected":
+			s.Funnel.Rejected++
+		case "distilled":
+			s.Funnel.Distilled++
+		}
+	}
+
 	// Verdicts: count per rule and keep the most recent rows for the log view.
+	// The signal aggregates are built before the display cap, so a busy ledger
+	// does not make old evidence disappear from the trend.
 	counts := map[string][3]int{} // hash -> [compliant, violated, unobserved]
+	trendByDay := map[string]*VerdictTrendPoint{}
+	skillByName := map[string]*SkillSignal{}
 	if f, err := os.Open(filepath.Join(dir, "audit_verdicts.jsonl")); err == nil {
 		defer f.Close()
 		sc := bufio.NewScanner(f)
@@ -113,6 +190,30 @@ func LoadSnapshot(home string) *Snapshot {
 				c[2]++
 			}
 			counts[v.RuleHash] = c
+			if ts, err := time.Parse(time.RFC3339, v.TS); err == nil {
+				day := ts.UTC().Format("2006-01-02")
+				point := trendByDay[day]
+				if point == nil {
+					point = &VerdictTrendPoint{Day: day}
+					trendByDay[day] = point
+				}
+				sig := skillByName[v.Skill]
+				if sig == nil {
+					sig = &SkillSignal{Skill: v.Skill, Label: shortSkill(v.Skill)}
+					skillByName[v.Skill] = sig
+				}
+				switch v.Verdict {
+				case "compliant":
+					point.Compliant++
+					sig.Compliant++
+				case "violated":
+					point.Violated++
+					sig.Violated++
+				default:
+					point.Unobserved++
+					sig.Unobserved++
+				}
+			}
 			s.Verdicts = append(s.Verdicts, v)
 		}
 	}
@@ -123,6 +224,48 @@ func LoadSnapshot(home string) *Snapshot {
 	if len(s.Verdicts) > 500 {
 		s.Verdicts = s.Verdicts[:500]
 	}
+	days := make([]string, 0, len(trendByDay))
+	for day := range trendByDay {
+		days = append(days, day)
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(days)))
+	if len(days) > 7 {
+		days = days[:7]
+	}
+	sort.Strings(days)
+	for _, day := range days {
+		s.Trend = append(s.Trend, *trendByDay[day])
+	}
+
+	s.Patrol = loadPatrolSummary(baseHome)
+	for skillName, n := range s.Patrol.RecurrenceBySkill {
+		sig := skillByName[skillName]
+		if sig == nil {
+			sig = &SkillSignal{Skill: skillName, Label: shortSkill(skillName)}
+			skillByName[skillName] = sig
+		}
+		sig.Recurrences += n
+	}
+	for _, sig := range skillByName {
+		s.Skills = append(s.Skills, *sig)
+	}
+	sort.SliceStable(s.Skills, func(i, j int) bool {
+		a, b := s.Skills[i], s.Skills[j]
+		if a.Violated != b.Violated {
+			return a.Violated > b.Violated
+		}
+		if a.Recurrences != b.Recurrences {
+			return a.Recurrences > b.Recurrences
+		}
+		if a.evidence() != b.evidence() {
+			return a.evidence() > b.evidence()
+		}
+		return a.Skill < b.Skill
+	})
+	if len(s.Skills) > 5 {
+		s.Skills = s.Skills[:5]
+	}
+
 	s.History = map[string][]VerdictRow{}
 	for _, v := range s.Verdicts {
 		h := s.History[v.RuleHash]
@@ -181,4 +324,71 @@ func shortSkill(s string) string {
 		}
 	}
 	return s
+}
+
+// loadPatrolSummary scans the newest collide reports, capped at thirty so a
+// long-lived installation does not make opening the window quadratic in its
+// own history. The cap is a deliberate "recent operating picture", not global
+// accounting.
+func loadPatrolSummary(home string) PatrolSummary {
+	out := PatrolSummary{RecurrenceBySkill: map[string]int{}}
+	if home == "" {
+		return out
+	}
+	entries, err := os.ReadDir(filepath.Join(home, "reports"))
+	if err != nil {
+		return out
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() && strings.HasPrefix(name, "collide-") && strings.HasSuffix(name, ".json") {
+			names = append(names, name)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	if len(names) > 30 {
+		names = names[:30]
+	}
+	type recurrence struct {
+		Skill string `json:"skill"`
+	}
+	type report struct {
+		GeneratedAt string       `json:"generated_at"`
+		Collisions  []any        `json:"collisions"`
+		Recurrences []recurrence `json:"recurrences"`
+		Usage       struct {
+			InTokens  int     `json:"in_tokens"`
+			OutTokens int     `json:"out_tokens"`
+			CostUSD   float64 `json:"cost_usd"`
+		} `json:"usage"`
+	}
+	for i, name := range names {
+		raw, err := os.ReadFile(filepath.Join(home, "reports", name))
+		if err != nil {
+			continue
+		}
+		var r report
+		if json.Unmarshal(raw, &r) != nil {
+			continue
+		}
+		out.Runs++
+		out.Collisions += len(r.Collisions)
+		out.Recurrences += len(r.Recurrences)
+		out.InTokens += r.Usage.InTokens
+		out.OutTokens += r.Usage.OutTokens
+		out.CostUSD += r.Usage.CostUSD
+		if len(r.Collisions)+len(r.Recurrences) > 0 {
+			out.HighValueRuns++
+		}
+		for _, recurrence := range r.Recurrences {
+			if recurrence.Skill != "" {
+				out.RecurrenceBySkill[recurrence.Skill]++
+			}
+		}
+		if i == 0 {
+			out.LatestAt = r.GeneratedAt
+		}
+	}
+	return out
 }

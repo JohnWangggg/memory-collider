@@ -93,7 +93,7 @@ The exact semantics of every command, all flags, and exit-code contracts are in 
 | `ignore` | Make review decisions stick: skip cooldown / permanent ignore / remind on upstream change |
 | `history` / `rollback` | Inspect apply history; roll back by stamp or by skill |
 | `patrol` / `schedule` | Unattended patrol; hook onto launchd / cron / Task Scheduler |
-| `ui` | Native desktop window: read-only evidence overview, trial drill-down, verdict timelines; appearance writes only `state/ui_prefs.json` |
+| `ui` | Native desktop window: read-only evidence overview, patrol cost/value signal panel, trial funnel, rule drill-down and verdict timelines; appearance writes only `state/ui_prefs.json` |
 | `mcp` | stdio MCP server: read-only patrol / trial / verdict tools by default; promote and rollback require a human typing yes in the terminal |
 | `export` | Export as a rulesync source tree for long-tail formats |
 | `mem` | Nowledge Mem MCP channel (probe / push) |
