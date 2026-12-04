@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,7 +114,11 @@ func TestProjectAuditRotationCoversEveryProject(t *testing.T) {
 	}
 	var lines []string
 	for _, root := range []string{projectA, projectB} {
-		lines = append(lines, `{"at":"2026-11-01T10:00:00Z","skill":"x","collision_type":"new_rule","path":"`+filepath.Join(root, "AGENTS.md")+`"}`)
+		raw, err := json.Marshal(appliedEntry{At: "2026-11-01T10:00:00Z", Skill: "x", CollisionType: "new_rule", Path: filepath.Join(root, "AGENTS.md")})
+		if err != nil {
+			t.Fatalf("marshal applied row: %v", err)
+		}
+		lines = append(lines, string(raw))
 	}
 	if err := os.WriteFile(filepath.Join(stateDir, "applied.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatalf("write applied.jsonl: %v", err)

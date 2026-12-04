@@ -1,6 +1,7 @@
 package rulever
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,8 +44,14 @@ func TestRecordVersionsMutation(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(store, ".git")); err == nil {
 		out, _ := os.ReadFile(filepath.Join(store, "targets", id, "target.json"))
-		if !strings.Contains(string(out), target) {
-			t.Fatalf("target.json must remember the absolute path privately: %s", out)
+		var meta struct {
+			Path string `json:"path"`
+		}
+		if err := json.Unmarshal(out, &meta); err != nil {
+			t.Fatalf("target.json is not JSON: %v", err)
+		}
+		if meta.Path != target {
+			t.Fatalf("target.json path = %q, want the absolute target %q", meta.Path, target)
 		}
 	}
 }

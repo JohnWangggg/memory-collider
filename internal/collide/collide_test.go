@@ -21,6 +21,8 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/trace"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 const baseSkill = `---
@@ -270,9 +272,7 @@ func TestWriteReportUsesPrivatePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("report perm = %o, want 600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 	if filepath.Dir(path) != filepath.Join(home, "reports") {
 		t.Fatalf("unexpected dir %s", filepath.Dir(path))
 	}
@@ -968,9 +968,7 @@ func TestWriteReportWritesAMarkdownSiblingOfTheSameRun(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stat %s: %v", path, err)
 		}
-		if perm := info.Mode().Perm(); perm != 0o600 {
-			t.Fatalf("%s perm = %o, want 600", path, perm)
-		}
+		testutil.ExpectMode(t, info, 0o600)
 	}
 	// Rendering twice from the same bytes must give the same text, or a diff of two
 	// runs would show clock noise instead of what changed.

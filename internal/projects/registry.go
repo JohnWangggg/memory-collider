@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // Privacy is the level a project was confirmed at.
@@ -108,8 +110,8 @@ func Key(project string) string {
 	if trimmed == Unattributed {
 		return trimmed
 	}
-	trimmed = filepath.Clean(trimmed)
-	if trimmed == "." || trimmed == string(filepath.Separator) {
+	trimmed = paths.Clean(trimmed)
+	if trimmed == "." || trimmed == "/" || trimmed == string(filepath.Separator) {
 		return ""
 	}
 	return trimmed

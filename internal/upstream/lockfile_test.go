@@ -3,6 +3,7 @@ package upstream
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -10,6 +11,9 @@ import (
 // The lockfile is the only record of what was fetched. A truncated one makes the
 // next sync re-clone every upstream, so the write must never leave a half file.
 func TestSaveLeavesThePreviousLockfileWhenItCannotWrite(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod directory permissions do not make a Windows directory read-only")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "lockfile.json")
 

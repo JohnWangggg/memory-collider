@@ -9,6 +9,8 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/team"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 const teamManifest = `version: "1"
@@ -27,6 +29,7 @@ func teamRepo(t *testing.T, content string) string {
 	t.Helper()
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "config", "core.autocrlf", "false")
 	manifestPath := filepath.Join(repo, filepath.FromSlash(team.DefaultManifestPath))
 	if err := os.MkdirAll(filepath.Dir(manifestPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -41,7 +44,7 @@ func teamRepo(t *testing.T, content string) string {
 
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -81,9 +84,7 @@ func TestTeamPullReplacesTheUpstreamListAndEnforces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("the pulled manifest is a private file, perm = %o", info.Mode().Perm())
-	}
+	testutil.ExpectMode(t, info, 0o600)
 }
 
 func TestTeamEnforcementStopsADriftedConfigUntilTheNextPull(t *testing.T) {

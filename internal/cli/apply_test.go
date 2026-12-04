@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/johnwangggg/memory-collider/internal/collide"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 // setupHome initializes a home whose every target points into the temp dir. Tests
@@ -25,6 +27,11 @@ func setupHome(t *testing.T) string {
 	}
 	redirectTargets(t, home)
 	return home
+}
+
+func jsonQuote(value string) string {
+	raw, _ := json.Marshal(value)
+	return string(raw)
 }
 
 func writeReport(t *testing.T, home string, accepted ...collide.Accepted) string {
@@ -109,9 +116,7 @@ func TestApplyWritesCanonicalWithBackupAndLedger(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("perm = %o, want 600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 
 	backups, err := filepath.Glob(filepath.Join(home, "history", "*", "files", "*", "SKILL.md"))
 	if err != nil || len(backups) != 1 {
@@ -305,7 +310,7 @@ func TestApplyDerivesTheBodyFromOpsWhenTheReportOmitsIt(t *testing.T) {
       "collision_type": "missing_guardrail",
       "confidence": 0.9,
       "evidence_refs": [],
-      "path": "` + canonical + `",
+      "path": ` + jsonQuote(canonical) + `,
       "patch_ops": [
         {"op": "append_to_section", "file": "SKILL.md", "section_heading": "## Core Rules",
          "content": "- Derived from ops, not from a stored body."}
@@ -350,7 +355,7 @@ func TestApplyRefusesRatherThanWriteAnEmptyBody(t *testing.T) {
       "collision_type": "missing_guardrail",
       "confidence": 0.9,
       "evidence_refs": [],
-      "path": "` + canonical + `",
+      "path": ` + jsonQuote(canonical) + `,
       "patch_ops": [
         {"op": "replace_block", "file": "SKILL.md", "search": "text that is not there", "replace": "- x"}
       ]

@@ -120,13 +120,18 @@ func remoteHead(dir string) string {
 func ParseSlug(remote string) string {
 	remote = strings.TrimSuffix(strings.TrimSpace(remote), "/")
 	remote = strings.TrimSuffix(remote, ".git")
+	// A local bare clone is a legitimate test and private-server remote. On
+	// Windows it uses backslashes, and the drive colon must not be mistaken for
+	// the scp syntax (git@host:owner/repo).
+	remote = strings.ReplaceAll(remote, `\`, "/")
 	if index := strings.Index(remote, "://"); index >= 0 {
 		remote = remote[index+3:]
 	}
 	if at := strings.Index(remote, "@"); at >= 0 {
 		remote = remote[at+1:]
 	}
-	if colon := strings.Index(remote, ":"); colon >= 0 && !strings.Contains(remote[:colon], "/") {
+	drivePath := len(remote) >= 2 && (remote[0] >= 'a' && remote[0] <= 'z' || remote[0] >= 'A' && remote[0] <= 'Z') && remote[1] == ':'
+	if colon := strings.Index(remote, ":"); !drivePath && colon >= 0 && !strings.Contains(remote[:colon], "/") {
 		// The scp form keeps its path after a colon instead of a slash.
 		remote = remote[colon+1:]
 	}

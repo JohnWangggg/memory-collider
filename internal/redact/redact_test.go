@@ -151,6 +151,8 @@ func TestHomeRelativeDictionaryIsExpanded(t *testing.T) {
 	// expanded the tilde, so the documented example silently masked only L1.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	// os.UserHomeDir reads USERPROFILE on Windows, not HOME.
+	t.Setenv("USERPROFILE", home)
 	dir := filepath.Join(home, ".memory-collider")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

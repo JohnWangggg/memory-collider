@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func TestEmbeddedSkillIsUsableByAHarness(t *testing.T) {
@@ -32,9 +34,7 @@ func TestInstallIsIdempotentAndKeepsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("perm = %o, want 600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 	if _, wrote, err := Install(dir); err != nil || wrote {
 		t.Fatalf("second install wrote again: wrote=%v err=%v", wrote, err)
 	}
@@ -80,7 +80,7 @@ func TestInstallRefusesToWriteThroughSymlink(t *testing.T) {
 }
 
 func TestPathIsUnderTheSkillsDir(t *testing.T) {
-	if got := Path("/tmp/skills"); got != "/tmp/skills/memory-collider/SKILL.md" {
+	if got, want := Path("/tmp/skills"), filepath.Join("/tmp/skills", "memory-collider", "SKILL.md"); got != want {
 		t.Fatalf("Path = %q", got)
 	}
 }

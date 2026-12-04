@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/johnwangggg/memory-collider/internal/collide"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func writeContributeReport(t *testing.T, home string, item collide.Accepted, clusters []collide.Cluster) string {
@@ -89,9 +91,7 @@ func TestContributeWritesPatchAndBodyWithNoEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if info.Mode().Perm() != 0o644 {
-		t.Fatalf("a contribution is a public artifact, perm = %o", info.Mode().Perm())
-	}
+	testutil.ExpectMode(t, info, 0o644)
 }
 
 func TestContributeRefusesWhenTheRationaleLeaksAThread(t *testing.T) {

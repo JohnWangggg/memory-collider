@@ -596,7 +596,9 @@ func HasErrors(problems []Problem) bool {
 }
 
 // ExpandPath resolves a leading ~ against the user home. An unresolvable home
-// leaves the path untouched so the caller reports the original string.
+// leaves the path untouched so the caller reports the original string. Only ~
+// itself and ~/ (or the Windows spelling) expand; ~name is a literal path, not
+// a home lookup this tool cannot perform portably.
 func ExpandPath(path string) string {
 	if path == "" || !strings.HasPrefix(path, "~") {
 		return path
@@ -605,7 +607,13 @@ func ExpandPath(path string) string {
 	if err != nil {
 		return path
 	}
-	return home + strings.TrimPrefix(path, "~")
+	if path == "~" {
+		return home
+	}
+	if strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
+		return filepath.Join(home, filepath.FromSlash(path[2:]))
+	}
+	return path
 }
 
 // ExpandPathIn resolves a target path against the root of the scope that owns it.
@@ -616,7 +624,7 @@ func ExpandPathIn(path, root string) string {
 	if path == "" {
 		return ""
 	}
-	if strings.HasPrefix(path, "~") || filepath.IsAbs(path) {
+	if strings.HasPrefix(path, "~") || paths.IsAbs(path) {
 		return ExpandPath(path)
 	}
 	if root == "" {

@@ -16,6 +16,7 @@ func TestParseSlugHandlesEveryRemoteShape(t *testing.T) {
 		"ssh://git@github.com/acme/skills.git":      "acme/skills",
 		"git@gitlab.example.com:group/sub/repo.git": "sub/repo",
 		"/srv/team/skills":                          "team/skills",
+		`C:\srv\team\skills.git`:                    "team/skills",
 		"":                                          "",
 	}
 	for remote, want := range cases {
@@ -160,6 +161,7 @@ func remoteRepo(t *testing.T) string {
 	t.Helper()
 	repo := t.TempDir()
 	mustGit(t, repo, "init", "-q", "-b", "main")
+	mustGit(t, repo, "config", "core.autocrlf", "false")
 	write(t, filepath.Join(repo, "systematic-debugging", "SKILL.md"),
 		"---\nname: systematic-debugging\ndescription: Debug by evidence\n---\n## Core Rules\n- Read the failing output first.\n")
 	write(t, filepath.Join(repo, "README.md"), "acme skills\n")
@@ -180,7 +182,7 @@ func write(t *testing.T, path, content string) {
 
 func mustGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -190,7 +192,7 @@ func mustGit(t *testing.T, dir string, args ...string) {
 
 func gitLines(t *testing.T, dir string, args ...string) []string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false"}, args...)...)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
@@ -205,6 +207,7 @@ func repoOnBranch(t *testing.T, branch string) (repo, origin string) {
 	t.Helper()
 	repo = t.TempDir()
 	mustGit(t, repo, "init", "-q", "-b", branch)
+	mustGit(t, repo, "config", "core.autocrlf", "false")
 	write(t, filepath.Join(repo, "systematic-debugging", "SKILL.md"),
 		"---\nname: systematic-debugging\ndescription: Debug by evidence\n---\n## Core Rules\n- Read the failing output first.\n")
 	write(t, filepath.Join(repo, "README.md"), "acme skills\n")

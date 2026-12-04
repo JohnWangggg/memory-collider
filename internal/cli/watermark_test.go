@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 // stubClusters answers Stage 1 with one cluster and Stage 2 with no collision, so a
@@ -56,9 +58,7 @@ func TestCollideRecordsWatermarksAndSkipsConsumedThreads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("watermark file missing after a completed run: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("watermark perm = %o, want 600", info.Mode().Perm())
-	}
+	testutil.ExpectMode(t, info, 0o600)
 	data, _ := os.ReadFile(watermarks)
 	if !strings.Contains(string(data), "claude-code-session") {
 		t.Fatalf("watermark does not name the consumed thread:\n%s", data)

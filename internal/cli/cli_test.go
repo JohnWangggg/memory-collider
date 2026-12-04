@@ -16,6 +16,8 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/trace"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func run(t *testing.T, args ...string) (string, string, error) {
@@ -35,14 +37,18 @@ func TestInitWritesLayoutWithTightPermissions(t *testing.T) {
 		t.Fatalf("init: %v", err)
 	}
 
-	if perm, err := permOf(home); err != nil || perm != 0o700 {
-		t.Fatalf("home perm = %#o (err %v), want 0700", perm, err)
+	perm, err := permOf(home)
+	if err != nil {
+		t.Fatalf("stat home: %v", err)
 	}
+	testutil.ExpectPermValue(t, perm, 0o700)
 	for _, name := range []string{"config.yaml", "redaction.yaml", "bindings.yaml"} {
 		path := filepath.Join(home, name)
-		if perm, err := permOf(path); err != nil || perm != 0o600 {
-			t.Fatalf("%s perm = %#o (err %v), want 0600", name, perm, err)
+		perm, err := permOf(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", name, err)
 		}
+		testutil.ExpectPermValue(t, perm, 0o600)
 	}
 	for _, dir := range []string{"state", "canonical/global", "canonical/projects", "reports", "history", "cache/stage1"} {
 		if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(dir))); err != nil {
@@ -155,9 +161,11 @@ func TestTriggerInstallIsExplicitAndIdempotent(t *testing.T) {
 		t.Fatalf("trigger install: %v", err)
 	}
 	path := filepath.Join(dir, "memory-collider", "SKILL.md")
-	if perm, err := permOf(path); err != nil || perm != 0o600 {
-		t.Fatalf("trigger perm = %#o (err %v), want 0600", perm, err)
+	perm, err := permOf(path)
+	if err != nil {
+		t.Fatalf("stat trigger: %v", err)
 	}
+	testutil.ExpectPermValue(t, perm, 0o600)
 	stdout, _, err := run(t, "--home", home, "trigger", "install", "--dir", dir)
 	if err != nil {
 		t.Fatalf("second install: %v", err)

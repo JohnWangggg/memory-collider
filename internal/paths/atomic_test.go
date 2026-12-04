@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func TestWriteFileReplacesTheWholeFileAndKeepsTheMode(t *testing.T) {
@@ -30,9 +33,7 @@ func TestWriteFileReplacesTheWholeFileAndKeepsTheMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if info.Mode().Perm() != filePerm {
-		t.Fatalf("mode = %v, want %v", info.Mode().Perm(), filePerm)
-	}
+	testutil.ExpectMode(t, info, filePerm)
 }
 
 func TestWriteFileLeavesNoTemporaryFilesBehind(t *testing.T) {
@@ -65,9 +66,7 @@ func TestWriteFileHonorsTheExecutableBit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if info.Mode().Perm()&0o100 == 0 {
-		t.Fatalf("mode = %v, want the owner execute bit kept", info.Mode().Perm())
-	}
+	testutil.ExpectMode(t, info, 0o755)
 }
 
 func TestWriteFileReplacesASymlinkInsteadOfWritingThroughIt(t *testing.T) {
@@ -94,6 +93,9 @@ func TestWriteFileReplacesASymlinkInsteadOfWritingThroughIt(t *testing.T) {
 // A reader that opens the file at any moment must see one whole payload, never a
 // half-written one: that is the difference between rename and a truncating write.
 func TestAConcurrentReaderNeverSeesAHalfFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows locks a destination while another handle has it open, so rename replacement cannot race an open reader")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "lockfile.json")
 

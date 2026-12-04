@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/johnwangggg/memory-collider/internal/collide"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 const newRuleText = "- 修改 Swift 字符串前必须先读取文件上下文并运行一次构建验证。"
@@ -59,9 +61,7 @@ func TestApplyNewRuleAppendsDelimitedBlockAndRollbackRestoresFile(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o644 {
-		t.Fatalf("rules file mode changed to %o", info.Mode().Perm())
-	}
+	testutil.ExpectMode(t, info, 0o644)
 
 	stamps := listBackupStamps(home)
 	if len(stamps) == 0 {
