@@ -173,3 +173,32 @@ func TestExtractJSONObjectAcceptsTheThreeRealShapes(t *testing.T) {
 		t.Fatal("prose without an object must be an error")
 	}
 }
+
+func TestCostBudgetFailsClosedWhenRemotePricingIsMissing(t *testing.T) {
+	var seen []string
+	server := stubGateway(t, `{"ok":true}`, &seen)
+	gw := gatewayFor(server, false)
+	gw.PricingPer1M = config.Pricing{}
+
+	remote := New("remote", gw, nil)
+	remote.SetBudget(Budget{MaxRemoteCostUSD: 0.5})
+	_, err := remote.CompleteJSON(context.Background(), "prompt", `{}`, "default")
+	if !errors.Is(err, ErrBudget) {
+		t.Fatalf("err = %v, want ErrBudget", err)
+	}
+	if !strings.Contains(err.Error(), "pricing_per_1m") {
+		t.Fatalf("the refusal must name the missing pricing: %v", err)
+	}
+	if len(seen) != 0 {
+		t.Fatalf("an unpriced remote call reached the network: %v", seen)
+	}
+
+	tokenOnly := New("remote", gw, nil)
+	tokenOnly.SetBudget(Budget{})
+	if _, err := tokenOnly.CompleteJSON(context.Background(), "prompt", `{}`, "default"); err != nil {
+		t.Fatalf("token-only mode must not demand dollar pricing: %v", err)
+	}
+	if len(seen) != 1 {
+		t.Fatalf("token-only calls = %d, want 1", len(seen))
+	}
+}

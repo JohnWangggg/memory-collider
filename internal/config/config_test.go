@@ -276,3 +276,27 @@ func TestValidateRejectsAnUnknownSymlinkPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateWarnsAboutMissingPricingOnlyWhenTheCostBudgetIsEnabled(t *testing.T) {
+	cfg := Default(t.TempDir())
+	gateway := cfg.Gateways["remote_smart"]
+	gateway.PricingPer1M = Pricing{}
+	cfg.Gateways["remote_smart"] = gateway
+
+	cfg.Routing.Budgets.MaxRemoteCostUSD = 0.5
+	if !hasProblem(cfg.Validate(), "gateways.remote_smart.pricing_per_1m") {
+		t.Fatalf("an enabled dollar budget must warn when pricing is missing: %v", cfg.Validate())
+	}
+
+	cfg.Routing.Budgets.MaxRemoteCostUSD = 0
+	if hasProblem(cfg.Validate(), "gateways.remote_smart.pricing_per_1m") {
+		t.Fatalf("token-only mode must not warn about dollar pricing: %v", cfg.Validate())
+	}
+}
+
+func TestValidateAcceptsEmptyPrivacySpacesAsSingleSpaceMode(t *testing.T) {
+	cfg := Default(t.TempDir())
+	if hasProblem(cfg.Validate(), "routing.privacy_spaces") {
+		t.Fatalf("an empty privacy space list is explicit single-space mode, not a warning: %v", cfg.Validate())
+	}
+}

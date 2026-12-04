@@ -118,7 +118,7 @@ The full invariant list lives in the [reference](docs/reference.en.md#key-invari
 
 - Never a plaintext key in config: a remote gateway's `api_key` must be `${ENV_VAR}`, expanded in memory only.
 - `<!-- memory-collider:preserve -->` and `## Local Overrides` are sacred ground: patches hitting a preserve zone are refused outright; zones only grow, never change.
-- Budgets are hard gates: `max_tokens_per_run` / `max_remote_cost_usd` are accounted before any request is sent — the run aborts rather than reporting after the fact.
+- Budgets are hard gates: `max_tokens_per_run` / `max_remote_cost_usd` are accounted before any request is sent. A remote gateway with the dollar cap enabled must carry `pricing_per_1m`; without pricing the call fails closed. `max_remote_cost_usd: 0` is the explicit token-only mode.
 - Re-proposing an identical rule is refused; repeat runs do not bloat skills.
 - Runtime logs carry no conversation text or request bodies; the single exception is explicit `--debug-unsafe`, which prints a warning first.
 - `--json` is a contract, not a switch: stdout carries exactly one JSON document, and empty results are `[]`, not a sentence.

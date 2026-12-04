@@ -10,6 +10,11 @@
 - `collider apply --gui` 把碰撞复核迁入原生窗口：GUI 与 TUI 使用同一批预渲染 `Item`，只回传 Decision，手写补丁仍会校验 frontmatter 并重算 diff。
 - 新增 `collider mcp` stdio MCP server：`patrol_status`、`trial_rules`、`verdicts_query` 只读；`promote_rule` / `rollback_rule` 必须有人在控制终端输入 `yes` 才会写。
 
+预算与隐私配置语义：
+
+- 启用 `max_remote_cost_usd` 的 remote gateway 缺少 `pricing_per_1m` 时，调用现在 fail-closed；`max_remote_cost_usd: 0` 是明确的 token-only 运营模式。
+- 空 `privacy_spaces` 明确为合法的单 space 部署，不再作为警告反复打印；项目级 first-seen local/remote 闸门不受影响。
+
 ## 0.3.3
 
 隐私语义修正（感谢首轮生产巡逻暴露）：

@@ -231,7 +231,8 @@ collider team status                                             # 已拉取版�
 - 同一规则重复提案会被拒绝，重复运行不会把 skill 越写越胖。
 - 上游不可达只影响该订阅，其余照常；不写目标文件、不改 skill 也能 `--dry-run` 走完全程。
 - 同一会话被 Nowledge Mem 与 Claude Code 日志同时记录时按 Session UUID 合并：保留 Mem 的 Space 元数据，采用本地 JSONL 的真实 `is_error`；合并结果写进报告的 `dedupe`。
-- 预算是硬闸：`max_tokens_per_run` / `max_remote_cost_usd` 在发请求前算账，超了就中止而不是发完再报错；成本闸只对非本地网关生效。
+- 预算是硬闸：`max_tokens_per_run` / `max_remote_cost_usd` 在发请求前算账，超了就中止而不是发完再报错；成本闸只对非本地网关生效。启用 `max_remote_cost_usd` 的 remote gateway 必须配置 `pricing_per_1m`；缺价格不是"按零成本放行"，而是调用前 fail-closed。`max_remote_cost_usd: 0` 是明确的 token-only 运营模式。
+- `privacy_spaces` 为空是合法的单 space 模式：它只表示没有额外命名的 space 被强制锁本地，项目级 first-seen local/remote 闸门仍然生效。只有当 Nowledge Mem / trace adapter 真使用多个 space，且某些 space 永不出境时，才需要把它们列入 `privacy_spaces`。
 - `collider init` 不写宿主目录；只有在 `collider trigger install` / `collider apply` / `collider adopt` 时才落到 `~/.claude/skills` 等位置。
 - 运行期日志不含对话原文与请求体；只有显式 `--debug-unsafe` 才会把（已脱敏的）请求体打到 stderr，并先打印一行警告。
 - Nowledge Mem 的 `thread_search` 会忽略 `offset`（实测 offset 0 与 50 返回同一页 50 条），分页必须按 `thread_id` 去重并在没有新条目时停止，否则巡检会无限循环。

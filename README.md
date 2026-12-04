@@ -118,7 +118,7 @@ collider rollback <stamp>          # 不满意就整个事务撤掉
 
 - 配置里永远不存明文密钥：远端网关 `api_key` 必须是 `${ENV_VAR}`，只在内存展开。
 - `<!-- memory-collider:preserve -->` 与 `## Local Overrides` 是禁区：补丁命中保护区一律拒绝，保护区只增不改。
-- 预算是硬闸：`max_tokens_per_run` / `max_remote_cost_usd` 在发请求前算账，超了就中止而不是发完再报错。
+- 预算是硬闸：`max_tokens_per_run` / `max_remote_cost_usd` 在发请求前算账，超了就中止；启用美元成本帽的 remote gateway 必须有 `pricing_per_1m`，否则调用 fail-closed，`max_remote_cost_usd: 0` 是明确的 token-only 模式。
 - 同一规则重复提案会被拒绝，重复运行不会把 skill 越写越胖。
 - 运行期日志不含对话原文与请求体；唯一例外是显式 `--debug-unsafe`，且先打印警告。
 - `--json` 是契约不是开关：stdout 恰好一个 JSON 文档，空结果也是 `[]` 而不是一句话。

@@ -424,8 +424,8 @@ func (c *Config) Validate() []Problem {
 		default:
 			add(SeverityError, field+".api_key", "literal key in config: use ${ENV_VAR} instead")
 		}
-		if !gw.IsLocal && gw.PricingPer1M.Input == 0 && gw.PricingPer1M.Output == 0 {
-			add(SeverityWarn, field+".pricing_per_1m", "remote gateway without pricing cannot be budget-capped")
+		if !gw.IsLocal && gw.PricingPer1M.Input == 0 && gw.PricingPer1M.Output == 0 && c.Routing.Budgets.MaxRemoteCostUSD > 0 {
+			add(SeverityWarn, field+".pricing_per_1m", "remote cost budget is enabled but cannot be enforced without pricing")
 		}
 		// A negative timeout is not "no timeout", it is a config the HTTP client
 		// silently turns into "already expired". 0 is allowed and means the default.
@@ -453,9 +453,6 @@ func (c *Config) Validate() []Problem {
 
 	if !c.Routing.PrivacyFailClosed {
 		add(SeverityError, "routing.privacy_fail_closed", "must be true: falling back to a remote gateway leaks private data")
-	}
-	if len(c.Routing.PrivacySpaces) == 0 {
-		add(SeverityWarn, "routing.privacy_spaces", "empty: no space is fail-closed")
 	}
 	if c.Routing.Budgets.MinConfidence <= 0 || c.Routing.Budgets.MinConfidence > 1 {
 		add(SeverityError, "routing.budgets.min_confidence", "got %v, want (0, 1]", c.Routing.Budgets.MinConfidence)

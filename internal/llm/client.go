@@ -114,7 +114,7 @@ func (t *BudgetTracker) Spent() (tokens int, costUSD float64) {
 }
 
 // check refuses a call whose prompt alone would cross the allowance.
-func (t *BudgetTracker) check(promptTokens int, remote bool, inputPrice float64) error {
+func (t *BudgetTracker) check(promptTokens int, remote bool, pricing config.Pricing) error {
 	if t == nil {
 		return nil
 	}
@@ -128,7 +128,11 @@ func (t *BudgetTracker) check(promptTokens int, remote bool, inputPrice float64)
 		}
 	}
 	if t.budget.MaxRemoteCostUSD > 0 && remote {
-		projected := t.cost + float64(promptTokens)/1e6*inputPrice
+		if pricing.Input == 0 && pricing.Output == 0 {
+			return fmt.Errorf("%w: remote gateway has no pricing_per_1m, so max_remote_cost_usd=%.2f cannot be enforced; add pricing or set the cost budget to 0",
+				ErrBudget, t.budget.MaxRemoteCostUSD)
+		}
+		projected := t.cost + float64(promptTokens)/1e6*pricing.Input
 		if projected > t.budget.MaxRemoteCostUSD {
 			return fmt.Errorf("%w: max_remote_cost_usd=%.2f, spent $%.4f, this call needs ~$%.4f",
 				ErrBudget, t.budget.MaxRemoteCostUSD, t.cost, projected)
@@ -169,7 +173,7 @@ func (c *Client) checkBudget(userPayload string) error {
 	// The system prompt is fixed and every call carries it, so the budget counts it
 	// at a constant 1000 tokens rather than re-measuring it per call.
 	promptTokens := 1000 + estimateTokens(userPayload)
-	return c.tracker.check(promptTokens, !c.gateway.IsLocal, c.gateway.PricingPer1M.Input)
+	return c.tracker.check(promptTokens, !c.gateway.IsLocal, c.gateway.PricingPer1M)
 }
 
 // estimateTokens is a cheap CJK-aware approximation: exact tokenisers differ per
