@@ -45,6 +45,11 @@ type reviewOutcome struct {
 	discarded bool
 }
 
+// guiReviewer is the seam tests replace: production opens the native window,
+// while integration tests script the same outcome contract without requiring a
+// display server on every CI runner.
+var guiReviewer = appui.Review
+
 // choice returns the full decision the reviewer made, so the caller can record the
 // ignore at the scope that was chosen rather than a scope it guessed.
 func (r reviewOutcome) choice(item collide.Accepted) reviewChoice {
@@ -121,7 +126,7 @@ func reviewCollisions(cmd *cobra.Command, home string, cfg *config.Config, repor
 
 	var reviewed tui.Outcome
 	if useGUI {
-		reviewed, err = appui.Review(items, home)
+		reviewed, err = guiReviewer(items, home)
 	} else {
 		reviewed, err = tui.Review(items)
 	}
