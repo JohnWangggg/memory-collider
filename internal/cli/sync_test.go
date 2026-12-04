@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -77,6 +78,9 @@ func TestSyncReportsAMissingCacheRootInsteadOfPanicking(t *testing.T) {
 // A lockfile that could not be written means the next run re-fetches everything.
 // Exiting 0 told cron the pin was in place.
 func TestSyncFailsLoudWhenTheLockfileCannotBeWritten(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod directory permissions do not make a Windows directory read-only")
+	}
 	home := setupHome(t)
 	addLocalUpstream(t, home, t.TempDir())
 

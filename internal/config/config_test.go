@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func writeConfig(t *testing.T, body string) string {
@@ -28,9 +30,7 @@ func TestDefaultRoundTripsAndValidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("config perm = %#o, want 0600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 
 	loaded, err := Load(path)
 	if err != nil {

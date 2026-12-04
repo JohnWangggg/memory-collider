@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -50,6 +51,7 @@ func prFixture(t *testing.T) (home, report, checkout string) {
 
 	checkout = t.TempDir()
 	gitRun(t, checkout, "init", "-q", "-b", "main")
+	gitRun(t, checkout, "config", "core.autocrlf", "false")
 	writeFileIn(t, filepath.Join(checkout, "README.md"), "acme skills\n")
 	gitRun(t, checkout, "add", ".")
 	gitRun(t, checkout, "-c", "user.email=t@e.c", "-c", "user.name=t", "commit", "-q", "-m", "base")
@@ -198,14 +200,16 @@ func TestContributeOpenPushesTheBranchFirst(t *testing.T) {
 	bin := t.TempDir()
 	// The fake gh checks the branch on the remote before it reports success, so a
 	// push that happens after `gh pr create` is a failure here.
-	script := "#!/bin/sh\n" +
+	shScript := "#!/bin/sh\n" +
 		"if ! git --git-dir=" + remote + " rev-parse --verify memory-collider/my-debug >/dev/null 2>&1; then echo missing-branch >> " + logPath + "; fi\n" +
 		"printf '%s\\n' \"$*\" >> " + logPath + "\n" +
 		"echo https://github.com/acme/skills/pull/1\n"
-	writeFileIn(t, filepath.Join(bin, "gh"), script)
-	if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
-		t.Fatalf("chmod gh: %v", err)
-	}
+	batScript := "@echo off\r\n" +
+		"set \"LOG=" + logPath + "\"\r\n" +
+		"git --git-dir=\"" + remote + "\" rev-parse --verify memory-collider/my-debug >nul 2>&1 || echo missing-branch>>\"%LOG%\"\r\n" +
+		"echo %*>>\"%LOG%\"\r\n" +
+		"echo https://github.com/acme/skills/pull/1\r\n"
+	writeFakeGH(t, bin, shScript, batScript)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	out, errOut, err := runCLI(t, "--home", home, "contribute", report, "--pr", checkout, "--open")
@@ -237,10 +241,9 @@ func TestContributeOpenFailsLoudlyWhenThePushFails(t *testing.T) {
 	gitRun(t, checkout, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 	logPath := filepath.Join(t.TempDir(), "gh.log")
 	bin := t.TempDir()
-	writeFileIn(t, filepath.Join(bin, "gh"), "#!/bin/sh\necho ran >> "+logPath+"\n")
-	if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
-		t.Fatalf("chmod gh: %v", err)
-	}
+	writeFakeGH(t, bin,
+		"#!/bin/sh\necho ran >> "+logPath+"\n",
+		"@echo off\r\necho ran>>\""+logPath+"\"\r\n")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	out, errOut, err := runCLI(t, "--home", home, "contribute", report, "--pr", checkout, "--open")
@@ -252,6 +255,25 @@ func TestContributeOpenFailsLoudlyWhenThePushFails(t *testing.T) {
 	}
 	if raw, statErr := os.ReadFile(logPath); statErr == nil {
 		t.Fatalf("gh must not run when the branch never reached the remote (log %q, err %v):\n%s%s", raw, err, out, errOut)
+	}
+}
+
+// writeFakeGH installs the command in the form the host can execute: a shell
+// script on POSIX, a batch file on Windows (where chmod has no meaning).
+func writeFakeGH(t *testing.T, bin, shScript, batScript string) {
+	t.Helper()
+	name := "gh"
+	body := shScript
+	if runtime.GOOS == "windows" {
+		name = "gh.bat"
+		body = batScript
+	}
+	path := filepath.Join(bin, name)
+	writeFileIn(t, path, body)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatalf("chmod gh: %v", err)
+		}
 	}
 }
 
@@ -301,7 +323,7 @@ func bareRepo(t *testing.T, owner, name string) string {
 
 func gitRun(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.CombinedOutput()

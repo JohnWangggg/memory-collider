@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func TestHomeHonoursTheEnvironment(t *testing.T) {
@@ -64,9 +66,7 @@ func TestEnsureLayoutCreatesEveryDirectoryAt0700(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", rel, err)
 		}
-		if mode != dirPerm {
-			t.Fatalf("%s has mode %v, want %v", rel, mode, dirPerm)
-		}
+		testutil.ExpectPermValue(t, mode, dirPerm)
 	}
 }
 
@@ -128,10 +128,10 @@ func TestEnsureLayoutNamesAFileInTheWay(t *testing.T) {
 func TestFileHelpersNameTheirFiles(t *testing.T) {
 	home := "/tmp/collider"
 	cases := map[string]string{
-		ConfigFile(home):    "/tmp/collider/config.yaml",
-		RedactionFile(home): "/tmp/collider/redaction.yaml",
-		LockfileFile(home):  "/tmp/collider/lockfile.json",
-		BindingsFile(home):  "/tmp/collider/bindings.yaml",
+		ConfigFile(home):    filepath.Join(home, "config.yaml"),
+		RedactionFile(home): filepath.Join(home, "redaction.yaml"),
+		LockfileFile(home):  filepath.Join(home, "lockfile.json"),
+		BindingsFile(home):  filepath.Join(home, "bindings.yaml"),
 	}
 	for got, want := range cases {
 		if got != want {
@@ -154,11 +154,23 @@ func TestPermReadsTheBitsAndReportsAMissingFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Perm: %v", err)
 	}
-	if mode&0o111 == 0 {
-		t.Fatalf("Perm = %v, want the executable bits kept", mode)
-	}
+	testutil.ExpectPermValue(t, mode, 0o755)
 
 	if _, err := Perm(filepath.Join(dir, "absent")); !os.IsNotExist(err) {
 		t.Fatalf("Perm on a missing file = %v, want a not-exist error", err)
+	}
+}
+
+func TestPortablePathFormsDoNotDependOnTheHost(t *testing.T) {
+	for _, path := range []string{"/tmp/project", `C:\Users\dev\project`, `C:/Users/dev/project`, `\\server\share\project`} {
+		if !IsAbs(path) {
+			t.Fatalf("IsAbs(%q) = false", path)
+		}
+	}
+	if IsAbs("project") || IsAbs("./project") {
+		t.Fatal("relative paths must stay relative")
+	}
+	if got := Clean("/a/b/../c/"); got != "/a/c" {
+		t.Fatalf("Clean must preserve a POSIX project key on every host: %q", got)
 	}
 }

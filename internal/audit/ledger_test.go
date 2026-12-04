@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func ledgerReport() Report {
@@ -65,9 +67,7 @@ func TestLedgerAppendAndLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat ledger: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("ledger perm = %o, want 600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 }
 
 func TestRuleHashNormalizationAndEditBoundary(t *testing.T) {
@@ -273,9 +273,7 @@ func TestAppendViolationsAppendsAcrossRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat violation log: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("violation log perm = %o, want 600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 }
 
 // The detail row carries a hundred-rune summary, not the full rule: enough to

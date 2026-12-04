@@ -7,6 +7,8 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/friction"
 	"github.com/johnwangggg/memory-collider/internal/trace"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func thread(id string, indices ...int) trace.Thread {
@@ -88,9 +90,7 @@ func TestSaveIsWrittenAt0600AndOnlyWhenDirty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("perm = %o, want 600", info.Mode().Perm())
-	}
+	testutil.ExpectMode(t, info, 0o600)
 }
 
 func TestForgetMakesTheThreadReadableAgain(t *testing.T) {

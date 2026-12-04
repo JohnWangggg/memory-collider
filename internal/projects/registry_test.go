@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func TestLoadOfAMissingFileIsAnEmptyRegistry(t *testing.T) {
@@ -35,9 +37,7 @@ func TestConfirmRoundTripsAt0600(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
-		t.Fatalf("the registry names client projects, so it is private: %o", mode)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 	reloaded, err := Load(home)
 	if err != nil {
 		t.Fatalf("reload: %v", err)

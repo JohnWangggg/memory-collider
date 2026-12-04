@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // Message roles after flattening: a tool call becomes its own assistant message
@@ -55,7 +57,7 @@ type Thread struct {
 // pathHint returns raw when it names an absolute directory, empty otherwise.
 func pathHint(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || !filepath.IsAbs(trimmed) {
+	if trimmed == "" || !paths.IsAbs(trimmed) {
 		return ""
 	}
 	return trimmed

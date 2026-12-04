@@ -9,6 +9,8 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/paths"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func writeSkill(t *testing.T, root, name, body string) {
@@ -63,9 +65,11 @@ func TestSyncLocalDirSnapshotsAndPins(t *testing.T) {
 	if !ok || len(entry.Skills) != 2 || entry.FetchedAt == "" {
 		t.Fatalf("lock entry = %+v", entry)
 	}
-	if perm, err := paths.Perm(paths.LockfileFile(home)); err != nil || perm != 0o600 {
-		t.Fatalf("lockfile perm = %#o (err %v)", perm, err)
+	perm, err := paths.Perm(paths.LockfileFile(home))
+	if err != nil {
+		t.Fatalf("stat lockfile: %v", err)
 	}
+	testutil.ExpectPermValue(t, perm, 0o600)
 }
 
 func TestSyncPinsGitCommitFromLocalRepo(t *testing.T) {

@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -110,10 +111,10 @@ func TestValidInterval(t *testing.T) {
 }
 
 func TestPlistPathAndLogPath(t *testing.T) {
-	if got := PlistPath("/Users/me"); got != "/Users/me/Library/LaunchAgents/com.memory-collider.patrol.plist" {
+	if got, want := PlistPath("/Users/me"), filepath.Join("/Users/me", "Library", "LaunchAgents", "com.memory-collider.patrol.plist"); got != want {
 		t.Fatalf("plist path = %q", got)
 	}
-	if got := LogPath("/Users/me/.memory-collider"); got != "/Users/me/.memory-collider/reports/patrol.log" {
+	if got, want := LogPath("/Users/me/.memory-collider"), filepath.Join("/Users/me/.memory-collider", "reports", "patrol.log"); got != want {
 		t.Fatalf("log path = %q", got)
 	}
 }

@@ -399,8 +399,12 @@ func confirmOnTerminal(verb, hash, ruleText, skillFile string) bool {
 	if !ok {
 		return false
 	}
-	defer input.Close()
-	defer output.Close()
+	if input == output {
+		defer input.Close()
+	} else {
+		defer input.Close()
+		defer output.Close()
+	}
 	preview := strings.Join(strings.Fields(ruleText), " ")
 	if len([]rune(preview)) > 180 {
 		preview = string([]rune(preview)[:180]) + "…"
@@ -408,16 +412,36 @@ func confirmOnTerminal(verb, hash, ruleText, skillFile string) bool {
 	fmt.Fprintf(output, "\nMemory Collider MCP write request\n")
 	fmt.Fprintf(output, "  action: %s\n  hash:   %s\n  skill:  %s\n  rule:   %s\n", verb, hash, skillFile, preview)
 	fmt.Fprintf(output, "Type yes to allow this write: ")
-	answer, err := bufio.NewReader(input).ReadString('\n')
-	if err != nil {
+	type result struct {
+		text string
+		err  error
+	}
+	results := make(chan result, 1)
+	go func() {
+		line, err := bufio.NewReader(input).ReadString('\n')
+		results <- result{line, err}
+	}()
+	select {
+	case got := <-results:
+		return got.err == nil && strings.EqualFold(strings.TrimSpace(got.text), "yes")
+	case <-time.After(terminalConfirmationTimeout):
+		// A Windows process without a real console can still open CONIN$ on some
+		// runners; waiting forever would turn the safe refusal into a hang. Refuse
+		// instead, which is the correct default when no human can answer.
 		return false
 	}
-	return strings.EqualFold(strings.TrimSpace(answer), "yes")
 }
 
-// controllingTerminal bypasses stdin/stdout because those are the MCP transport.
+const terminalConfirmationTimeout = 30 * time.Second
+
+// controllingTerminal is replaceable in tests: CI can expose a console input
+// handle even when no human terminal exists, and opening it must not hang the
+// write-refusal test.
+var controllingTerminal = openControllingTerminal
+
+// openControllingTerminal bypasses stdin/stdout because those are the MCP transport.
 // On POSIX one file serves both directions; Windows splits console input and output.
-func controllingTerminal() (*os.File, *os.File, bool) {
+func openControllingTerminal() (*os.File, *os.File, bool) {
 	if runtime.GOOS == "windows" {
 		input, err := os.OpenFile("CONIN$", os.O_RDONLY, 0)
 		if err != nil {

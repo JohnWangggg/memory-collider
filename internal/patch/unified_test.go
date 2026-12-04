@@ -27,7 +27,7 @@ func TestUnifiedDiffAppliesWithGit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "p.patch"), []byte(diff), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	apply := exec.Command("git", "apply", "p.patch")
+	apply := exec.Command("git", "-c", "core.autocrlf=false", "apply", "p.patch")
 	apply.Dir = dir
 	if out, err := apply.CombinedOutput(); err != nil {
 		t.Fatalf("git apply: %v %s\n%s", err, out, diff)
@@ -101,7 +101,7 @@ func assertGitApplies(t *testing.T, before, after string) {
 
 func mustGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false"}, args...)...)
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 // The absence of bindings.yaml is the normal state of a fresh home, and every
@@ -47,9 +49,7 @@ func TestSaveRoundTripsWithTheHeaderAndMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("mode = %v, want 0600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read: %v", err)

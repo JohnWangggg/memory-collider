@@ -2,6 +2,10 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
+## Unreleased
+
+- Windows 加入完整 CI 测试矩阵（含 race）：测试套件修复路径、权限、CRLF 与本地 git remote 的可移植性，Windows 不再只是交叉编译目标。
+
 ## 0.4.0
 
 规则试用与证据闭环：

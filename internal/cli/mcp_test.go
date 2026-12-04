@@ -119,6 +119,9 @@ func TestMCPVerdictsQueryFiltersNewestFirst(t *testing.T) {
 }
 
 func TestMCPWriteToolRefusesWithoutTerminalConfirmation(t *testing.T) {
+	previousTerminal := controllingTerminal
+	controllingTerminal = func() (*os.File, *os.File, bool) { return nil, nil, false }
+	t.Cleanup(func() { controllingTerminal = previousTerminal })
 	home := t.TempDir()
 	if err := trial.Append(home, trial.Row{Action: trial.Added, RuleText: "verify before writing", Skill: "demo"}); err != nil {
 		t.Fatalf("seed trial: %v", err)

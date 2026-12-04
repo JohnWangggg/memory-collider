@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 func tempHome(t *testing.T) string {
@@ -57,9 +59,7 @@ func TestIgnoreSuppressesUntilLifted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("perm = %o, want 600", perm)
-	}
+	testutil.ExpectMode(t, info, 0o600)
 }
 
 func TestSkipIsACooldownNotAMute(t *testing.T) {

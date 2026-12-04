@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -357,7 +358,7 @@ func checkTargets(cfg *config.Config) []checkResult {
 			if tgt.Path == "" {
 				continue
 			}
-			path := tgt.Resolved().Path
+			path := filepath.Clean(tgt.Resolved().Path)
 			field := scope + "." + tgt.Type
 			info, err := os.Lstat(path)
 			switch {

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/johnwangggg/memory-collider/internal/skill"
+
+	"github.com/johnwangggg/memory-collider/internal/testutil"
 )
 
 const rulesyncSource = `---
@@ -72,9 +74,7 @@ func TestWriteRulesyncAddsTargetsAndCompanionFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o644 {
-		t.Fatalf("perm = %v", info.Mode().Perm())
-	}
+	testutil.ExpectMode(t, info, 0o644)
 }
 
 func TestWriteRulesyncIsIdempotentAndDryRunWritesNothing(t *testing.T) {
