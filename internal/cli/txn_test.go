@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -191,7 +192,7 @@ func TestApplyRefusesToRunAlongsideAnotherRun(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	if err := os.WriteFile(lockPath, []byte("1 2026-11-27T00:00:00Z\n"), 0o600); err != nil {
+	if err := os.WriteFile(lockPath, []byte(strconv.Itoa(os.Getpid())+" 2026-11-27T00:00:00Z\n"), 0o600); err != nil {
 		t.Fatalf("write lock: %v", err)
 	}
 
