@@ -14,6 +14,23 @@ var (
 	iconVerdicts = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`))
 )
 
+// skinObsidian is the first skin: bowel's flat-on-black language. Pure
+// black ground, hairline separators, data as display type, yellow-green
+// accent. More skins plug in here later; the window takes one at startup.
+func skinObsidian() *ui.Theme {
+	t := ui.DarkTheme()
+	t.Background = ui.Hex("#000000")
+	t.Surface = ui.Hex("#101012")
+	t.SurfaceHover = ui.Hex("#18181C")
+	t.SurfacePressed = ui.Hex("#202026")
+	t.Border = ui.Hex("#232328")
+	t.Text = ui.Hex("#F2F2F5")
+	t.TextMuted = ui.Hex("#7E7E88")
+	t.Accent = ui.Hex("#C6F53F")
+	t.AccentText = ui.Hex("#0A0A0A")
+	return t
+}
+
 // verdict colors, shared by the log and the per-rule evidence chips.
 var (
 	colCompliant  = ui.Hex("#3FB950")
@@ -55,8 +72,14 @@ func Run() error {
 }
 
 func (a *app) view(c *ui.Context) {
+	ui.Themed(c, skinObsidian()).Fill().Children(func() {
+		a.body(c)
+	})
+}
+
+func (a *app) body(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Fill().Children(func() {
+	ui.Row(c).Fill().Background(t.Background).Children(func() {
 		// Sidebar: pages of the evidence machine.
 		ui.Column(c).Width(200).Background(t.Surface).Children(func() {
 			ui.Text(c, "Memory Collider").FontSize(15).Bold().Padding(18, 16)
@@ -112,21 +135,42 @@ func (a *app) overviewView(c *ui.Context) {
 		}
 	}
 
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Text(c, "总览").FontSize(24).Bold().Padding(20, 0)
-		ui.Row(c).Gap(12).Padding(12, 0).Children(func() {
-			a.statCard(c, "活跃试用规则", fmt.Sprint(active), colAdded)
-			a.statCard(c, "有违规证据", fmt.Sprint(violated), colViolated)
-			a.statCard(c, "裁决总量", fmt.Sprint(len(a.snap.Verdicts)), t.Text)
+	ui.Scroll(c).Fill().Padding(0, 4).Children(func() {
+		ui.Text(c, "证据机器").FontSize(12).TextColor(t.TextMuted).Padding(20, 0)
+		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Text(c, fmt.Sprint(active)).FontSize(52).Bold()
+			ui.Text(c, "条规则在试用中").FontSize(15).TextColor(t.TextMuted).Padding(18, 0)
 		})
-		ui.Row(c).Gap(12).Padding(0, 0).Children(func() {
-			a.statCard(c, "合规", fmt.Sprint(compliant), colCompliant)
-			a.statCard(c, "违规", fmt.Sprint(viol), colViolated)
-			a.statCard(c, "未观测", fmt.Sprint(unobs), colUnobserved)
+		ui.Text(c, "巡逻自动测量它们是否被遵守；证据决定晋升还是回滚。").FontSize(12).TextColor(t.TextMuted).Padding(6, 0)
+
+		hairline(c)
+		ui.Row(c).Children(func() {
+			a.stat(c, "有违规证据", fmt.Sprint(violated), colViolated)
+			a.stat(c, "裁决总量", fmt.Sprint(len(a.snap.Verdicts)), t.Text)
+			a.stat(c, "合规", fmt.Sprint(compliant), colCompliant)
+			a.stat(c, "违规", fmt.Sprint(viol), colViolated)
 		})
-		ui.Text(c, "裁决构成").FontSize(15).Bold().Padding(24, 0)
+
+		hairline(c)
+		ui.Text(c, "裁决构成").FontSize(12).TextColor(t.TextMuted).Padding(0, 0)
 		a.verdictBar(c, compliant, viol, unobs)
-		ui.Text(c, "证据只在测量后积累：未观测不是违规，是还没轮到。").FontSize(12).TextColor(t.TextMuted).Padding(8, 0)
+		ui.Text(c, "证据只在测量后积累：未观测不是违规，是还没轮到。").FontSize(11).TextColor(t.TextMuted).Padding(10, 0)
+	})
+}
+
+// hairline is bowel's separator: 1px of border color, not a chunky bar.
+func hairline(c *ui.Context) {
+	ui.Row(c).Padding(10, 0).Children(func() {
+		ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border)
+	})
+}
+
+// stat is one dense column of the grid: big number over a small muted
+// label, bowel's data-as-display-type language.
+func (a *app) stat(c *ui.Context, label, value string, col ui.Color) {
+	ui.Column(c).Grow(1).Gap(2).Padding(8, 0).Children(func() {
+		ui.Text(c, value).FontSize(30).Bold().TextColor(col)
+		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted)
 	})
 }
 
@@ -139,13 +183,26 @@ func (a *app) statCard(c *ui.Context, label, value string, col ui.Color) {
 }
 
 func (a *app) verdictBar(c *ui.Context, compliant, viol, unobs int) {
-	legend := func(mark string, col ui.Color, label string, n int) {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, mark).TextColor(col)
-			ui.Textf(c, "%s %d", label, n).FontSize(12)
+	total := compliant + viol + unobs
+	if total > 0 {
+		ui.Row(c).Padding(8, 0).Gap(2).Children(func() {
+			seg := func(n int, col ui.Color) {
+				if n > 0 {
+					ui.Box(c).Grow(float32(n) / float32(total)).Height(10).Background(col)
+				}
+			}
+			seg(compliant, colCompliant)
+			seg(viol, colViolated)
+			seg(unobs, ui.Hex("#2A2A30"))
 		})
 	}
-	ui.Row(c).Gap(18).Padding(4, 0).Children(func() {
+	legend := func(mark string, col ui.Color, label string, n int) {
+		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, mark).FontSize(9).TextColor(col)
+			ui.Textf(c, "%s %d", label, n).FontSize(11).TextColor(c.Theme().TextMuted)
+		})
+	}
+	ui.Row(c).Gap(16).Padding(6, 0).Children(func() {
 		legend("●", colCompliant, "合规", compliant)
 		legend("●", colViolated, "违规", viol)
 		legend("○", colUnobserved, "未观测", unobs)
@@ -166,7 +223,7 @@ func (a *app) trialsView(c *ui.Context) {
 		shown = append(shown, i)
 	}
 
-	ui.Text(c, "试用规则").FontSize(24).Bold().Padding(20, 0)
+	ui.Text(c, "试用规则").FontSize(12).TextColor(t.TextMuted).Padding(20, 0)
 	input := ui.TextInputBase(c, &a.filter).Placeholder("过滤规则或项目…").Label("Filter rules")
 	input.Changed()
 	ui.Divider(c).Padding(8, 0)
@@ -275,7 +332,7 @@ func (a *app) trialRow(c *ui.Context, r RuleState) {
 func (a *app) verdictsView(c *ui.Context) {
 	t := c.Theme()
 	vs := a.snap.Verdicts
-	ui.Text(c, "裁决记录").FontSize(24).Bold().Padding(20, 0)
+	ui.Text(c, "裁决记录").FontSize(12).TextColor(t.TextMuted).Padding(20, 0)
 	ui.Divider(c).Padding(8, 0)
 	a.vlist.Key = func(i int) any { return vs[i].TS + vs[i].RuleHash }
 	a.vlist.Label = func(i int) string { return vs[i].RuleText }
