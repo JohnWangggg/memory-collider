@@ -12,6 +12,7 @@ var (
 	iconOverview = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>`))
 	iconTrials   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`))
 	iconVerdicts = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`))
+	iconSignals  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>`))
 )
 
 // skinObsidian is the first skin: bowel's flat-on-black language. Pure
@@ -151,6 +152,7 @@ func (a *app) body(c *ui.Context) {
 				open := a.sections["main"]
 				ui.SidebarSection(c, "证据", &open, func() {
 					ui.SidebarItem(c, "overview", iconOverview, "总览")
+					ui.SidebarItem(c, "signals", iconSignals, "信号")
 					ui.SidebarItem(c, "trials", iconTrials, "试用规则")
 					ui.SidebarItem(c, "verdicts", iconVerdicts, "裁决记录")
 				})
@@ -177,6 +179,8 @@ func (a *app) body(c *ui.Context) {
 		// Content.
 		ui.Column(c).Grow(1).Fill().Padding(0, 24).Children(func() {
 			switch a.page {
+			case "signals":
+				a.signalsView(c)
 			case "trials":
 				a.trialsView(c)
 			case "verdicts":
@@ -290,6 +294,145 @@ func (a *app) verdictBar(c *ui.Context, compliant, viol, unobs int) {
 		legend("●", colViolated, "违规", viol)
 		legend("○", colUnobserved, "未观测", unobs)
 	})
+}
+
+// signalsView is the operating picture: whether patrol spend is buying
+// interruptions that matter, where probation rules are stuck, whether verdict
+// evidence is thickening, and which skills are hurting now. It aggregates only
+// ledgers and reports that already exist; the window remains a reader.
+func (a *app) signalsView(c *ui.Context) {
+	t := c.Theme()
+	p := a.snap.Patrol
+	ui.Scroll(c).Fill().Padding(0, 4).Children(func() {
+		ui.Text(c, "信号面板").FontSize(12).TextColor(t.TextMuted).Padding(20, 0)
+		ui.Row(c).Gap(10).Children(func() {
+			a.statCard(c, "近 30 次报告", fmt.Sprint(p.Runs), t.Text)
+			a.statCard(c, "值得打断", fmt.Sprint(p.HighValueRuns), colAdded)
+			a.statCard(c, "验证碰撞", fmt.Sprint(p.Collisions), colCompliant)
+			a.statCard(c, "复发", fmt.Sprint(p.Recurrences), colViolated)
+		})
+		ui.Row(c).Gap(10).Padding(8, 0).Children(func() {
+			a.statCard(c, "网关成本", fmt.Sprintf("$%.4f", p.CostUSD), t.Text)
+			a.statCard(c, "输入 tokens", compactNumber(p.InTokens), t.Text)
+			a.statCard(c, "输出 tokens", compactNumber(p.OutTokens), t.Text)
+			a.statCard(c, "最近报告", shortStamp(p.LatestAt), t.Text)
+		})
+		ui.Text(c, "“值得打断”沿用巡逻通知标准：有验证碰撞或复发。报告缺失时成本记为零，而不是猜测。").FontSize(11).TextColor(t.TextMuted).Padding(8, 0)
+
+		hairline(c)
+		ui.Text(c, "试用漏斗").FontSize(12).TextColor(t.TextMuted).Padding(4, 0)
+		ui.Row(c).Gap(8).Padding(6, 0).Children(func() {
+			a.funnelStage(c, "待审", a.snap.Funnel.Proposed, t.Text)
+			a.funnelStage(c, "试用中", a.snap.Funnel.Active, colAdded)
+			a.funnelStage(c, "已晋升", a.snap.Funnel.Promoted, colCompliant)
+			a.funnelStage(c, "已回滚", a.snap.Funnel.RolledBack, colViolated)
+			a.funnelStage(c, "已拒绝", a.snap.Funnel.Rejected, colMuted)
+			a.funnelStage(c, "已蒸馏", a.snap.Funnel.Distilled, colCompliant)
+		})
+
+		hairline(c)
+		ui.Text(c, "裁决趋势").FontSize(12).TextColor(t.TextMuted).Padding(4, 0)
+		if len(a.snap.Trend) == 0 {
+			ui.Text(c, "还没有裁决趋势——巡逻轮换审计后，这里会显示最近七个有证据的日期").FontSize(12).TextColor(t.TextMuted).Padding(8, 0)
+		}
+		for _, point := range a.snap.Trend {
+			a.trendRow(c, point)
+		}
+
+		hairline(c)
+		ui.Text(c, "技能热点").FontSize(12).TextColor(t.TextMuted).Padding(4, 0)
+		if len(a.snap.Skills) == 0 {
+			ui.Text(c, "还没有技能信号——违规、合规或复发出现后，这里会按证据强度排序").FontSize(12).TextColor(t.TextMuted).Padding(8, 0)
+		}
+		for _, sig := range a.snap.Skills {
+			a.skillSignalRow(c, sig)
+		}
+	})
+}
+
+func (a *app) funnelStage(c *ui.Context, label string, n int, col ui.Color) {
+	t := c.Theme()
+	ui.Column(c).Grow(1).Background(t.Surface).Radius(8).Padding(10, 12).Gap(2).Children(func() {
+		ui.Text(c, fmt.Sprint(n)).FontSize(22).Bold().TextColor(col)
+		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+	})
+}
+
+func (a *app) trendRow(c *ui.Context, point VerdictTrendPoint) {
+	t := c.Theme()
+	total := point.Compliant + point.Violated + point.Unobserved
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(3, 0).Children(func() {
+		ui.Column(c).Width(48).Children(func() {
+			ui.Text(c, shortDay(point.Day)).FontSize(11).TextColor(t.TextMuted)
+		})
+		ui.Row(c).Grow(1).Height(8).Gap(1).Children(func() {
+			seg := func(n int, col ui.Color) {
+				if n > 0 && total > 0 {
+					ui.Box(c).Grow(float32(n) / float32(total)).Height(8).Background(col)
+				}
+			}
+			seg(point.Compliant, colCompliant)
+			seg(point.Violated, colViolated)
+			seg(point.Unobserved, unobservedTrack(c))
+		})
+		ui.Column(c).Width(92).Children(func() {
+			ui.Textf(c, "✓%d ✗%d ○%d", point.Compliant, point.Violated, point.Unobserved).FontSize(10).TextColor(t.TextMuted)
+		})
+	})
+}
+
+func (a *app) skillSignalRow(c *ui.Context, sig SkillSignal) {
+	t := c.Theme()
+	evidence := sig.evidence()
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(5, 0).Children(func() {
+		ui.Column(c).Width(190).Children(func() {
+			ui.Text(c, sig.Label).FontSize(12).SingleLine()
+		})
+		ui.Row(c).Grow(1).Height(8).Gap(1).Children(func() {
+			seg := func(n int, col ui.Color) {
+				if n > 0 && evidence > 0 {
+					ui.Box(c).Grow(float32(n) / float32(evidence)).Height(8).Background(col)
+				}
+			}
+			seg(sig.Compliant, colCompliant)
+			seg(sig.Violated, colViolated)
+			seg(sig.Unobserved, unobservedTrack(c))
+		})
+		ui.Column(c).Width(150).Children(func() {
+			label := fmt.Sprintf("✓%d ✗%d ○%d", sig.Compliant, sig.Violated, sig.Unobserved)
+			if sig.Recurrences > 0 {
+				label += fmt.Sprintf("  复发%d", sig.Recurrences)
+			}
+			ui.Text(c, label).FontSize(10).TextColor(t.TextMuted)
+		})
+	})
+}
+
+func compactNumber(n int) string {
+	if n >= 1000000 {
+		return fmt.Sprintf("%.1fM", float64(n)/1000000)
+	}
+	if n >= 1000 {
+		return fmt.Sprintf("%.1fk", float64(n)/1000)
+	}
+	return fmt.Sprint(n)
+}
+
+func shortStamp(ts string) string {
+	if len(ts) >= 10 {
+		return ts[:10]
+	}
+	if ts == "" {
+		return "—"
+	}
+	return ts
+}
+
+func shortDay(day string) string {
+	if len(day) >= 10 {
+		return day[5:10]
+	}
+	return day
 }
 
 func (a *app) trialsView(c *ui.Context) {

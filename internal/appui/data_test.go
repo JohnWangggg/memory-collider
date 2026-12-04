@@ -65,3 +65,56 @@ func TestUIPrefsUseExplicitHome(t *testing.T) {
 		t.Fatalf("empty explicit home must not inherit the user's real prefs: %+v", got)
 	}
 }
+
+func TestLoadSnapshotBuildsSignalPanelModel(t *testing.T) {
+	home := t.TempDir()
+	state := filepath.Join(home, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	trialRows := []string{
+		`{"ts":"2026-01-01T00:00:00Z","action":"proposed","rule_hash":"p1","rule_text":"待审规则","skill":"demo"}`,
+		`{"ts":"2026-01-01T00:01:00Z","action":"added","rule_hash":"a1","rule_text":"试用规则","skill":"demo"}`,
+		`{"ts":"2026-01-01T00:02:00Z","action":"promoted","rule_hash":"p2","rule_text":"晋升规则","skill":"demo"}`,
+		`{"ts":"2026-01-01T00:03:00Z","action":"rolled_back","rule_hash":"r1","rule_text":"回滚规则","skill":"demo"}`,
+		`{"ts":"2026-01-01T00:04:00Z","action":"rejected","rule_hash":"x1","rule_text":"拒绝规则","skill":"demo"}`,
+		`{"ts":"2026-01-01T00:05:00Z","action":"distilled","rule_hash":"d1","rule_text":"蒸馏规则","skill":"demo"}`,
+	}
+	if err := os.WriteFile(filepath.Join(state, "trials.jsonl"), []byte(strings.Join(trialRows, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verdictRows := []string{
+		`{"ts":"2026-01-01T10:00:00Z","skill":"demo","rule_hash":"a1","rule_text":"试用规则","verdict":"compliant","threads":1}`,
+		`{"ts":"2026-01-01T11:00:00Z","skill":"demo","rule_hash":"a1","rule_text":"试用规则","verdict":"violated","threads":1}`,
+		`{"ts":"2026-01-02T10:00:00Z","skill":"project:/tmp/demo-project","rule_hash":"other","rule_text":"项目规则","verdict":"unobserved","threads":0}`,
+	}
+	if err := os.WriteFile(filepath.Join(state, "audit_verdicts.jsonl"), []byte(strings.Join(verdictRows, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reports := filepath.Join(home, "reports")
+	if err := os.MkdirAll(reports, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	highValue := `{"generated_at":"2026-01-02T12:00:00Z","collisions":[{}],"recurrences":[{"skill":"demo"}],"usage":{"in_tokens":1000,"out_tokens":200,"cost_usd":0.02}}`
+	quiet := `{"generated_at":"2026-01-01T12:00:00Z","collisions":[],"recurrences":[],"usage":{"in_tokens":500,"out_tokens":100,"cost_usd":0.01}}`
+	if err := os.WriteFile(filepath.Join(reports, "collide-20260102T120000Z.json"), []byte(highValue), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(reports, "collide-20260101T120000Z.json"), []byte(quiet), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	snap := LoadSnapshot(home)
+	if snap.Funnel != (TrialFunnel{Proposed: 1, Active: 1, Promoted: 1, RolledBack: 1, Rejected: 1, Distilled: 1}) {
+		t.Fatalf("funnel = %+v", snap.Funnel)
+	}
+	if len(snap.Trend) != 2 || snap.Trend[0].Day != "2026-01-01" || snap.Trend[0].Compliant != 1 || snap.Trend[0].Violated != 1 || snap.Trend[1].Unobserved != 1 {
+		t.Fatalf("trend = %+v", snap.Trend)
+	}
+	if len(snap.Skills) == 0 || snap.Skills[0].Skill != "demo" || snap.Skills[0].Violated != 1 || snap.Skills[0].Recurrences != 1 {
+		t.Fatalf("skills = %+v", snap.Skills)
+	}
+	if snap.Patrol.Runs != 2 || snap.Patrol.HighValueRuns != 1 || snap.Patrol.Collisions != 1 || snap.Patrol.Recurrences != 1 || snap.Patrol.InTokens != 1500 || snap.Patrol.OutTokens != 300 || snap.Patrol.CostUSD != 0.03 || snap.Patrol.LatestAt != "2026-01-02T12:00:00Z" {
+		t.Fatalf("patrol = %+v", snap.Patrol)
+	}
+}

@@ -93,7 +93,7 @@ collider rollback <stamp>          # 不满意就整个事务撤掉
 | `ignore` | 复核结论生效：跳过冷却 / 永久忽略 / 上游变更再提醒 |
 | `history` / `rollback` | 应用记录回看；按 stamp 或技能回滚 |
 | `patrol` / `schedule` | 无人值守巡逻；挂上 launchd / cron / 计划任务 |
-| `ui` | 原生桌面窗口：只读证据总览、试用规则钻取、裁决时间线，外观偏好只写 `state/ui_prefs.json` |
+| `ui` | 原生桌面窗口：只读证据总览、巡逻成本/价值信号面板、试用漏斗与规则钻取、裁决时间线，外观偏好只写 `state/ui_prefs.json` |
 | `mcp` | stdio MCP 服务：默认只读 patrol / trial / verdict；promote、rollback 必须有人在终端输入 yes |
 | `export` | 导出为 rulesync 源目录，分发到长尾格式 |
 | `mem` | Nowledge Mem MCP 通道（probe / push） |
