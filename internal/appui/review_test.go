@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/johnwangggg/memory-collider/internal/tui"
 )
 
@@ -43,5 +45,39 @@ func TestReviewSaveEditRejectsWrongSkillName(t *testing.T) {
 	r.saveEdit(&r.items[0])
 	if r.editError == "" || r.items[0].Edited {
 		t.Fatalf("wrong skill name must stay unapplied: err=%q item=%+v", r.editError, r.items[0])
+	}
+}
+
+func TestReviewNativeControlsDriveDecisions(t *testing.T) {
+	first := reviewTestItem()
+	second := reviewTestItem()
+	second.ID = "col_2"
+	second.Skill = "demo"
+	second.CollisionType = "missing_guardrail"
+	r := &reviewUI{items: []tui.Item{first, second}, skinIndex: 0, editIndex: -1, ignoreIndex: -1}
+	tester := ui.NewTester(func(c *ui.Context) { r.view(c) }, 1180, 780)
+	if err := tester.Click("接受"); err != nil {
+		t.Fatalf("accept button not clickable: %v", err)
+	}
+	if r.items[0].Decision != tui.Accept || r.cursor != 1 {
+		t.Fatalf("accept did not record and advance: cursor=%d items=%+v", r.cursor, r.items)
+	}
+	if err := tester.Click("跳过"); err != nil {
+		t.Fatalf("skip button not clickable: %v", err)
+	}
+	if r.items[1].Decision != tui.Skip {
+		t.Fatalf("skip did not record: %+v", r.items[1])
+	}
+	if err := tester.Click("撤销"); err != nil {
+		t.Fatalf("undo button not clickable: %v", err)
+	}
+	if r.items[1].Decision != tui.Pending || r.cursor != 1 {
+		t.Fatalf("undo did not restore the last row to pending: cursor=%d items=%+v", r.cursor, r.items)
+	}
+	if err := tester.Click("Mem: 提议"); err != nil {
+		t.Fatalf("mem toggle not clickable: %v", err)
+	}
+	if r.items[1].MemEnabled {
+		t.Fatalf("mem toggle did not reach the decision payload: %+v", r.items[1])
 	}
 }
