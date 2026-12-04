@@ -2,9 +2,14 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
-## Unreleased
+## 0.4.1
+
+Windows 可移植性修正：
 
 - Windows 加入完整 CI 测试矩阵（含 race）：测试套件修复路径、权限、CRLF 与本地 git remote 的可移植性，Windows 不再只是交叉编译目标。
+- 跨机器读取 trace/config 路径时同时识别 POSIX、drive-letter 与 UNC 绝对路径，POSIX 项目键不会在 Windows 上被改写。
+- `~` 路径展开不再把 `~name` 误当 home-relative 路径；Windows 本地 bare clone 的 drive-letter 冒号不再被误解析成 scp remote。
+- Windows run lock 对无权限打开的存活进程保持保守，不再误当 stale lock；MCP 终端确认增加超时，缺 console 的环境不会永久卡住。
 
 ## 0.4.0
 
