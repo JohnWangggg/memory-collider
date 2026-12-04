@@ -145,7 +145,7 @@ collider patrol --no-sync --dry-run                   # one dry patrol run (no r
 bash scripts/e2e_gui_apply.sh                          # native apply GUI end to end (local desktop session)
 ```
 
-CI runs the full test suite on macOS / Ubuntu (including race, govulncheck, JSON contract) and cross-compiles for four platforms. **Windows status**: CI cross-compiles the Windows targets; the full test suite currently runs on macOS/Linux. Windows test portability is a known gap (mostly Unix path/permission assumptions) — contributions welcome.
+CI runs the full test suite on macOS / Ubuntu / Windows (including race, govulncheck, JSON contract) and cross-compiles for four platforms. Windows is no longer only a cross-compile target: path, permission and line-ending differences have regression coverage.
 
 ## Contributing and security
 

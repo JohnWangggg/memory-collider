@@ -145,7 +145,7 @@ collider patrol --no-sync --dry-run                   # 巡逻的一次干跑（
 bash scripts/e2e_gui_apply.sh                          # 原生 apply GUI 端到端（本机桌面会话）
 ```
 
-CI 在 macOS / Ubuntu 跑完整测试套件（含 race、govulncheck、JSON contract），并对四个平台交叉编译。**Windows 状态**：CI 保证 Windows 目标可交叉编译；完整测试套件目前在 macOS/Linux 运行，Windows 测试可移植性是已知缺口（主要是 Unix 路径/权限假设），欢迎贡献。
+CI 在 macOS / Ubuntu / Windows 跑完整测试套件（含 race、govulncheck、JSON contract），并对四个平台交叉编译。Windows 不再只是交叉编译目标：路径、权限与换行差异都有回归覆盖。
 
 ## 贡献与安全
 
