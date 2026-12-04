@@ -74,7 +74,7 @@ local_sources:
 ```
 
 6. `collider apply [report]` — writes `canonical/` and **compiles to the four targets**. Before writing, target files are re-hashed: if someone changed them after the report was generated, the write is refused (exit code 2). Every overwritten file is backed up first, and **canonical and the four targets share one `history/<stamp>/manifest.json`** — two stamps would mean `collider rollback` could only restore half, and the half left behind is exactly the patched half.
-   Interactive review is a bubbletea TUI: at terminal width ≥96 columns it switches to **two panes** (list on the left, details and colored diff on the right); list rows use single characters `· / + / - / ~` for pending/accept/skip/ignore, guaranteeing one entry per line without wrapping misalignment; narrow terminals fall back to a single pane.
+   Interactive review is a bubbletea TUI by default: at terminal width ≥96 columns it switches to **two panes** (list on the left, details and colored diff on the right); list rows use single characters `· / + / - / ~` for pending/accept/skip/ignore, guaranteeing one entry per line without wrapping misalignment; narrow terminals fall back to a single pane. `--gui` reviews in the native desktop window instead: the same pre-rendered `Item` values and the same accept / skip / ignore / mem / hand-edit semantics, with the GUI only displaying and returning Decisions; the ledger, backups and compilation remain owned by the `apply` caller.
 
 ```bash
 collider adopt <path>              # adopt an existing skill (SKILL.md plus its references/ go into canonical/)
@@ -82,6 +82,7 @@ collider apply latest              # the newest report
 collider apply reports/x.json --only systematic-debugging --dry-run
 collider apply latest --yes --filter severity=high        # accept only high-severity collisions (for CI)
 collider apply latest --yes --min-severity medium --filter type=missing_guardrail
+collider apply latest --gui                              # native-window review; unreviewed rows remain pending, never silent skips
 ```
 
 `--filter` keys are a closed set: `severity / type / skill / project`, repeatable: same keys OR together, different keys AND together; `--min-severity` is a threshold intersected with `--filter severity=` (writing both means both constraints must hold). A misspelled key, an empty value, or a misspelled severity or collision type is an error, never silently ignored — silent pass-through would turn `--filter serveity=high` into "accept everything". When the filters (or `--only`) select nothing, exit code 2 with the conditions echoed back: in scripts, "nothing matched" and "ran fine, no changes" must be distinguishable.
@@ -158,6 +159,10 @@ collider patrol --dry-run           # cost estimate only, no requests, no notifi
 collider patrol --no-notify         # run, but don't pop a window (debug/CI)
 collider patrol --json              # machine-readable (for schedulers scraping output)
 ```
+
+16b. `collider ui` — the native desktop evidence window. It replays `state/trials.jsonl` and `state/audit_verdicts.jsonl`: overview, trial-rule master-detail, per-rule verdict timelines and the verdict log. The window is read-only over evidence ledgers; the one file it owns is its appearance preference, `state/ui_prefs.json` (Obsidian / Paper blue / Paper orange). Rule details keep the full copy while list rows use the truncated summary; the verdict page filters by compliant / violated / unobserved and by project.
+
+16c. `collider mcp` — a stdio MCP server (newline-delimited JSON-RPC). Its default surface is read-only: `patrol_status` reads patrol success bookkeeping, report inventory, rotation visits and the newest report summary; `trial_rules` reads probation rules with compliant / violated / unobserved evidence counts; `verdicts_query` filters verdict rows by verdict, skill, project and rule_hash (newest first, default 100, capped at 500). `promote_rule` / `rollback_rule` reuse the same write path as `trial resolve`, but every call requires a human to type `yes` on the controlling terminal; without `/dev/tty`, or with any other answer, the write is refused — the agent cannot authorize itself.
 
 17. `collider schedule install|status|remove` — put `collider patrol` on a timer. macOS writes `~/Library/LaunchAgents/com.memory-collider.patrol.plist` and runs `launchctl load -w` (launchd scans only this one directory at login; writing under the Memory Collider home would mean running once and disappearing); Windows first writes a wrapper script at `<home>/patrol.cmd` then registers with `schtasks /create /tn MemoryColliderPatrol` (`/tr` accepts a single command line reparsed by Windows' own quoting rules, so paths with spaces would split into two arguments — hence argv goes in a .cmd; `cd /d "%~dp0"` because scheduled tasks start from `system32`; logs append to `patrol.log`); Linux prints one `crontab` line rather than rewriting the user's crontab. `ProgramArguments` are all absolute paths — the scheduler's `PATH` is not your shell's.
 

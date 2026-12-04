@@ -38,6 +38,7 @@ func newApplyCmd() *cobra.Command {
 	cmd.Flags().String("min-severity", "", "only accept collisions at or above this Stage 1 severity (low|medium|high)")
 	cmd.Flags().String("rule-target", "", "rules file for a new_rule proposal whose target is unresolved")
 	cmd.Flags().Bool("yes", false, "accept every collision without the review screen")
+	cmd.Flags().Bool("gui", false, "review collisions in the native desktop window instead of the terminal UI")
 	cmd.Flags().Bool("dry-run", false, "print what would change without writing")
 	cmd.Flags().Bool("json", false, "emit a JSON summary")
 	cmd.Flags().String("format", "", "output format: text (default) or json")
@@ -72,6 +73,7 @@ func runApply(cmd *cobra.Command, args []string) error {
 	only, _ := flags.GetString("only")
 	onlyID, _ := flags.GetString("id")
 	assumeYes, _ := flags.GetBool("yes")
+	guiReview, _ := flags.GetBool("gui")
 	ruleTargetFlag, _ := flags.GetString("rule-target")
 	asJSON, _ := flags.GetBool("json")
 	if format, _ := flags.GetString("format"); format == "json" {
@@ -160,7 +162,7 @@ func runApply(cmd *cobra.Command, args []string) error {
 		return withCode(2, "no collision in %s matches %s", reportPath, filters.describe())
 	}
 
-	reviewed, editErr := reviewCollisions(cmd, home, cfg, report, candidates, !assumeYes && !asJSON && !dryRun)
+	reviewed, editErr := reviewCollisions(cmd, home, cfg, report, candidates, !assumeYes && !asJSON && !dryRun, guiReview)
 	if editErr != nil {
 		return editErr
 	}

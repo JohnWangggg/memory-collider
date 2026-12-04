@@ -1,0 +1,71 @@
+package appui
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+// uiPreferences is the one file the window owns. The evidence ledgers stay
+// read-only to the GUI; this is the window's own appearance setting, beside
+// them only because every Memory Collider state file lives in state/.
+type uiPreferences struct {
+	Skin string `json:"skin"`
+}
+
+const (
+	skinObsidianName    = "obsidian"
+	skinPaperBlueName   = "paper-blue"
+	skinPaperOrangeName = "paper-orange"
+)
+
+var skinOrder = []string{skinObsidianName, skinPaperBlueName, skinPaperOrangeName}
+
+func uiPrefsPath() string {
+	dir := stateDir()
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "ui_prefs.json")
+}
+
+func loadUIPrefs() uiPreferences {
+	prefs := uiPreferences{Skin: skinObsidianName}
+	path := uiPrefsPath()
+	if path == "" {
+		return prefs
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return prefs
+	}
+	_ = json.Unmarshal(data, &prefs)
+	if skinIndexFor(prefs.Skin) < 0 {
+		prefs.Skin = skinObsidianName
+	}
+	return prefs
+}
+
+func saveUIPrefs(prefs uiPreferences) error {
+	path := uiPrefsPath()
+	if path == "" {
+		return nil
+	}
+	data, err := json.MarshalIndent(prefs, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o600)
+}
+
+func skinIndexFor(name string) int {
+	for i, candidate := range skinOrder {
+		if candidate == name {
+			return i
+		}
+	}
+	return -1
+}

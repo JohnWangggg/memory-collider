@@ -473,6 +473,11 @@ func (i *Item) WithBase(base string) *Item {
 	return i
 }
 
+// Base returns the pre-patch text WithBase supplied. The native review window
+// needs the same input when it re-renders a hand edit; keeping it private is
+// what prevents either UI from reading the target file behind the caller's back.
+func (i *Item) Base() string { return i.base }
+
 func (m *model) View() string {
 	listWidth, detailWidth, twoColumn := m.layout()
 

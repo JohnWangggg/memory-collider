@@ -8,6 +8,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
+	"github.com/johnwangggg/memory-collider/internal/appui"
 	"github.com/johnwangggg/memory-collider/internal/binding"
 	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/compile"
@@ -74,12 +75,12 @@ func matchCollisionID(candidates []collide.Accepted, id string) []collide.Accept
 
 // reviewCollisions shows the review screen when it can, and accepts everything when
 // it cannot: a non-interactive shell must still be able to run `collider apply` in CI.
-func reviewCollisions(cmd *cobra.Command, home string, cfg *config.Config, report collide.Report, candidates []collide.Accepted, interactive bool) (reviewOutcome, error) {
+func reviewCollisions(cmd *cobra.Command, home string, cfg *config.Config, report collide.Report, candidates []collide.Accepted, interactive bool, useGUI bool) (reviewOutcome, error) {
 	outcome := reviewOutcome{choices: map[string]reviewChoice{}}
 	for _, item := range candidates {
 		outcome.choices[collisionKey(item)] = reviewChoice{state: reviewAcceptState, patched: item.Patched, memEnabled: true}
 	}
-	if !interactive || len(candidates) == 0 || !isTerminal(cmd) {
+	if !interactive || len(candidates) == 0 || (!useGUI && !isTerminal(cmd)) {
 		return outcome, nil
 	}
 
@@ -118,7 +119,12 @@ func reviewCollisions(cmd *cobra.Command, home string, cfg *config.Config, repor
 		items = append(items, *entry.WithBase(baseText(home, item)))
 	}
 
-	reviewed, err := tui.Review(items)
+	var reviewed tui.Outcome
+	if useGUI {
+		reviewed, err = appui.Review(items)
+	} else {
+		reviewed, err = tui.Review(items)
+	}
 	if err != nil {
 		return outcome, withCode(1, "review screen: %v", err)
 	}

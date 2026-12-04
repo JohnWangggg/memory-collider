@@ -72,6 +72,7 @@ Then:
 collider sync                      # fetch upstream snapshots, pinned in lockfile.json
 collider collide --days 7          # read real sessions, produce a collision report
 collider apply latest              # review TUI → write canonical/ and compile into targets
+collider apply latest --gui        # the same review discipline in a native desktop window
 collider status                    # upstream pins, target sync state, skill health
 collider rollback <stamp>          # undo the whole transaction if unhappy
 ```
@@ -92,6 +93,8 @@ The exact semantics of every command, all flags, and exit-code contracts are in 
 | `ignore` | Make review decisions stick: skip cooldown / permanent ignore / remind on upstream change |
 | `history` / `rollback` | Inspect apply history; roll back by stamp or by skill |
 | `patrol` / `schedule` | Unattended patrol; hook onto launchd / cron / Task Scheduler |
+| `ui` | Native desktop window: read-only evidence overview, trial drill-down, verdict timelines; appearance writes only `state/ui_prefs.json` |
+| `mcp` | stdio MCP server: read-only patrol / trial / verdict tools by default; promote and rollback require a human typing yes in the terminal |
 | `export` | Export as a rulesync source tree for long-tail formats |
 | `mem` | Nowledge Mem MCP channel (probe / push) |
 | `trigger` | Thin trigger SKILL.md: end-of-session deterministic collision |

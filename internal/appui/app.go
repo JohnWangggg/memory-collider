@@ -31,6 +31,56 @@ func skinObsidian() *ui.Theme {
 	return t
 }
 
+// skinPaper is the second skin: warm paper rather than a terminal. It keeps
+// the same flat surfaces and hairline borders, but lifts the ground so long
+// evidence reads like a document. The accent is deliberately interchangeable —
+// blue for the quiet default, orange for people who want the evidence machine
+// to feel more industrial.
+func skinPaper(accent string) *ui.Theme {
+	t := ui.LightTheme()
+	t.Dark = false
+	t.Background = ui.Hex("#F6F1E7")
+	t.Surface = ui.Hex("#FFFDF8")
+	t.SurfaceHover = ui.Hex("#EFE8DA")
+	t.SurfacePressed = ui.Hex("#E4DAC8")
+	t.Border = ui.Hex("#D8CFBD")
+	t.Text = ui.Hex("#171713")
+	t.TextMuted = ui.Hex("#6F695D")
+	if accent == "orange" {
+		t.Accent = ui.Hex("#D95F18")
+		t.AccentHover = ui.Hex("#C65312")
+		t.AccentPressed = ui.Hex("#AE480F")
+	} else {
+		t.Accent = ui.Hex("#2458D8")
+		t.AccentHover = ui.Hex("#1F4CC0")
+		t.AccentPressed = ui.Hex("#1A42A8")
+	}
+	t.AccentText = ui.Hex("#FFFFFF")
+	t.InactiveAccent = t.Accent
+	t.Danger = ui.Hex("#B42318")
+	t.Warning = ui.Hex("#B54708")
+	t.Success = ui.Hex("#067647")
+	t.Selection = ui.Hex("#D9E4FF")
+	if accent == "orange" {
+		t.Selection = ui.Hex("#FFE1CC")
+	}
+	return t
+}
+
+func skinForIndex(index int) *ui.Theme {
+	if index < 0 || index >= len(skinOrder) {
+		return skinObsidian()
+	}
+	switch skinOrder[index] {
+	case skinPaperBlueName:
+		return skinPaper("blue")
+	case skinPaperOrangeName:
+		return skinPaper("orange")
+	default:
+		return skinObsidian()
+	}
+}
+
 // verdict colors, shared by the log and the per-rule evidence chips.
 var (
 	colCompliant  = ui.Hex("#3FB950")
@@ -43,22 +93,32 @@ var (
 // app is the state the window shows. The snapshot loads once; the view reads
 // it on the main thread every frame.
 type app struct {
-	snap     *Snapshot
-	page     string
-	sections map[string]bool
-	chosen   int
-	list     ui.ListState
-	vlist    ui.ListState
-	filter   string
+	snap          *Snapshot
+	page          string
+	sections      map[string]bool
+	chosen        int
+	list          ui.ListState
+	vlist         ui.ListState
+	filter        string
+	skinIndex     int
+	prefsNotice   string
+	verdictFilter int
+	projectFilter string
 }
 
 // Run loads the snapshot and opens the window. It blocks until the window
 // closes, like any GUI app's main loop.
 func Run() error {
+	prefs := loadUIPrefs()
+	skinIndex := skinIndexFor(prefs.Skin)
+	if skinIndex < 0 {
+		skinIndex = 0
+	}
 	a := &app{
-		snap:     LoadSnapshot(),
-		page:     "overview",
-		sections: map[string]bool{"main": true},
+		snap:      LoadSnapshot(),
+		page:      "overview",
+		sections:  map[string]bool{"main": true},
+		skinIndex: skinIndex,
 	}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
@@ -72,14 +132,14 @@ func Run() error {
 }
 
 func (a *app) view(c *ui.Context) {
-	ui.Themed(c, skinObsidian()).Fill().Children(func() {
+	ui.Themed(c, skinForIndex(a.skinIndex)).Fill().Children(func() {
 		a.body(c)
 	})
 }
 
 func (a *app) body(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Fill().Background(t.Background).Children(func() {
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(t.Background).Children(func() {
 		// Sidebar: pages of the evidence machine.
 		ui.Column(c).Width(200).Background(t.Surface).Children(func() {
 			ui.Text(c, "Memory Collider").FontSize(15).Bold().Padding(18, 16)
@@ -96,7 +156,20 @@ func (a *app) body(c *ui.Context) {
 				a.page = page
 				a.chosen = 0
 			}
-			ui.Text(c, "只读视图 · 不写状态").FontSize(11).TextColor(t.TextMuted).Padding(12, 16)
+			ui.Text(c, "外观").FontSize(11).TextColor(t.TextMuted).Padding(8, 16)
+			skin := a.skinIndex
+			if ui.Segmented(c.Key("skin"), &skin, "黑", "纸蓝", "纸橙").FillEqually().Label("Skin").Changed() {
+				a.skinIndex = skin
+				if err := saveUIPrefs(uiPreferences{Skin: skinOrder[skin]}); err != nil {
+					a.prefsNotice = "外观偏好写入失败: " + err.Error()
+				} else {
+					a.prefsNotice = ""
+				}
+			}
+			if a.prefsNotice != "" {
+				ui.Text(c, a.prefsNotice).FontSize(10).TextColor(t.Danger).Padding(6, 16)
+			}
+			ui.Text(c, "只读视图 · 不写证据账本").FontSize(11).TextColor(t.TextMuted).Padding(12, 16)
 		})
 		// Content.
 		ui.Column(c).Grow(1).Fill().Padding(0, 24).Children(func() {
@@ -182,6 +255,13 @@ func (a *app) statCard(c *ui.Context, label, value string, col ui.Color) {
 	})
 }
 
+func unobservedTrack(c *ui.Context) ui.Color {
+	if c.Theme().Dark {
+		return ui.Hex("#2A2A30")
+	}
+	return ui.Hex("#D9D2C3")
+}
+
 func (a *app) verdictBar(c *ui.Context, compliant, viol, unobs int) {
 	total := compliant + viol + unobs
 	if total > 0 {
@@ -193,7 +273,7 @@ func (a *app) verdictBar(c *ui.Context, compliant, viol, unobs int) {
 			}
 			seg(compliant, colCompliant)
 			seg(viol, colViolated)
-			seg(unobs, ui.Hex("#2A2A30"))
+			seg(unobs, unobservedTrack(c))
 		})
 	}
 	legend := func(mark string, col ui.Color, label string, n int) {
@@ -235,10 +315,10 @@ func (a *app) trialsView(c *ui.Context) {
 		ui.Column(c).Width(400).Shrink(0).Children(func() {
 			a.list.Selected = &a.chosen
 			a.list.Key = func(i int) any { return rules[shown[i]].Hash }
-			a.list.Label = func(i int) string { return rules[shown[i]].Text }
+			a.list.Label = func(i int) string { return rules[shown[i]].Summary }
 			ui.List(c, &a.list, len(shown), func(i int) { a.trialRow(c, rules[shown[i]]) }).Grow(1).Children(func() {
 				if len(shown) == 0 {
-					ui.Text(c, "没有匹配的规则").TextColor(t.TextMuted).Padding(16)
+					ui.Text(c, emptyTrialsText(len(rules) == 0)).TextColor(t.TextMuted).Padding(16)
 				}
 			})
 			ui.Row(c).Padding(8, 0).Children(func() {
@@ -312,7 +392,7 @@ func (a *app) trialRow(c *ui.Context, r RuleState) {
 	}
 	ui.Row(c).Padding(8, 4).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Gap(3).Children(func() {
-			ui.Text(c, r.Text).FontSize(13).SingleLine()
+			ui.Text(c, r.Summary).FontSize(13).SingleLine()
 			ui.Row(c).Gap(8).Children(func() {
 				if r.Skill != "" {
 					ui.Text(c, r.Skill).FontSize(11).TextColor(t.TextMuted)
@@ -332,15 +412,72 @@ func (a *app) trialRow(c *ui.Context, r RuleState) {
 func (a *app) verdictsView(c *ui.Context) {
 	t := c.Theme()
 	vs := a.snap.Verdicts
+	var shown []int
+	for i, v := range vs {
+		if a.verdictFilter != 0 {
+			want := map[int]string{1: "compliant", 2: "violated", 3: "unobserved"}[a.verdictFilter]
+			if v.Verdict != want {
+				continue
+			}
+		}
+		if strings.TrimSpace(a.projectFilter) != "" {
+			needle := strings.ToLower(strings.TrimSpace(a.projectFilter))
+			hay := strings.ToLower(v.Skill + " " + verdictProject(v.Skill))
+			if !strings.Contains(hay, needle) {
+				continue
+			}
+		}
+		shown = append(shown, i)
+	}
+
 	ui.Text(c, "裁决记录").FontSize(12).TextColor(t.TextMuted).Padding(20, 0)
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 0).Children(func() {
+		filter := a.verdictFilter
+		if ui.Segmented(c.Key("verdict-filter"), &filter, "全部", "合规", "违规", "未观测").Label("Verdict kind").Changed() {
+			a.verdictFilter = filter
+		}
+		ui.TextInputBase(c.Key("verdict-project"), &a.projectFilter).Placeholder("项目或 skill 过滤…").Width(220).Label("Filter verdict projects")
+	})
 	ui.Divider(c).Padding(8, 0)
-	a.vlist.Key = func(i int) any { return vs[i].TS + vs[i].RuleHash }
-	a.vlist.Label = func(i int) string { return vs[i].RuleText }
-	ui.List(c, &a.vlist, len(vs), func(i int) { a.verdictRow(c, vs[i]) }).Grow(1).Children(func() {
-		if len(vs) == 0 {
-			ui.Text(c, "还没有裁决入账").TextColor(t.TextMuted).Padding(16)
+	a.vlist.Key = func(i int) any { return vs[shown[i]].TS + vs[shown[i]].RuleHash }
+	a.vlist.Label = func(i int) string { return vs[shown[i]].RuleText }
+	ui.List(c, &a.vlist, len(shown), func(i int) { a.verdictRow(c, vs[shown[i]]) }).Grow(1).Children(func() {
+		if len(shown) == 0 {
+			ui.Text(c, emptyVerdictsText(len(vs) == 0)).TextColor(t.TextMuted).Padding(16)
 		}
 	})
+	ui.Row(c).Padding(8, 0).Children(func() {
+		ui.Textf(c, "%d / %d 条", len(shown), len(vs)).FontSize(11).TextColor(t.TextMuted)
+	})
+}
+
+// verdictProject is the display form of a project-attributed audit row. Skill
+// rows have no project; project rows carry project:<absolute path> as their
+// skill because that is how the audit ledger joins them.
+func verdictProject(skill string) string {
+	if !strings.HasPrefix(skill, "project:") {
+		return "skills"
+	}
+	path := strings.TrimPrefix(skill, "project:")
+	base := path
+	if i := strings.LastIndex(path, "/"); i >= 0 && i+1 < len(path) {
+		base = path[i+1:]
+	}
+	return base
+}
+
+func emptyTrialsText(noRules bool) string {
+	if noRules {
+		return "还没有试用规则——碰撞审查或 trial adopt 通过后，规则会先在这里进入试用期"
+	}
+	return "没有匹配的试用规则——放宽过滤条件试试"
+}
+
+func emptyVerdictsText(noVerdicts bool) string {
+	if noVerdicts {
+		return "还没有裁决入账——巡逻轮换审计后，证据会在这里积累"
+	}
+	return "当前过滤条件下没有裁决——清空项目过滤或切换类别"
 }
 
 func (a *app) verdictRow(c *ui.Context, v VerdictRow) {

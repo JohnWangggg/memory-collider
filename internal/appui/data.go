@@ -16,7 +16,8 @@ import (
 // the audits have recorded about it, all derived by replaying the ledgers.
 type RuleState struct {
 	Hash       string
-	Text       string
+	Text       string // full rule body, never truncated
+	Summary    string // compact row form
 	Skill      string
 	Source     string
 	Action     string // latest lifecycle action: added, adopted, promoted, rolled_back, ...
@@ -39,7 +40,7 @@ type VerdictRow struct {
 // Snapshot is everything the window shows, loaded once at startup.
 type Snapshot struct {
 	Rules    []RuleState
-	Verdicts []VerdictRow // newest first
+	Verdicts []VerdictRow            // newest first
 	History  map[string][]VerdictRow // per rule hash, newest first
 	Home     string
 }
@@ -128,7 +129,7 @@ func LoadSnapshot() *Snapshot {
 		e := latest[h]
 		c := counts[h]
 		s.Rules = append(s.Rules, RuleState{
-			Hash: h, Text: shortRuleText(e.RuleText), Skill: shortSkill(e.Skill),
+			Hash: h, Text: fullRuleText(e.RuleText), Summary: shortRuleText(e.RuleText), Skill: shortSkill(e.Skill),
 			Source: e.Source, Action: e.Action, TS: e.TS,
 			Compliant: c[0], Violated: c[1], Unobserved: c[2],
 		})
@@ -145,13 +146,20 @@ func LoadSnapshot() *Snapshot {
 	return s
 }
 
-// shortRuleText strips the harvesting title prefix ("标题: # 标题\n\n正文")
-// down to the body a reviewer can scan.
-func shortRuleText(t string) string {
+// fullRuleText strips the harvesting title prefix ("标题: # 标题\n\n正文")
+// but keeps the whole body. The detail pane is the one place truncation is a
+// lie: a reviewer approving a rule has to be able to read all of it.
+func fullRuleText(t string) string {
 	if i := strings.Index(t, "\n\n"); i >= 0 && i < 200 {
 		t = t[i+2:]
 	}
-	t = strings.Join(strings.Fields(t), " ")
+	return strings.TrimSpace(t)
+}
+
+// shortRuleText is the one-line row form. It may truncate because the detail
+// pane carries the full copy; a row may not.
+func shortRuleText(t string) string {
+	t = strings.Join(strings.Fields(fullRuleText(t)), " ")
 	if len(t) > 400 {
 		t = t[:400] + "…"
 	}

@@ -74,7 +74,7 @@ local_sources:
 ```
 
 6. `collider apply [report]` — 写 `canonical/` 并**编译到四个目标端**。写入前重新哈希目标文件：报告生成后有人改过就拒写（退出码 2）。每个被覆盖的文件都先备份，**canonical 与四个目标共用同一个 `history/<stamp>/manifest.json`**——两个 stamp 意味着 `collider rollback` 只能还原一半，而留下的那一半正好是带补丁的。
-   交互复核是 bubbletea TUI：终端宽度 ≥96 列时自动切**双栏**（左列表、右详情与彩色 diff），列表行用 `· / + / - / ~` 单字符表示 pending/accept/skip/ignore，保证一行一条不换行错位；窄终端退回单栏。
+   交互复核默认是 bubbletea TUI：终端宽度 ≥96 列时自动切**双栏**（左列表、右详情与彩色 diff），列表行用 `· / + / - / ~` 单字符表示 pending/accept/skip/ignore，保证一行一条不换行错位；窄终端退回单栏。`--gui` 改用原生桌面窗口复核：同一个预渲染 `Item`、同一批 accept / skip / ignore / mem / hand-edit 语义，GUI 只展示并回传 Decision；账本、备份与编译仍全部归 `apply` 调用方。
 
 ```bash
 collider adopt <path>              # 收编一个已有 skill（SKILL.md 及其 references/ 一起进 canonical/）
@@ -82,6 +82,7 @@ collider apply latest              # 最新报告
 collider apply reports/x.json --only systematic-debugging --dry-run
 collider apply latest --yes --filter severity=high        # 只接受高危碰撞（CI 里用）
 collider apply latest --yes --min-severity medium --filter type=missing_guardrail
+collider apply latest --gui                              # 原生窗口复核；退出时未决项仍记 pending，不写成 skip
 ```
 
 `--filter` 的键是闭集 `severity / type / skill / project`，可重复：同名键之间是"或"，不同键之间是"且"；`--min-severity` 是阈值并与 `--filter severity=` 取交集（两个都写就是两个约束都要满足）。键名写错、值写空、severity 或 collision type 拼错一律报错而不是忽略——静默放行会让 `--filter serveity=high` 变成"接受全部"。过滤器（或 `--only`）一个都没选中时退出码 2 并回报写下的条件：脚本里"什么都没匹配"和"运行成功但无改动"必须可区分。
@@ -159,6 +160,10 @@ collider patrol --dry-run           # 只估成本，不发请求不通知
 collider patrol --no-notify         # 跑，但不开窗口（调试/CI 用）
 collider patrol --json              # 机器可读（调度器抓输出）
 ```
+
+16b. `collider ui` — 原生桌面证据窗口。它重放 `state/trials.jsonl` 与 `state/audit_verdicts.jsonl`：总览、试用规则 master-detail、单规则裁决时间线、裁决日志。窗口对证据账本只读；唯一会写的是自己的外观偏好 `state/ui_prefs.json`（Obsidian / Paper 蓝 / Paper 橙）。规则详情保留全文副本，列表行才使用截断摘要；裁决页可按 compliant / violated / unobserved 与项目过滤。
+
+16c. `collider mcp` — stdio MCP server（newline-delimited JSON-RPC）。工具面默认只读：`patrol_status` 读巡逻成功时间、报告库存、轮换访问与最新报告摘要；`trial_rules` 读试用期规则及 compliant / violated / unobserved 证据计数；`verdicts_query` 按 verdict、skill、project、rule_hash 查询裁决（默认最新 100 条，上限 500）。`promote_rule` / `rollback_rule` 复用 `trial resolve` 的同一条写入路径，但每次调用都必须在控制终端由人输入 `yes`；没有 `/dev/tty` 或回答不是精确的 `yes` 就拒绝，agent 不能替人授权。
 
 17. `collider schedule install|status|remove` — 把 `collider patrol` 挂上定时器。macOS 写 `~/Library/LaunchAgents/com.memory-collider.patrol.plist` 并 `launchctl load -w`（launchd 只在登录时扫这一个目录，写到 Memory Collider home 下等于只跑一次就消失）；Windows 先在 `<home>/patrol.cmd` 写一个包装脚本再用 `schtasks /create /tn MemoryColliderPatrol` 挂上（`/tr` 只收一条命令行并用 Windows 自己的引号规则重新解析，带空格的路径会被拆成两个参数，所以 argv 放进 .cmd 里，`cd /d "%~dp0"` 是因为计划任务从 `system32` 起步，日志追加到 `patrol.log`）；Linux 打印一行 `crontab` 而不去改写用户的 crontab。`ProgramArguments` 里全是绝对路径——调度器的 `PATH` 不是你的 shell。
 

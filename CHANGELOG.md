@@ -2,6 +2,14 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
+## Unreleased
+
+原生界面与 agent 读接口：
+
+- `collider ui` 增加 Paper 浅底皮肤（蓝 / 橙 accent）与侧边栏换肤入口，偏好只写 `state/ui_prefs.json`；规则详情保留全文，裁决页支持类别与项目过滤，空状态说明来源。
+- `collider apply --gui` 把碰撞复核迁入原生窗口：GUI 与 TUI 使用同一批预渲染 `Item`，只回传 Decision，手写补丁仍会校验 frontmatter 并重算 diff。
+- 新增 `collider mcp` stdio MCP server：`patrol_status`、`trial_rules`、`verdicts_query` 只读；`promote_rule` / `rollback_rule` 必须有人在控制终端输入 `yes` 才会写。
+
 ## 0.3.3
 
 隐私语义修正（感谢首轮生产巡逻暴露）：
