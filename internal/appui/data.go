@@ -40,6 +40,7 @@ type VerdictRow struct {
 type Snapshot struct {
 	Rules    []RuleState
 	Verdicts []VerdictRow // newest first
+	History  map[string][]VerdictRow // per rule hash, newest first
 	Home     string
 }
 
@@ -114,6 +115,13 @@ func LoadSnapshot() *Snapshot {
 	}
 	if len(s.Verdicts) > 500 {
 		s.Verdicts = s.Verdicts[:500]
+	}
+	s.History = map[string][]VerdictRow{}
+	for _, v := range s.Verdicts {
+		h := s.History[v.RuleHash]
+		if len(h) < 50 {
+			s.History[v.RuleHash] = append(h, v)
+		}
 	}
 
 	for _, h := range order {

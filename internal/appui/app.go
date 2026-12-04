@@ -8,6 +8,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+var (
+	iconOverview = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>`))
+	iconTrials   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`))
+	iconVerdicts = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`))
+)
+
 // verdict colors, shared by the log and the per-rule evidence chips.
 var (
 	colCompliant  = ui.Hex("#3FB950")
@@ -58,9 +64,9 @@ func (a *app) view(c *ui.Context) {
 			if ui.Sidebar(c, &page, func() {
 				open := a.sections["main"]
 				ui.SidebarSection(c, "证据", &open, func() {
-					ui.SidebarItem(c, "overview", nil, "总览")
-					ui.SidebarItem(c, "trials", nil, "试用规则")
-					ui.SidebarItem(c, "verdicts", nil, "裁决记录")
+					ui.SidebarItem(c, "overview", iconOverview, "总览")
+					ui.SidebarItem(c, "trials", iconTrials, "试用规则")
+					ui.SidebarItem(c, "verdicts", iconVerdicts, "裁决记录")
 				})
 				a.sections["main"] = open
 			}).Grow(1).Label("Pages").Changed() {
@@ -165,16 +171,74 @@ func (a *app) trialsView(c *ui.Context) {
 	input.Changed()
 	ui.Divider(c).Padding(8, 0)
 
-	a.list.Selected = &a.chosen
-	a.list.Key = func(i int) any { return rules[shown[i]].Hash }
-	a.list.Label = func(i int) string { return rules[shown[i]].Text }
-	ui.List(c, &a.list, len(shown), func(i int) { a.trialRow(c, rules[shown[i]]) }).Grow(1).Children(func() {
-		if len(shown) == 0 {
-			ui.Text(c, "没有匹配的规则").TextColor(t.TextMuted).Padding(16)
+	if a.chosen >= len(shown) {
+		a.chosen = 0
+	}
+	ui.Row(c).Grow(1).Gap(0).Children(func() {
+		ui.Column(c).Width(400).Shrink(0).Children(func() {
+			a.list.Selected = &a.chosen
+			a.list.Key = func(i int) any { return rules[shown[i]].Hash }
+			a.list.Label = func(i int) string { return rules[shown[i]].Text }
+			ui.List(c, &a.list, len(shown), func(i int) { a.trialRow(c, rules[shown[i]]) }).Grow(1).Children(func() {
+				if len(shown) == 0 {
+					ui.Text(c, "没有匹配的规则").TextColor(t.TextMuted).Padding(16)
+				}
+			})
+			ui.Row(c).Padding(8, 0).Children(func() {
+				ui.Textf(c, "%d / %d 条", len(shown), len(rules)).FontSize(11).TextColor(t.TextMuted)
+			})
+		})
+		ui.Divider(c)
+		if len(shown) > 0 {
+			a.detailView(c, rules[shown[a.chosen]])
 		}
 	})
-	ui.Row(c).Padding(8, 0).Children(func() {
-		ui.Textf(c, "%d / %d 条", len(shown), len(rules)).FontSize(11).TextColor(t.TextMuted)
+}
+
+// detailView is the evidence drill-down for one rule: full text, lifecycle
+// and the verdict timeline the audits have recorded against it.
+func (a *app) detailView(c *ui.Context, r RuleState) {
+	t := c.Theme()
+	ui.Scroll(c).Grow(1).Padding(0, 20).Children(func() {
+		ui.Text(c, "规则全文").FontSize(11).TextColor(t.TextMuted).Padding(16, 0)
+		ui.Text(c, r.Text).FontSize(13)
+		ui.Row(c).Gap(14).Padding(12, 0).Children(func() {
+			ui.Text(c, actionLabel(r.Action)).FontSize(12).TextColor(colAdded)
+			if r.Skill != "" {
+				ui.Text(c, r.Skill).FontSize(12).TextColor(t.TextMuted)
+			}
+		})
+		ui.Row(c).Gap(14).Padding(0, 0).Children(func() {
+			chip := func(label string, n int, col ui.Color) {
+				ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "●").FontSize(10).TextColor(col)
+					ui.Textf(c, "%s %d", label, n).FontSize(12)
+				})
+			}
+			chip("合规", r.Compliant, colCompliant)
+			chip("违规", r.Violated, colViolated)
+			chip("未观测", r.Unobserved, colUnobserved)
+		})
+		ui.Text(c, "裁决时间线").FontSize(11).TextColor(t.TextMuted).Padding(20, 0)
+		hist := a.snap.History[r.Hash]
+		if len(hist) == 0 {
+			ui.Text(c, "还没有裁决记录——轮换尚未覆盖或证据未出现").FontSize(12).TextColor(t.TextMuted).Padding(4, 0)
+		}
+		for _, v := range hist {
+			col := colUnobserved
+			mark := "○"
+			switch v.Verdict {
+			case "compliant":
+				col, mark = colCompliant, "●"
+			case "violated":
+				col, mark = colViolated, "●"
+			}
+			ui.Row(c).Gap(8).Padding(3, 0).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, mark).FontSize(11).TextColor(col)
+				ui.Text(c, strings.TrimSuffix(strings.TrimPrefix(v.TS, "20"), "Z")).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, v.Verdict).FontSize(11).TextColor(col)
+			})
+		}
 	})
 }
 
