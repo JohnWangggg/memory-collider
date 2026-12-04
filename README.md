@@ -142,6 +142,7 @@ python3 -m unittest discover -s phase0 -p "test_*.py" # Phase 0 Python
 python3 phase0/eval_runner.py --mode mock             # 50 例 Golden（Python 侧，离线）
 collider eval                                         # Go 管线跑同一套 50 例（mock，0.01s）
 collider patrol --no-sync --dry-run                   # 巡逻的一次干跑（不发请求、不通知）
+bash scripts/e2e_gui_apply.sh                          # 原生 apply GUI 端到端（本机桌面会话）
 ```
 
 CI 在 macOS / Ubuntu 跑完整测试套件（含 race、govulncheck、JSON contract），并对四个平台交叉编译。**Windows 状态**：CI 保证 Windows 目标可交叉编译；完整测试套件目前在 macOS/Linux 运行，Windows 测试可移植性是已知缺口（主要是 Unix 路径/权限假设），欢迎贡献。
