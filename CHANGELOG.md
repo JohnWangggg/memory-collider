@@ -2,11 +2,30 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
-## Unreleased
+## 0.4.0
+
+规则试用与证据闭环：
+
+- 新增 `collider trial` 生命周期：`classify` / `harvest` / `add` / `adopt` / `status` / `resolve`。additive 规则先进入技能的 trial section，由普通 audit pipeline 测量；autonomy 类规则永不自动采用。
+- `trial adopt` 会从线程元数据推断规则归属项目，无法可靠归属的候选保持未匹配或进入全局 user-preferences 通道；verbose memory 会先蒸馏成单行可测量规则，避免审计哈希与试用账本脱节。
+- 自动处理阈值保持不对称：带原文证据的 violation 可触发 rollback（且有 72 小时试用期下限），promotion 需要跨至少一周的两轮独立 audit 证据。
+- verdict 账本记录线程时间、裁决网关与来源文件；发生在规则采用之前的行为不再能作为 rollback 证据。
+- audit extraction 过滤色值、字体、参数表等非 directive reference bullets，减少不可违反的规则造成的噪声与预算浪费。
+
+巡逻与健康检查：
+
+- `patrol --throttle-hours` 支持“每天触发、按周期自省”的调度模式，错过 weekly 时间点后会在下一次触发自动补跑。
+- audit rotation 统一覆盖技能与项目，安静目标也会记录 visit，不再永久卡在队首。
+- `patrol --health` 增加 instruction-budget 统计与规则重复/合并扫描；`audit --judge` 可为大批量历史扫描指定低成本裁决网关，且账本保留 provenance。
+
+规则版本与溯源：
+
+- 新增私有 shadow-git rulestore：机器造成的规则文件 mutation（trial add/adopt/promote/rollback、collision apply/rollback）都会捕获前后快照与事件；不触碰用户自己的 git 仓库。
+- verdicts 现在能回联到提取规则的文件及其版本历史，文本演化与证据时间线可以对照查询。
 
 原生界面与 agent 读接口：
 
-- `collider ui` 增加 Paper 浅底皮肤（蓝 / 橙 accent）与侧边栏换肤入口，偏好只写 `state/ui_prefs.json`；规则详情保留全文，裁决页支持类别与项目过滤，空状态说明来源。
+- 新增 `collider ui` 原生 GPU 窗口：总览、试用规则和裁决记录；支持 master-detail 钻取、每规则 verdict 时间线、Obsidian 深底与 Paper 浅底皮肤，偏好只写 `state/ui_prefs.json`。
 - `collider apply --gui` 把碰撞复核迁入原生窗口：GUI 与 TUI 使用同一批预渲染 `Item`，只回传 Decision，手写补丁仍会校验 frontmatter 并重算 diff。
 - 新增 `collider mcp` stdio MCP server：`patrol_status`、`trial_rules`、`verdicts_query` 只读；`promote_rule` / `rollback_rule` 必须有人在控制终端输入 `yes` 才会写。
 
@@ -14,6 +33,10 @@
 
 - 启用 `max_remote_cost_usd` 的 remote gateway 缺少 `pricing_per_1m` 时，调用现在 fail-closed；`max_remote_cost_usd: 0` 是明确的 token-only 运营模式。
 - 空 `privacy_spaces` 明确为合法的单 space 部署，不再作为警告反复打印；项目级 first-seen local/remote 闸门不受影响。
+
+发布工程：
+
+- 源码构建与 CI 使用 Go 1.27.4，覆盖标准库 `net/http` 修复；继续提供 macOS/Linux/Windows 交叉编译产物。
 
 ## 0.3.3
 
