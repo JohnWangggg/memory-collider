@@ -584,8 +584,12 @@ func printReport(cmd *cobra.Command, report collide.Report) {
 		fmt.Fprintf(out, "  warn: %s\n", warning)
 	}
 	if report.Usage.Calls > 0 {
-		fmt.Fprintf(out, "\nGateway calls %d (retries %d, repairs %d), tokens in/out %d/%d, cost $%.4f\n",
-			report.Usage.Calls, report.Usage.Retries, report.Usage.Repairs, report.Usage.InTokens, report.Usage.OutTokens, report.Usage.CostUSD)
+		cost := "unknown"
+		if report.Usage.CostKnown {
+			cost = fmt.Sprintf("$%.4f", report.Usage.CostUSD)
+		}
+		fmt.Fprintf(out, "\nGateway calls %d (retries %d, repairs %d), tokens in/out %d/%d, cost %s\n",
+			report.Usage.Calls, report.Usage.Retries, report.Usage.Repairs, report.Usage.InTokens, report.Usage.OutTokens, cost)
 	}
 }
 

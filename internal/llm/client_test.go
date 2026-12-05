@@ -201,4 +201,45 @@ func TestCostBudgetFailsClosedWhenRemotePricingIsMissing(t *testing.T) {
 	if len(seen) != 1 {
 		t.Fatalf("token-only calls = %d, want 1", len(seen))
 	}
+	if tokenOnly.UsageReport().CostKnown {
+		t.Fatal("an unpriced remote gateway must not report its zero dollars as known cost")
+	}
+}
+
+func TestUsageReportMarksPricedRemoteAndLocalCostAsKnown(t *testing.T) {
+	server := stubGateway(t, `{"ok":true}`, nil)
+
+	remote := New("remote", gatewayFor(server, false), nil)
+	if _, err := remote.CompleteJSON(context.Background(), "prompt", `{}`, "default"); err != nil {
+		t.Fatalf("remote call: %v", err)
+	}
+	if !remote.UsageReport().CostKnown || remote.UsageReport().CostUSD == 0 {
+		t.Fatalf("priced remote usage = %+v", remote.UsageReport())
+	}
+
+	local := New("local", gatewayFor(server, true), nil)
+	if _, err := local.CompleteJSON(context.Background(), "prompt", `{}`, "default"); err != nil {
+		t.Fatalf("local call: %v", err)
+	}
+	usage := local.UsageReport()
+	if !usage.CostKnown || usage.CostUSD != 0 {
+		t.Fatalf("local zero cost is known cost, got %+v", usage)
+	}
+}
+
+func TestUsageReportMarksCostUnknownWhenGatewayOmitsMeteredUsage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"ok\":true}"}}]}`))
+	}))
+	t.Cleanup(server.Close)
+
+	remote := New("remote", gatewayFor(server, false), nil)
+	if _, err := remote.CompleteJSON(context.Background(), "prompt", `{}`, "default"); err != nil {
+		t.Fatalf("call: %v", err)
+	}
+	usage := remote.UsageReport()
+	if usage.CostKnown {
+		t.Fatalf("a reply without usage cannot produce a known dollar total: %+v", usage)
+	}
 }

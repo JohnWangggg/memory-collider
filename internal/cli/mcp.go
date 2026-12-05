@@ -356,8 +356,11 @@ func (s *mcpServer) signalSummary() (any, error) {
 		"runs": snap.Patrol.Runs, "high_value_runs": snap.Patrol.HighValueRuns,
 		"collisions": snap.Patrol.Collisions, "recurrences": snap.Patrol.Recurrences,
 		"in_tokens": snap.Patrol.InTokens, "out_tokens": snap.Patrol.OutTokens,
-		"cost_usd": snap.Patrol.CostUSD, "latest_at": snap.Patrol.LatestAt,
-		"report_window": 30,
+		"cost_usd":          snap.Patrol.CostUSD,
+		"cost_known_runs":   snap.Patrol.CostKnownRuns,
+		"cost_unknown_runs": snap.Patrol.CostUnknownRuns,
+		"latest_at":         snap.Patrol.LatestAt,
+		"report_window":     30,
 	}
 	return mcpToolResult(map[string]any{
 		"patrol": patrol,
@@ -368,7 +371,7 @@ func (s *mcpServer) signalSummary() (any, error) {
 		},
 		"verdict_trend":  trend,
 		"skill_hotspots": skills,
-		"cost_note":      "missing cost data is reported as zero rather than estimated",
+		"cost_note":      "cost_usd sums only priced usage; cost_unknown_runs counts reports whose dollar cost must not be treated as zero",
 	})
 }
 

@@ -95,8 +95,8 @@ func TestLoadSnapshotBuildsSignalPanelModel(t *testing.T) {
 	if err := os.MkdirAll(reports, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	highValue := `{"generated_at":"2026-01-02T12:00:00Z","collisions":[{}],"recurrences":[{"skill":"demo"}],"usage":{"in_tokens":1000,"out_tokens":200,"cost_usd":0.02}}`
-	quiet := `{"generated_at":"2026-01-01T12:00:00Z","collisions":[],"recurrences":[],"usage":{"in_tokens":500,"out_tokens":100,"cost_usd":0.01}}`
+	highValue := `{"generated_at":"2026-01-02T12:00:00Z","collisions":[{}],"recurrences":[{"skill":"demo"}],"usage":{"calls":1,"in_tokens":1000,"out_tokens":200,"cost_usd":0.02,"cost_known":true}}`
+	quiet := `{"generated_at":"2026-01-01T12:00:00Z","collisions":[],"recurrences":[],"usage":{"calls":1,"in_tokens":500,"out_tokens":100,"cost_usd":0.01,"cost_known":true}}`
 	if err := os.WriteFile(filepath.Join(reports, "collide-20260102T120000Z.json"), []byte(highValue), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,43 @@ func TestLoadSnapshotBuildsSignalPanelModel(t *testing.T) {
 	if len(snap.Skills) == 0 || snap.Skills[0].Skill != "demo" || snap.Skills[0].Violated != 1 || snap.Skills[0].Recurrences != 1 {
 		t.Fatalf("skills = %+v", snap.Skills)
 	}
-	if snap.Patrol.Runs != 2 || snap.Patrol.HighValueRuns != 1 || snap.Patrol.Collisions != 1 || snap.Patrol.Recurrences != 1 || snap.Patrol.InTokens != 1500 || snap.Patrol.OutTokens != 300 || snap.Patrol.CostUSD != 0.03 || snap.Patrol.LatestAt != "2026-01-02T12:00:00Z" {
+	if snap.Patrol.Runs != 2 || snap.Patrol.HighValueRuns != 1 || snap.Patrol.Collisions != 1 || snap.Patrol.Recurrences != 1 || snap.Patrol.InTokens != 1500 || snap.Patrol.OutTokens != 300 || snap.Patrol.CostUSD != 0.03 || snap.Patrol.CostKnownRuns != 2 || snap.Patrol.CostUnknownRuns != 0 || snap.Patrol.LatestAt != "2026-01-02T12:00:00Z" {
 		t.Fatalf("patrol = %+v", snap.Patrol)
+	}
+}
+
+func TestPatrolSummaryMarksLegacyUnpricedReportsAsUnknownCost(t *testing.T) {
+	home := t.TempDir()
+	reports := filepath.Join(home, "reports")
+	if err := os.MkdirAll(reports, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacy := `{"generated_at":"2026-01-02T12:00:00Z","collisions":[],"usage":{"calls":1,"in_tokens":100,"out_tokens":20,"cost_usd":0}}`
+	empty := `{"generated_at":"2026-01-01T12:00:00Z","collisions":[],"usage":{}}`
+	if err := os.WriteFile(filepath.Join(reports, "collide-20260102T120000Z.json"), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(reports, "collide-20260101T120000Z.json"), []byte(empty), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	patrol := loadPatrolSummary(home)
+	if patrol.CostKnownRuns != 1 || patrol.CostUnknownRuns != 1 {
+		t.Fatalf("legacy called reports must stay unknown while zero-call reports are known zero: %+v", patrol)
+	}
+	if patrolCostLabel(patrol) != "≥$0.0000" {
+		t.Fatalf("mixed cost label = %q", patrolCostLabel(patrol))
+	}
+}
+
+func TestPatrolCostLabelDoesNotPresentUnknownCostAsZero(t *testing.T) {
+	if got := patrolCostLabel(PatrolSummary{Runs: 1, CostUnknownRuns: 1}); got != "未知" {
+		t.Fatalf("unknown-only label = %q", got)
+	}
+	if got := patrolCostLabel(PatrolSummary{Runs: 1, CostKnownRuns: 1, CostUSD: 0.02}); got != "$0.0200" {
+		t.Fatalf("known label = %q", got)
+	}
+	if got := patrolCostLabel(PatrolSummary{}); got != "—" {
+		t.Fatalf("empty label = %q", got)
 	}
 }

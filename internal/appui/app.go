@@ -312,12 +312,16 @@ func (a *app) signalsView(c *ui.Context) {
 			a.statCard(c, "复发", fmt.Sprint(p.Recurrences), colViolated)
 		})
 		ui.Row(c).Gap(10).Padding(8, 0).Children(func() {
-			a.statCard(c, "网关成本", fmt.Sprintf("$%.4f", p.CostUSD), t.Text)
+			a.statCard(c, "网关成本", patrolCostLabel(p), t.Text)
 			a.statCard(c, "输入 tokens", compactNumber(p.InTokens), t.Text)
 			a.statCard(c, "输出 tokens", compactNumber(p.OutTokens), t.Text)
 			a.statCard(c, "最近报告", shortStamp(p.LatestAt), t.Text)
 		})
-		ui.Text(c, "“值得打断”沿用巡逻通知标准：有验证碰撞或复发。报告缺失时成本记为零，而不是猜测。").FontSize(11).TextColor(t.TextMuted).Padding(8, 0)
+		costNote := "“值得打断”沿用巡逻通知标准：有验证碰撞或复发。成本只统计已定价调用，缺 pricing 不按零成本猜测。"
+		if p.CostUnknownRuns > 0 {
+			costNote = fmt.Sprintf("“值得打断”沿用巡逻通知标准：有验证碰撞或复发。%d / %d 次报告成本未知；面板只把已定价部分计入下限。", p.CostUnknownRuns, p.Runs)
+		}
+		ui.Text(c, costNote).FontSize(11).TextColor(t.TextMuted).Padding(8, 0)
 
 		hairline(c)
 		ui.Text(c, "试用漏斗").FontSize(12).TextColor(t.TextMuted).Padding(4, 0)
@@ -406,6 +410,19 @@ func (a *app) skillSignalRow(c *ui.Context, sig SkillSignal) {
 			ui.Text(c, label).FontSize(10).TextColor(t.TextMuted)
 		})
 	})
+}
+
+func patrolCostLabel(p PatrolSummary) string {
+	if p.Runs == 0 {
+		return "—"
+	}
+	if p.CostUnknownRuns == 0 {
+		return fmt.Sprintf("$%.4f", p.CostUSD)
+	}
+	if p.CostKnownRuns == 0 {
+		return "未知"
+	}
+	return fmt.Sprintf("≥$%.4f", p.CostUSD)
 }
 
 func compactNumber(n int) string {

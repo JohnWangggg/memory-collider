@@ -2,6 +2,10 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
+## Unreleased
+
+- 成本透明度修正：碰撞报告新增 `usage.cost_known`。已定价 remote gateway 与本地零成本会明确标记为已知；缺少 `pricing_per_1m` 或 gateway 未返回 metered usage 的 remote 调用不再在终端、Markdown 报告、原生信号面板或 MCP `signal_summary` 中被伪装成 `$0.0000`，而是显示/披露为成本未知，混合窗口只把已定价部分作为下限。
+
 ## 0.5.0
 
 - `collider ui` 新增信号面板：近 30 次碰撞报告的成本、tokens、验证碰撞/复发与“值得打断”次数；试用规则生命周期漏斗；最近七个有证据日期的裁决趋势；按违规、复发与证据量排序的技能热点。窗口仍只读证据账本与报告。
