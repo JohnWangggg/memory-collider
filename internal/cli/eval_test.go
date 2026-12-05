@@ -316,6 +316,90 @@ func TestEvalFixedStage1KeepsExtractionOffTheGateway(t *testing.T) {
 	}
 }
 
+func TestEvalMaxSkillTokensReachesLiveStage2Payload(t *testing.T) {
+	casesRaw, _, err := golden.EmbeddedSet()
+	if err != nil {
+		t.Fatalf("EmbeddedSet: %v", err)
+	}
+	cases, err := golden.ParseCases(casesRaw)
+	if err != nil {
+		t.Fatalf("ParseCases: %v", err)
+	}
+	var positive golden.Case
+	for _, c := range cases {
+		if c.CaseID == "pos_01" {
+			positive = c
+			break
+		}
+	}
+	if positive.CaseID == "" {
+		t.Fatal("pos_01 missing from embedded golden set")
+	}
+
+	var mu sync.Mutex
+	budgets := []float64{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var request struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.Unmarshal(body, &request); err != nil || len(request.Messages) < 2 {
+			t.Errorf("bad completion request: %v\n%s", err, body)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(request.Messages[1].Content), &payload); err != nil {
+			t.Errorf("stage 2 payload is not JSON: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		budget, _ := payload["skill_token_budget"].(float64)
+		mu.Lock()
+		budgets = append(budgets, budget)
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "application/json")
+		reply := map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"content": string(positive.MockStage2)}}},
+			"usage":   map[string]int{"prompt_tokens": 10, "completion_tokens": 5},
+		}
+		if err := json.NewEncoder(w).Encode(reply); err != nil {
+			t.Errorf("encode reply: %v", err)
+		}
+	}))
+	defer server.Close()
+
+	home := setupHome(t)
+	pointGateways(t, home, server.URL+"/v1")
+	out, errOut, err := runCLI(t, "eval", "--live", "--fixed-stage1", "--case", "pos_01", "--max-skill-tokens", "123", "--json")
+	if err == nil || !strings.Contains(err.Error(), "golden gate failed") {
+		t.Fatalf("the tightened skill budget should reject the growing patch: %v\n%s%s", err, out, errOut)
+	}
+	if !strings.Contains(out, "over_budget_growth") {
+		t.Fatalf("report does not show the tightened budget rejection:\n%s", out)
+	}
+	mu.Lock()
+	gotBudgets := append([]float64(nil), budgets...)
+	mu.Unlock()
+	if len(gotBudgets) != 1 || gotBudgets[0] != 123 {
+		t.Fatalf("stage 2 skill_token_budget values = %v, want [123]", gotBudgets)
+	}
+
+	_, _, err = runCLI(t, "eval", "--max-skill-tokens", "-1")
+	if err == nil || !strings.Contains(err.Error(), "--max-skill-tokens") {
+		t.Fatalf("negative max-skill-tokens was not rejected: %v", err)
+	}
+}
+
 func TestEvalLiveObeysTheConfiguredTokenBudget(t *testing.T) {
 	home := setupHome(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
