@@ -74,6 +74,45 @@ func TestPreflightWithACheckpointPricesStage2Only(t *testing.T) {
 	}
 }
 
+// A dry run must not quote a price for a transmission the lock forbids. The
+// dropped clusters leave the bill and the note says how many, because a smaller
+// number with no explanation reads as a cheaper run rather than a quieter one.
+func TestPreflightDropsWithheldClustersFromTheBill(t *testing.T) {
+	known := []Cluster{
+		{ClusterID: "fc_locked", ProjectHint: "/Users/dev/client-work", FrictionCategory: "tool_error_loop", Summary: "loop", Evidences: []Evidence{{ThreadID: "t1", VerbatimQuote: "make: *** [all] Error 2"}}},
+		{ClusterID: "fc_open", ProjectHint: "/Users/dev/oss-work", FrictionCategory: "tool_error_loop", Summary: "loop", Evidences: []Evidence{{ThreadID: "t1", VerbatimQuote: "make: *** [all] Error 2"}}},
+	}
+	opts := Defaults()
+	opts.WithheldProjects = map[string]bool{"/Users/dev/client-work": true}
+	lockedEstimate, err := Preflight(
+		[]trace.Thread{evidenceThread()}, pricedCatalog(), opts, nil,
+		remoteGateway(3, 15), remoteGateway(3, 15), known,
+	)
+	if err != nil {
+		t.Fatalf("Preflight: %v", err)
+	}
+	openEstimate, err := Preflight(
+		[]trace.Thread{evidenceThread()}, pricedCatalog(), Defaults(), nil,
+		remoteGateway(3, 15), remoteGateway(3, 15), known,
+	)
+	if err != nil {
+		t.Fatalf("Preflight: %v", err)
+	}
+	if lockedEstimate.Stage2.InTokens >= openEstimate.Stage2.InTokens {
+		t.Fatalf("the withheld cluster is still on the bill: %d vs %d",
+			lockedEstimate.Stage2.InTokens, openEstimate.Stage2.InTokens)
+	}
+	noted := false
+	for _, note := range lockedEstimate.Notes {
+		if strings.Contains(note, "privacy:") && strings.Contains(note, "1 cluster(s)") {
+			noted = true
+		}
+	}
+	if !noted {
+		t.Fatalf("a smaller bill without a reason reads as a cheaper run: %v", lockedEstimate.Notes)
+	}
+}
+
 func TestPreflightReportsLocalGatewaysAsFree(t *testing.T) {
 	estimate, err := Preflight(
 		[]trace.Thread{evidenceThread()}, pricedCatalog(), Defaults(), nil,

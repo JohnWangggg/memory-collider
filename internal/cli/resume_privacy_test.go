@@ -88,6 +88,75 @@ func TestResumeKeepsAConfirmedLocalProjectsClustersOffTheWire(t *testing.T) {
 	}
 }
 
+// --dry-run exists to say what a run will cost before it spends anything; pricing
+// a cluster the lock keeps home would quote a transmission that will not happen,
+// and the smaller number with no explanation would read as a cheaper run.
+func TestDryRunResumeDoesNotPriceAWithheldCluster(t *testing.T) {
+	home := setupHome(t)
+	remoteConfig(t, home)
+	writeSkill(t, filepath.Join(home, "cache", "bases", "fixture"), "sysdbg")
+	for project, privacy := range map[string]string{
+		"/Users/dev/client-work": "local",
+		"/Users/dev/oss-work":    "remote",
+	} {
+		if _, errOut, err := runCLI(t, "projects", "confirm", project, "--privacy", privacy); err != nil {
+			t.Fatalf("confirm %s: %v (%s)", project, err, errOut)
+		}
+	}
+
+	open := lockedCluster()
+	open["cluster_id"] = "fc_open"
+	open["project_hint"] = "/Users/dev/oss-work"
+	// A twin of the locked cluster attributed to a project that may leave, so the
+	// only difference between the two checkpoints is whether the lock applies.
+	twin := lockedCluster()
+	twin["cluster_id"] = "fc_twin"
+	twin["project_hint"] = "/Users/dev/oss-work"
+	both := filepath.Join(home, "cache", "stage1", "both.json")
+	writeLockedCheckpoint(t, both, []map[string]any{lockedCluster(), open})
+	bothOpen := filepath.Join(home, "cache", "stage1", "both-open.json")
+	writeLockedCheckpoint(t, bothOpen, []map[string]any{twin, open})
+
+	price := func(checkpoint string) map[string]any {
+		out, errOut, err := runCLI(t, "collide", "--from-stage1", checkpoint, "--dry-run", "--json")
+		if err != nil {
+			t.Fatalf("dry run: %v (%s)", err, errOut)
+		}
+		var estimate map[string]any
+		if err := json.Unmarshal([]byte(out), &estimate); err != nil {
+			t.Fatalf("estimate json: %v\n%s", err, out)
+		}
+		return estimate
+	}
+	withLocked := price(both)
+	withoutLocked := price(bothOpen)
+
+	stage2 := func(estimate map[string]any) float64 {
+		if stage, ok := estimate["stage2"].(map[string]any); ok {
+			if tokens, ok := stage["input_tokens"].(float64); ok {
+				return tokens
+			}
+		}
+		return -1
+	}
+	if stage2(withLocked) <= 0 || stage2(withoutLocked) <= 0 {
+		t.Fatalf("stage 2 was not priced: %+v %+v", withLocked, withoutLocked)
+	}
+	if stage2(withLocked) >= stage2(withoutLocked) {
+		t.Fatalf("the withheld cluster is still on the bill: %v vs %v", stage2(withLocked), stage2(withoutLocked))
+	}
+	notes, _ := withLocked["notes"].([]any)
+	noted := false
+	for _, note := range notes {
+		if text, ok := note.(string); ok && strings.Contains(text, "privacy:") && strings.Contains(text, "1 cluster(s)") {
+			noted = true
+		}
+	}
+	if !noted {
+		t.Fatalf("a smaller bill without a reason reads as a cheaper run: %+v", notes)
+	}
+}
+
 // A cluster whose source recorded no working directory leaves the machine just like
 // a named one, so it settles under the unattributed sentinel. Skipping it here left
 // the one gap where a cluster reached a remote engine without ever being confirmed.

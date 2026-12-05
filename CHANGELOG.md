@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider collide --from-stage1 --dry-run` 的估算不再把已扣留的 cluster 算进账单：过滤谓词抽成 `collide.SendableClusters`，恢复路径与 preflight 共用一份，避免两份规则在「人特意锁掉的那条 cluster」上漂移；notes 会写明扣了多少 cluster，因为省掉的费用不解释，会被读成「这轮更便宜」而不是「这轮更安静」。
+
 ## 0.5.12
 
 - `collider collide --from-stage1` 的隐私闸门此前是空的：恢复路径先按 checkpoint 的 `project_hint` 结算项目、再把过滤结果丢掉，而引擎自己会重新读一遍 checkpoint，于是已确认 `local` 项目的 cluster 照样进了远端 Stage 2，报告里也没有任何扣留记录。现在扣留决定以 `collide.Options.WithheldProjects` 传给引擎，由引擎在重载时丢弃并披露：报告 `withheld_local_projects` 增加 `clusters` 计数，warning 明确写出扣留了多少 cluster。顺带修掉同路径的第二个缺口——没有 `project_hint` 的 cluster 原先被结算直接跳过，等于在从未被确认的情况下出境；现在它们与线程一致地归入 `(unattributed threads)` 哨兵键，走同一道首检门。
