@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.8
+
 - stage 2 prompt 删除「Zero-Sum Token Budget」复述段：预算仍由结构化 `local_tokens` / `skill_token_budget` 输入与 gatekeeper 的 `over_budget_growth` 机械执行；fixed-stage1 live ablation 在激活预算的 9 个 case-run 中未测得删除前后的行为差异。
 
 ## 0.5.7
