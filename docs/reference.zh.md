@@ -43,7 +43,7 @@ upstreams:
 collider collide --days 7 --space default          # 轨迹来源：先走 Nowledge Mem MCP，端点不可达降级 nmem CLI
 collider collide --session ~/.claude/projects/<p>/<id>.jsonl
 collider collide --stage1-only                      # 只看摩擦簇
-collider collide --dry-run                          # 只估算：待处理会话数 / Stage 1、2 Token 与费用，不发一个请求
+collider collide --dry-run                          # 只估算：待处理会话数 / Stage 1、2 Token 与费用，不发一个请求；remote 缺 pricing 时费用显示 unknown 而不是 $0
 collider collide --inspect-redaction                # L4 出境前审计：打印 L1/L2 脱敏后真正会发出去的正文
 collider collide --from-stage1 <checkpoint>         # 人工确认后跑 Stage 2（不重读轨迹源，只计 Stage 2 费用）
 collider collide --all                              # 无视水位线重读

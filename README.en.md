@@ -123,7 +123,7 @@ The full invariant list lives in the [reference](docs/reference.en.md#key-invari
 - Runtime logs carry no conversation text or request bodies; the single exception is explicit `--debug-unsafe`, which prints a warning first.
 - `--json` is a contract, not a switch: stdout carries exactly one JSON document, and empty results are `[]`, not a sentence.
 - An unreadable file is a refusal, not an overwrite; `EACCES` must never be treated as "file does not exist".
-- `--dry-run` previews the same plan: it walks the same path and simply never writes.
+- `--dry-run` previews the same plan: it walks the same path and simply never writes; an unpriced remote dollar estimate is shown as `unknown`, not disguised as `$0`.
 
 ## Repository layout
 
