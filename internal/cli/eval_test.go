@@ -338,6 +338,7 @@ func TestEvalMaxSkillTokensReachesLiveStage2Payload(t *testing.T) {
 
 	var mu sync.Mutex
 	budgets := []float64{}
+	localTokensSeen := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -363,8 +364,19 @@ func TestEvalMaxSkillTokensReachesLiveStage2Payload(t *testing.T) {
 			return
 		}
 		budget, _ := payload["skill_token_budget"].(float64)
+		sawLocalTokens := false
+		if skills, ok := payload["skills"].([]any); ok {
+			for _, raw := range skills {
+				if skillView, ok := raw.(map[string]any); ok {
+					if tokens, ok := skillView["local_tokens"].(float64); ok && tokens > 0 {
+						sawLocalTokens = true
+					}
+				}
+			}
+		}
 		mu.Lock()
 		budgets = append(budgets, budget)
+		localTokensSeen = localTokensSeen || sawLocalTokens
 		mu.Unlock()
 
 		w.Header().Set("Content-Type", "application/json")
@@ -396,9 +408,13 @@ func TestEvalMaxSkillTokensReachesLiveStage2Payload(t *testing.T) {
 	}
 	mu.Lock()
 	gotBudgets := append([]float64(nil), budgets...)
+	sawLocalTokens := localTokensSeen
 	mu.Unlock()
 	if len(gotBudgets) != 1 || gotBudgets[0] != 123 {
 		t.Fatalf("stage 2 skill_token_budget values = %v, want [123]", gotBudgets)
+	}
+	if !sawLocalTokens {
+		t.Fatal("stage 2 payload did not expose per-skill local_tokens")
 	}
 
 	_, _, err = runCLI(t, "eval", "--max-skill-tokens", "-1")

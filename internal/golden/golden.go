@@ -378,7 +378,7 @@ type Options struct {
 	FixedStage1 bool
 	// MaxSkillTokens overrides the per-skill always-loaded budget the gatekeeper
 	// and stage-2 payload use. Zero keeps the shipping default; ablation arms can
-	// lower it deliberately so token-budget wording is actually exercised.
+	// lower it deliberately so the structured budget constraint is actually exercised.
 	MaxSkillTokens int
 	// Progress, when set, is called before each case. A live run takes tens of
 	// minutes; without this a user cannot tell a slow gateway from a hang.
