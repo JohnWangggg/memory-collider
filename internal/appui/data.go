@@ -84,6 +84,8 @@ type PatrolSummary struct {
 	InTokens          int
 	OutTokens         int
 	CostUSD           float64
+	CostKnownRuns     int
+	CostUnknownRuns   int
 	LatestAt          string
 	RecurrenceBySkill map[string]int
 }
@@ -358,9 +360,11 @@ func loadPatrolSummary(home string) PatrolSummary {
 		Collisions  []any        `json:"collisions"`
 		Recurrences []recurrence `json:"recurrences"`
 		Usage       struct {
+			Calls     int     `json:"calls"`
 			InTokens  int     `json:"in_tokens"`
 			OutTokens int     `json:"out_tokens"`
 			CostUSD   float64 `json:"cost_usd"`
+			CostKnown bool    `json:"cost_known"`
 		} `json:"usage"`
 	}
 	for i, name := range names {
@@ -378,6 +382,15 @@ func loadPatrolSummary(home string) PatrolSummary {
 		out.InTokens += r.Usage.InTokens
 		out.OutTokens += r.Usage.OutTokens
 		out.CostUSD += r.Usage.CostUSD
+		// Once calls happened, only an explicit cost_known lets the panel treat the
+		// dollar figure as a total; reports from before the field existed stay
+		// unknown rather than free. A zero-call report is neutral evidence: it costs
+		// nothing, but it is not a priced contribution that can form a lower bound.
+		if r.Usage.CostKnown && r.Usage.Calls > 0 {
+			out.CostKnownRuns++
+		} else if r.Usage.Calls > 0 {
+			out.CostUnknownRuns++
+		}
 		if len(r.Collisions)+len(r.Recurrences) > 0 {
 			out.HighValueRuns++
 		}

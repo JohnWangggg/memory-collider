@@ -46,6 +46,9 @@ type Client struct {
 	keyErr error
 	// Usage accumulates across calls so budgets are enforced.
 	Usage Usage
+	// usageMissing records a successful reply that omitted metered usage. Without
+	// those token counts a priced gateway still cannot produce an honest dollar total.
+	usageMissing bool
 	// tracker is the run's allowance ledger. Nil means "no budget configured", which
 	// is unlimited; a nil tracker is also nil-safe on every method, so checkBudget
 	// does not branch on it.
@@ -201,10 +204,14 @@ type Usage struct {
 	InTokens  int     `json:"in_tokens"`
 	OutTokens int     `json:"out_tokens"`
 	CostUSD   float64 `json:"cost_usd"`
-	Retries   int     `json:"retries"`
-	Repairs   int     `json:"repairs"`
-	Truncated int     `json:"truncated"`
-	LastError string  `json:"last_error,omitempty"`
+	// CostKnown says whether CostUSD is a meaningful total rather than the
+	// accidental zero produced by an unpriced remote gateway. Reports written
+	// before this field existed decode it as false, which is the safe reading.
+	CostKnown bool   `json:"cost_known"`
+	Retries   int    `json:"retries"`
+	Repairs   int    `json:"repairs"`
+	Truncated int    `json:"truncated"`
+	LastError string `json:"last_error,omitempty"`
 }
 
 // New builds a client for a named gateway.
@@ -255,7 +262,18 @@ type UsageReporter interface {
 }
 
 // UsageReport returns the accumulated spend of this client.
-func (c *Client) UsageReport() Usage { return c.Usage }
+func (c *Client) UsageReport() Usage {
+	usage := c.Usage
+	// A local gateway honestly costs zero. A remote gateway is honest only when
+	// it carries a price; without one its zero dollar total is missing data, not
+	// evidence of a free call.
+	if c.gateway.IsLocal {
+		usage.CostKnown = usage.Calls > 0
+	} else {
+		usage.CostKnown = usage.Calls > 0 && !c.usageMissing && (c.gateway.PricingPer1M.Input != 0 || c.gateway.PricingPer1M.Output != 0)
+	}
+	return usage
+}
 
 // Stage is one model step. Tests substitute a fake so the pipeline runs offline.
 type Stage interface {
@@ -494,6 +512,9 @@ func (c *Client) do(ctx context.Context, systemPrompt, userPayload string) (repl
 	if err != nil {
 		return replyPayload{}, err
 	}
+	if !reply.usageReported {
+		c.usageMissing = true
+	}
 	c.Usage.InTokens += reply.usage.in
 	c.Usage.OutTokens += reply.usage.out
 	cost := 0.0
@@ -515,9 +536,10 @@ type usageCount struct{ in, out int }
 // the gateway stopped. The stop reason is the difference between "the model wrote
 // prose" and "the model was cut off at max_tokens", and only the gateway knows.
 type replyPayload struct {
-	text         string
-	usage        usageCount
-	finishReason string
+	text          string
+	usage         usageCount
+	usageReported bool
+	finishReason  string
 }
 
 // isTruncated reads the stop reason both providers use for the output cap.
@@ -546,7 +568,7 @@ func parseReply(provider string, raw []byte) (replyPayload, error) {
 				} `json:"message"`
 				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
-			Usage struct {
+			Usage *struct {
 				PromptTokens     int `json:"prompt_tokens"`
 				CompletionTokens int `json:"completion_tokens"`
 			} `json:"usage"`
@@ -557,10 +579,15 @@ func parseReply(provider string, raw []byte) (replyPayload, error) {
 		if len(payload.Choices) == 0 {
 			return replyPayload{}, fmt.Errorf("no choices in reply")
 		}
+		usage := usageCount{}
+		if payload.Usage != nil {
+			usage = usageCount{payload.Usage.PromptTokens, payload.Usage.CompletionTokens}
+		}
 		return replyPayload{
-			text:         payload.Choices[0].Message.Content,
-			usage:        usageCount{payload.Usage.PromptTokens, payload.Usage.CompletionTokens},
-			finishReason: payload.Choices[0].FinishReason,
+			text:          payload.Choices[0].Message.Content,
+			usage:         usage,
+			usageReported: payload.Usage != nil,
+			finishReason:  payload.Choices[0].FinishReason,
 		}, nil
 	case "anthropic_compatible":
 		var payload struct {
@@ -569,7 +596,7 @@ func parseReply(provider string, raw []byte) (replyPayload, error) {
 				Text string `json:"text"`
 			} `json:"content"`
 			StopReason string `json:"stop_reason"`
-			Usage      struct {
+			Usage      *struct {
 				InputTokens  int `json:"input_tokens"`
 				OutputTokens int `json:"output_tokens"`
 			} `json:"usage"`
@@ -586,10 +613,15 @@ func parseReply(provider string, raw []byte) (replyPayload, error) {
 		if sb.Len() == 0 {
 			return replyPayload{}, fmt.Errorf("no text block in reply")
 		}
+		usage := usageCount{}
+		if payload.Usage != nil {
+			usage = usageCount{payload.Usage.InputTokens, payload.Usage.OutputTokens}
+		}
 		return replyPayload{
-			text:         sb.String(),
-			usage:        usageCount{payload.Usage.InputTokens, payload.Usage.OutputTokens},
-			finishReason: payload.StopReason,
+			text:          sb.String(),
+			usage:         usage,
+			usageReported: payload.Usage != nil,
+			finishReason:  payload.StopReason,
 		}, nil
 	default:
 		return replyPayload{}, fmt.Errorf("unsupported provider %q", provider)

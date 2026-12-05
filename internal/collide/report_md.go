@@ -30,7 +30,11 @@ func (r Report) Markdown() string {
 		fmt.Fprintf(&b, "- tokens: %d scanned, %d sent\n", r.TokensScanned, r.TokensSent)
 	}
 	if r.Usage.Calls > 0 {
-		fmt.Fprintf(&b, "- calls: %d (%d in / %d out, $%.4f)", r.Usage.Calls, r.Usage.InTokens, r.Usage.OutTokens, r.Usage.CostUSD)
+		cost := "cost unknown"
+		if r.Usage.CostKnown {
+			cost = fmt.Sprintf("$%.4f", r.Usage.CostUSD)
+		}
+		fmt.Fprintf(&b, "- calls: %d (%d in / %d out, %s)", r.Usage.Calls, r.Usage.InTokens, r.Usage.OutTokens, cost)
 		if r.Usage.Repairs > 0 {
 			fmt.Fprintf(&b, ", %d format repair(s)", r.Usage.Repairs)
 		}

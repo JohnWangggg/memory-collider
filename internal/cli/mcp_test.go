@@ -105,7 +105,7 @@ func TestMCPSignalSummaryReadsAggregates(t *testing.T) {
 	if err := os.MkdirAll(reports, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	report := `{"generated_at":"2026-01-02T01:00:00Z","collisions":[{}],"recurrences":[{"skill":"demo"}],"usage":{"in_tokens":100,"out_tokens":20,"cost_usd":0.01}}`
+	report := `{"generated_at":"2026-01-02T01:00:00Z","collisions":[{}],"recurrences":[{"skill":"demo"}],"usage":{"calls":1,"in_tokens":100,"out_tokens":20,"cost_usd":0.01,"cost_known":true}}`
 	if err := os.WriteFile(filepath.Join(reports, "collide-20260102T010000Z.json"), []byte(report), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +118,9 @@ func TestMCPSignalSummaryReadsAggregates(t *testing.T) {
 	hotspots := payload["skill_hotspots"].([]any)
 	if funnel["active"].(float64) != 1 || patrol["high_value_runs"].(float64) != 1 || patrol["in_tokens"].(float64) != 100 || len(hotspots) != 1 {
 		t.Fatalf("bad signal summary: %#v", payload)
+	}
+	if patrol["cost_known_runs"].(float64) != 1 || patrol["cost_unknown_runs"].(float64) != 0 {
+		t.Fatalf("cost disclosure missing from signal summary: %#v", patrol)
 	}
 }
 

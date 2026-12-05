@@ -1157,12 +1157,18 @@ func (r *Runner) Usage() llm.Usage {
 			}
 		}
 	}
+	measured := false
+	costKnown := true
 	for _, reporter := range sources {
 		usage := reporter.UsageReport()
 		total.Calls += usage.Calls
 		total.InTokens += usage.InTokens
 		total.OutTokens += usage.OutTokens
 		total.CostUSD += usage.CostUSD
+		if usage.Calls > 0 {
+			measured = true
+			costKnown = costKnown && usage.CostKnown
+		}
 		total.Retries += usage.Retries
 		// Repairs counts the calls that had to be told what was wrong. A user reads
 		// it as "the gateway was slow" vs "the model needed teaching", which is why it
@@ -1173,6 +1179,11 @@ func (r *Runner) Usage() llm.Usage {
 			total.LastError = usage.LastError
 		}
 	}
+	// CostUSD is a total only if every metered stage can account for its price.
+	// One unpriced remote stage makes the sum a lower bound at best, so the report
+	// must not present it as the cost of the run. A run with no metered calls did
+	// cost zero, so its empty total is known rather than missing.
+	total.CostKnown = !measured || costKnown
 	return total
 }
 

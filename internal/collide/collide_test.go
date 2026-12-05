@@ -551,11 +551,11 @@ func TestReportCarriesTheSpendFromBothStages(t *testing.T) {
 	// A run that calls two gateways must say so; `calls: 0` hides a bill.
 	stage1 := &meteredStage{
 		reply: `{"clusters":[{"cluster_id":"fc_001","friction_category":"tool_error_loop","summary":"debugging loop","skill_hint":"systematic-debugging","tech_stack":["go"],"evidences":[{"thread_id":"t1","verbatim_quote":"make: *** [all] Error 2"}]}]}`,
-		usage: llm.Usage{Calls: 1, InTokens: 900, OutTokens: 120, CostUSD: 0.004},
+		usage: llm.Usage{Calls: 1, InTokens: 900, OutTokens: 120, CostUSD: 0.004, CostKnown: true},
 	}
 	stage2 := &meteredStage{
 		reply: `{"collisions":[]}`,
-		usage: llm.Usage{Calls: 1, InTokens: 1500, OutTokens: 60, CostUSD: 0.008},
+		usage: llm.Usage{Calls: 1, InTokens: 1500, OutTokens: 60, CostUSD: 0.008, CostKnown: true},
 	}
 	runner := &Runner{Stage1: stage1, Stage2: stage2, Options: Defaults(), Redactor: testEngine(t)}
 	report, err := runner.Run(context.Background(), []trace.Thread{evidenceThread()}, skillCatalog(t), "default", "test-model")
@@ -567,6 +567,26 @@ func TestReportCarriesTheSpendFromBothStages(t *testing.T) {
 	}
 	if math.Abs(report.Usage.CostUSD-0.012) > 1e-9 {
 		t.Fatalf("cost = %v, want 0.012", report.Usage.CostUSD)
+	}
+	if !report.Usage.CostKnown {
+		t.Fatalf("two priced stages must produce a known total: %+v", report.Usage)
+	}
+}
+
+func TestUsageCostIsUnknownWhenAnyMeteredStageCannotPriceItself(t *testing.T) {
+	if !(&Runner{}).Usage().CostKnown {
+		t.Fatal("a run with no metered calls has a known zero cost")
+	}
+	runner := &Runner{reporters: []llm.UsageReporter{
+		&meteredStage{usage: llm.Usage{Calls: 1, InTokens: 100, CostUSD: 0.001, CostKnown: true}},
+		&meteredStage{usage: llm.Usage{Calls: 1, InTokens: 200}},
+	}}
+	usage := runner.Usage()
+	if usage.CostKnown {
+		t.Fatalf("one unpriced stage makes the run total unknown: %+v", usage)
+	}
+	if usage.CostUSD != 0.001 {
+		t.Fatalf("the priced portion must still be disclosed as a lower bound: %+v", usage)
 	}
 }
 
@@ -721,6 +741,9 @@ func TestNewRunnerReportsTheRealSpend(t *testing.T) {
 	}
 	if report.Usage.InTokens == 0 {
 		t.Fatalf("token accounting is lost between the client and the report: %+v", report.Usage)
+	}
+	if !report.Usage.CostKnown {
+		t.Fatalf("two metered local stages must make the zero-dollar cost explicit: %+v", report.Usage)
 	}
 }
 
@@ -974,6 +997,17 @@ func TestWriteReportWritesAMarkdownSiblingOfTheSameRun(t *testing.T) {
 	// runs would show clock noise instead of what changed.
 	if again := report.Markdown(); again != body {
 		t.Fatal("the markdown is not deterministic for the same report")
+	}
+}
+
+func TestReportMarkdownDistinguishesKnownCostFromMissingPricing(t *testing.T) {
+	unknown := Report{Usage: llm.Usage{Calls: 1, InTokens: 100, OutTokens: 20}}.Markdown()
+	if !strings.Contains(unknown, "cost unknown") || strings.Contains(unknown, "$0.0000") {
+		t.Fatalf("unpriced cost must not render as zero dollars:\n%s", unknown)
+	}
+	known := Report{Usage: llm.Usage{Calls: 1, InTokens: 100, OutTokens: 20, CostKnown: true}}.Markdown()
+	if !strings.Contains(known, "$0.0000") {
+		t.Fatalf("a known zero cost may render as zero dollars:\n%s", known)
 	}
 }
 
