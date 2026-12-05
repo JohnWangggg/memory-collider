@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -17,15 +18,17 @@ import (
 
 func newEvalCmd() *cobra.Command {
 	var (
-		only      []string
-		repeat    int
-		casesPath string
-		catalog   string
-		bucket    string
-		limit     int
-		live      bool
-		asJSON    bool
-		bloat     bool
+		only             []string
+		repeat           int
+		casesPath        string
+		catalog          string
+		bucket           string
+		limit            int
+		live             bool
+		asJSON           bool
+		bloat            bool
+		stage1PromptPath string
+		stage2PromptPath string
 	)
 	cmd := &cobra.Command{
 		Use:   "eval",
@@ -39,9 +42,23 @@ func newEvalCmd() *cobra.Command {
 			"separate set on purpose: the frozen fifty are phase0's exit evidence and\n" +
 			"must stay byte-identical, while rule_bloat_prune is a v0.2 collision type\n" +
 			"that needs evidence of its own. --live --bloat is therefore the second\n" +
-			"half of the audit's \"50 cases + 3 bloat cases\" run.",
+			"half of the audit's \"50 cases + 3 bloat cases\" run.\n\n" +
+			"--stage1-prompt/--stage2-prompt replace the embedded system prompts for a live\n" +
+			"ablation arm. They are rejected in mock mode because mock replies never read\n" +
+			"system prompts; the JSON report records each override's sha256 and byte count.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if (stage1PromptPath != "" || stage2PromptPath != "") && !live {
+				return withCode(2, "--stage1-prompt/--stage2-prompt only affect live model calls; mock replies ignore system prompts, so pass --live")
+			}
+			stage1Override, stage1Provenance, err := promptOverride(stage1PromptPath, "stage1")
+			if err != nil {
+				return withCode(2, "%v", err)
+			}
+			stage2Override, stage2Provenance, err := promptOverride(stage2PromptPath, "stage2")
+			if err != nil {
+				return withCode(2, "%v", err)
+			}
 			if bloat && casesPath != "" {
 				return withCode(2, "--bloat replays the embedded rule_bloat_prune set; --cases names a file, so pass only one")
 			}
@@ -96,10 +113,22 @@ func newEvalCmd() *cobra.Command {
 				options = golden.Options{Mode: "live", Stage1: stage1, Stage2: stage2}
 			}
 			options.Repeat = repeat
+			options.Stage1Prompt = stage1Override
+			options.Stage2Prompt = stage2Override
 			options.Progress = evalProgress(cmd, len(cases), asJSON)
 			report, err := golden.Run(cases, base, options)
 			if err != nil {
 				return withCode(1, "%v", err)
+			}
+			provenance := map[string]golden.PromptProvenance{}
+			if stage1Override != nil {
+				provenance["stage1"] = stage1Provenance
+			}
+			if stage2Override != nil {
+				provenance["stage2"] = stage2Provenance
+			}
+			if len(provenance) > 0 {
+				report.PromptOverrides = provenance
 			}
 			if asJSON {
 				raw, err := json.MarshalIndent(report, "", "  ")
@@ -121,8 +150,26 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 0, "only the first N cases")
 	cmd.Flags().IntVar(&repeat, "repeat", 1, "run each case N times and count it only when every run passes")
 	cmd.Flags().BoolVar(&live, "live", false, "let the configured gateways answer instead of the case's mock replies")
+	cmd.Flags().StringVar(&stage1PromptPath, "stage1-prompt", "", "override the embedded stage 1 prompt from a file (requires --live)")
+	cmd.Flags().StringVar(&stage2PromptPath, "stage2-prompt", "", "override the embedded stage 2 prompt from a file (requires --live)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable report")
 	return cmd
+}
+
+// promptOverride reads one ablation arm. The pointer is meaningful even for an
+// empty file: an empty prompt is a valid arm, while a nil pointer means "use the
+// embedded shipping prompt".
+func promptOverride(path, stage string) (*string, golden.PromptProvenance, error) {
+	if path == "" {
+		return nil, golden.PromptProvenance{}, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, golden.PromptProvenance{}, fmt.Errorf("read %s prompt override: %w", stage, err)
+	}
+	text := string(raw)
+	sum := sha256.Sum256(raw)
+	return &text, golden.PromptProvenance{SHA256: fmt.Sprintf("%x", sum), Bytes: len(raw)}, nil
 }
 
 // evalExit mirrors phase0: an exit status that says whether the gate held, so a

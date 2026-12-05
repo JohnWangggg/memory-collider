@@ -1,10 +1,16 @@
 package cli
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/johnwangggg/memory-collider/internal/golden"
@@ -101,6 +107,142 @@ func TestEvalBucketFilterNarrowsTheSet(t *testing.T) {
 	// evidence that silence was proven.
 	if report.Metrics["anti_fluff_silence_rate"] != 1 {
 		t.Fatalf("silence rate = %v", report.Metrics["anti_fluff_silence_rate"])
+	}
+}
+
+func TestEvalPromptOverridesRequireLive(t *testing.T) {
+	prompt := filepath.Join(t.TempDir(), "stage2.md")
+	if err := os.WriteFile(prompt, []byte("ablated"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := runCLI(t, "eval", "--stage2-prompt", prompt)
+	if err == nil || !strings.Contains(err.Error(), "pass --live") {
+		t.Fatalf("mock mode accepted a prompt override: %v", err)
+	}
+	if code := exitCode(err); code != 2 {
+		t.Fatalf("exit code = %d, want 2", code)
+	}
+}
+
+func TestEvalPromptOverrideMissingFileExitsTwo(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.md")
+	_, _, err := runCLI(t, "eval", "--live", "--stage2-prompt", missing)
+	if err == nil || !strings.Contains(err.Error(), "read stage2 prompt override") {
+		t.Fatalf("missing override was not rejected before the run: %v", err)
+	}
+	if code := exitCode(err); code != 2 {
+		t.Fatalf("exit code = %d, want 2", code)
+	}
+}
+
+// The live eval is the only place a prompt ablation can mean anything. This test
+// uses a local OpenAI-compatible stub, so it proves the exact bytes reaching the
+// gateway without spending money or depending on a model's cooperation.
+func TestEvalLiveSendsPromptOverridesAndRecordsTheirHashes(t *testing.T) {
+	casesRaw, _, err := golden.EmbeddedSet()
+	if err != nil {
+		t.Fatalf("EmbeddedSet: %v", err)
+	}
+	cases, err := golden.ParseCases(casesRaw)
+	if err != nil {
+		t.Fatalf("ParseCases: %v", err)
+	}
+	var positive golden.Case
+	for _, c := range cases {
+		if c.CaseID == "pos_01" {
+			positive = c
+			break
+		}
+	}
+	if positive.CaseID == "" {
+		t.Fatal("pos_01 missing from embedded golden set")
+	}
+
+	var mu sync.Mutex
+	var systems []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var request struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.Unmarshal(body, &request); err != nil || len(request.Messages) == 0 {
+			t.Errorf("bad completion request: %v\n%s", err, body)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		systems = append(systems, request.Messages[0].Content)
+		call := len(systems)
+		mu.Unlock()
+
+		content := positive.MockStage1
+		if call == 2 {
+			content = positive.MockStage2
+		}
+		if call > 2 {
+			t.Errorf("unexpected extra completion call %d", call)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		reply := map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"content": string(content)}}},
+			"usage":   map[string]int{"prompt_tokens": 10, "completion_tokens": 5},
+		}
+		if err := json.NewEncoder(w).Encode(reply); err != nil {
+			t.Errorf("encode reply: %v", err)
+		}
+	}))
+	defer server.Close()
+
+	home := setupHome(t)
+	pointGateways(t, home, server.URL+"/v1")
+	dir := t.TempDir()
+	emptyStage1 := filepath.Join(dir, "empty-stage1.md")
+	if err := os.WriteFile(emptyStage1, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stage2Text := "custom collision ablation arm"
+	stage2Path := filepath.Join(dir, "stage2.md")
+	if err := os.WriteFile(stage2Path, []byte(stage2Text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, errOut, err := runCLI(t, "eval", "--live", "--case", "pos_01", "--stage1-prompt", emptyStage1, "--stage2-prompt", stage2Path, "--json")
+	if err != nil {
+		t.Fatalf("live eval with overrides: %v\n%s%s", err, out, errOut)
+	}
+	mu.Lock()
+	gotSystems := append([]string(nil), systems...)
+	mu.Unlock()
+	if len(gotSystems) != 2 {
+		t.Fatalf("completion calls = %d, want 2", len(gotSystems))
+	}
+	if gotSystems[0] != "" {
+		t.Fatalf("empty stage 1 prompt was replaced or padded (%d bytes)", len(gotSystems[0]))
+	}
+	if gotSystems[1] != stage2Text {
+		t.Fatalf("stage 2 prompt = %q, want override", gotSystems[1])
+	}
+
+	var report golden.Report
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("decode report: %v\n%s", err, out)
+	}
+	if report.PromptOverrides["stage1"].Bytes != 0 || report.PromptOverrides["stage1"].SHA256 != fmt.Sprintf("%x", sha256.Sum256(nil)) {
+		t.Fatalf("stage 1 provenance = %+v", report.PromptOverrides["stage1"])
+	}
+	wantStage2SHA := fmt.Sprintf("%x", sha256.Sum256([]byte(stage2Text)))
+	if report.PromptOverrides["stage2"].Bytes != len(stage2Text) || report.PromptOverrides["stage2"].SHA256 != wantStage2SHA {
+		t.Fatalf("stage 2 provenance = %+v", report.PromptOverrides["stage2"])
 	}
 }
 
