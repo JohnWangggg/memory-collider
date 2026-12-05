@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/johnwangggg/memory-collider/internal/appui"
 	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/trial"
@@ -156,6 +157,12 @@ func mcpTools() []map[string]any {
 			"annotations": map[string]any{"readOnlyHint": true},
 		},
 		{
+			"name":        "signal_summary",
+			"description": "Read the same aggregate operating picture as the native signal panel: patrol cost/value, trial funnel, verdict trend and skill hotspots.",
+			"inputSchema": object(nil, map[string]any{}),
+			"annotations": map[string]any{"readOnlyHint": true},
+		},
+		{
 			"name":        "verdicts_query",
 			"description": "Query audit verdict rows, newest first.",
 			"inputSchema": object(nil, map[string]any{
@@ -191,6 +198,8 @@ func (s *mcpServer) callTool(name string, args map[string]any) (any, error) {
 		return s.patrolStatus()
 	case "trial_rules":
 		return s.trialRules(stringArg(args, "status"))
+	case "signal_summary":
+		return s.signalSummary()
 	case "verdicts_query":
 		limit := intArg(args, "limit", 100)
 		return s.verdictsQuery(stringArg(args, "verdict"), stringArg(args, "skill"), stringArg(args, "project"), stringArg(args, "rule_hash"), limit)
@@ -325,6 +334,42 @@ func (s *mcpServer) trialRules(status string) (any, error) {
 		})
 	}
 	return mcpToolResult(map[string]any{"status": status, "count": len(rules), "rules": rules})
+}
+
+func (s *mcpServer) signalSummary() (any, error) {
+	snap := appui.LoadSnapshot(s.home)
+	trend := make([]map[string]any, 0, len(snap.Trend))
+	for _, point := range snap.Trend {
+		trend = append(trend, map[string]any{
+			"day": point.Day, "compliant": point.Compliant, "violated": point.Violated, "unobserved": point.Unobserved,
+		})
+	}
+	skills := make([]map[string]any, 0, len(snap.Skills))
+	for _, sig := range snap.Skills {
+		skills = append(skills, map[string]any{
+			"skill": sig.Skill, "label": sig.Label,
+			"compliant": sig.Compliant, "violated": sig.Violated, "unobserved": sig.Unobserved,
+			"recurrences": sig.Recurrences,
+		})
+	}
+	patrol := map[string]any{
+		"runs": snap.Patrol.Runs, "high_value_runs": snap.Patrol.HighValueRuns,
+		"collisions": snap.Patrol.Collisions, "recurrences": snap.Patrol.Recurrences,
+		"in_tokens": snap.Patrol.InTokens, "out_tokens": snap.Patrol.OutTokens,
+		"cost_usd": snap.Patrol.CostUSD, "latest_at": snap.Patrol.LatestAt,
+		"report_window": 30,
+	}
+	return mcpToolResult(map[string]any{
+		"patrol": patrol,
+		"trial_funnel": map[string]int{
+			"proposed": snap.Funnel.Proposed, "active": snap.Funnel.Active,
+			"promoted": snap.Funnel.Promoted, "rolled_back": snap.Funnel.RolledBack,
+			"rejected": snap.Funnel.Rejected, "distilled": snap.Funnel.Distilled,
+		},
+		"verdict_trend":  trend,
+		"skill_hotspots": skills,
+		"cost_note":      "missing cost data is reported as zero rather than estimated",
+	})
 }
 
 func (s *mcpServer) verdictsQuery(verdict, skillFilter, projectFilter, hash string, limit int) (any, error) {

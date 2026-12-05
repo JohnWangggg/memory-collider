@@ -72,8 +72,8 @@ func TestMCPServerListsToolsAndReadsTrialRules(t *testing.T) {
 		t.Fatalf("bad initialize result: %#v", init)
 	}
 	tools := responses[1]["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 5 {
-		t.Fatalf("want three read tools and two guarded write tools, got %d", len(tools))
+	if len(tools) != 6 {
+		t.Fatalf("want four read tools and two guarded write tools, got %d", len(tools))
 	}
 	payload := mcpTextPayload(t, responses[2])
 	if payload["count"].(float64) != 1 {
@@ -82,6 +82,42 @@ func TestMCPServerListsToolsAndReadsTrialRules(t *testing.T) {
 	rule := payload["rules"].([]any)[0].(map[string]any)
 	if rule["rule_text"] != "verify before writing" || rule["hash"] == "" {
 		t.Fatalf("trial row missing text or hash: %#v", rule)
+	}
+}
+
+func TestMCPSignalSummaryReadsAggregates(t *testing.T) {
+	home := t.TempDir()
+	if err := trial.Append(home, trial.Row{Action: trial.Added, RuleText: "verify before writing", Skill: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(audit.LedgerPath(home)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	row := audit.LedgerRow{TS: "2026-01-02T00:00:00Z", Skill: "demo", RuleHash: trial.Hash("verify before writing"), RuleText: "verify before writing", Verdict: "violated"}
+	raw, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(audit.LedgerPath(home), append(raw, byte('\n')), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reports := filepath.Join(home, "reports")
+	if err := os.MkdirAll(reports, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	report := `{"generated_at":"2026-01-02T01:00:00Z","collisions":[{}],"recurrences":[{"skill":"demo"}],"usage":{"in_tokens":100,"out_tokens":20,"cost_usd":0.01}}`
+	if err := os.WriteFile(filepath.Join(reports, "collide-20260102T010000Z.json"), []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	responses := serveMCPTestRequests(t, home,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"signal_summary","arguments":{}}}`,
+	)
+	payload := mcpTextPayload(t, responses[0])
+	funnel := payload["trial_funnel"].(map[string]any)
+	patrol := payload["patrol"].(map[string]any)
+	hotspots := payload["skill_hotspots"].([]any)
+	if funnel["active"].(float64) != 1 || patrol["high_value_runs"].(float64) != 1 || patrol["in_tokens"].(float64) != 100 || len(hotspots) != 1 {
+		t.Fatalf("bad signal summary: %#v", payload)
 	}
 }
 

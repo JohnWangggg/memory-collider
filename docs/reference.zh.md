@@ -163,7 +163,7 @@ collider patrol --json              # 机器可读（调度器抓输出）
 
 16b. `collider ui` — 原生桌面证据窗口。它重放 `state/trials.jsonl` 与 `state/audit_verdicts.jsonl`：总览、信号面板、试用规则 master-detail、单规则裁决时间线、裁决日志。信号面板另只读扫描最新 30 份 `reports/collide-*.json`，汇总 tokens、成本、验证碰撞、复发与达到通知标准的运行；成本缺失时显示零而不是估算。窗口对证据账本只读；唯一会写的是自己的外观偏好 `state/ui_prefs.json`（Obsidian / Paper 蓝 / Paper 橙）。规则详情保留全文副本，列表行才使用截断摘要；裁决页可按 compliant / violated / unobserved 与项目过滤。
 
-16c. `collider mcp` — stdio MCP server（newline-delimited JSON-RPC）。工具面默认只读：`patrol_status` 读巡逻成功时间、报告库存、轮换访问与最新报告摘要；`trial_rules` 读试用期规则及 compliant / violated / unobserved 证据计数；`verdicts_query` 按 verdict、skill、project、rule_hash 查询裁决（默认最新 100 条，上限 500）。`promote_rule` / `rollback_rule` 复用 `trial resolve` 的同一条写入路径，但每次调用都必须在控制终端由人输入 `yes`；没有 `/dev/tty` 或回答不是精确的 `yes` 就拒绝，agent 不能替人授权。
+16c. `collider mcp` — stdio MCP server（newline-delimited JSON-RPC）。工具面默认只读：`patrol_status` 读巡逻成功时间、报告库存、轮换访问与最新报告摘要；`trial_rules` 读试用期规则及 compliant / violated / unobserved 证据计数；`verdicts_query` 按 verdict、skill、project、rule_hash 查询裁决（默认最新 100 条，上限 500）；`signal_summary` 读与原生信号面板相同的聚合：巡逻成本/价值、试用漏斗、裁决趋势与技能热点。`promote_rule` / `rollback_rule` 复用 `trial resolve` 的同一条写入路径，但每次调用都必须在控制终端由人输入 `yes`；没有 `/dev/tty` 或回答不是精确的 `yes` 就拒绝，agent 不能替人授权。
 
 17. `collider schedule install|status|remove` — 把 `collider patrol` 挂上定时器。macOS 写 `~/Library/LaunchAgents/com.memory-collider.patrol.plist` 并 `launchctl load -w`（launchd 只在登录时扫这一个目录，写到 Memory Collider home 下等于只跑一次就消失）；Windows 先在 `<home>/patrol.cmd` 写一个包装脚本再用 `schtasks /create /tn MemoryColliderPatrol` 挂上（`/tr` 只收一条命令行并用 Windows 自己的引号规则重新解析，带空格的路径会被拆成两个参数，所以 argv 放进 .cmd 里，`cd /d "%~dp0"` 是因为计划任务从 `system32` 起步，日志追加到 `patrol.log`）；Linux 打印一行 `crontab` 而不去改写用户的 crontab。`ProgramArguments` 里全是绝对路径——调度器的 `PATH` 不是你的 shell。
 
