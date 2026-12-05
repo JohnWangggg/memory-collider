@@ -244,6 +244,41 @@ func TestEvalLiveSendsPromptOverridesAndRecordsTheirHashes(t *testing.T) {
 	if report.PromptOverrides["stage2"].Bytes != len(stage2Text) || report.PromptOverrides["stage2"].SHA256 != wantStage2SHA {
 		t.Fatalf("stage 2 provenance = %+v", report.PromptOverrides["stage2"])
 	}
+
+	if report.Usage.Calls != 2 || report.Usage.InTokens != 20 || report.Usage.OutTokens != 10 || !report.Usage.CostKnown {
+		t.Fatalf("report usage = %+v", report.Usage)
+	}
+	if len(report.Results) != 1 || report.Results[0].Usage.Calls != 2 || report.Results[0].Usage.InTokens != 20 {
+		t.Fatalf("case usage missing or wrong: %+v", report.Results)
+	}
+}
+
+func TestEvalLiveObeysTheConfiguredTokenBudget(t *testing.T) {
+	home := setupHome(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("a call reached the gateway after the token budget should have refused it")
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	pointGateways(t, home, server.URL+"/v1")
+
+	path := filepath.Join(home, "config.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	tightened := strings.Replace(string(raw), "max_tokens_per_run: 150000", "max_tokens_per_run: 1", 1)
+	if tightened == string(raw) {
+		t.Fatal("fixture did not find the default token budget")
+	}
+	if err := os.WriteFile(path, []byte(tightened), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	out, errOut, err := runCLI(t, "eval", "--live", "--case", "pos_01", "--json")
+	if err == nil || !strings.Contains(err.Error(), "max_tokens_per_run=1") {
+		t.Fatalf("live eval did not enforce the configured token budget: %v\n%s%s", err, out, errOut)
+	}
 }
 
 func TestEvalRejectsAnUnknownBucket(t *testing.T) {

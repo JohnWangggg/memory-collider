@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/johnwangggg/memory-collider/internal/collide"
+	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/patch"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
@@ -308,12 +309,13 @@ func threadsFor(c Case) []trace.Thread {
 
 // CaseResult is one case's verdict.
 type CaseResult struct {
-	CaseID        string   `json:"case_id"`
-	Bucket        string   `json:"bucket"`
-	Passed        bool     `json:"passed"`
-	Accepted      int      `json:"accepted"`
-	RejectedCount int      `json:"rejected"`
-	Recalled      []string `json:"recalled_skills"`
+	CaseID        string    `json:"case_id"`
+	Bucket        string    `json:"bucket"`
+	Passed        bool      `json:"passed"`
+	Accepted      int       `json:"accepted"`
+	RejectedCount int       `json:"rejected"`
+	Recalled      []string  `json:"recalled_skills"`
+	Usage         llm.Usage `json:"usage"`
 	// Rejected carries "skill: reason" for every candidate the gatekeeper threw
 	// away, on passing cases too: the negative bucket proves silence, and the
 	// reason it was silent is the evidence that the gate worked rather than the
@@ -344,6 +346,7 @@ type Report struct {
 	Metrics         map[string]float64          `json:"metrics"`
 	Thresholds      map[string]float64          `json:"thresholds"`
 	GatePassed      bool                        `json:"phase0_exit_gate_passed"`
+	Usage           llm.Usage                   `json:"usage"`
 	PromptOverrides map[string]PromptProvenance `json:"prompt_overrides,omitempty"`
 	Results         []CaseResult                `json:"results"`
 }
@@ -356,8 +359,8 @@ type Options struct {
 	UseMock bool
 	// Stage1/Stage2 are the fallback used when a case carries no mock reply, so
 	// `collider eval --live` replays the same cases through real gateways.
-	Stage1 collide.StageFunc
-	Stage2 collide.StageFunc
+	Stage1 llm.Stage
+	Stage2 llm.Stage
 	// Repeat runs each case N times and only counts it as passing when every run
 	// passes. A routing alias can answer the same case two different ways; one
 	// sample cannot tell a stable pipeline from a lucky one.
@@ -379,6 +382,9 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 	negTotal, negSilent := 0, 0
 	presTotal, presKept := 0, 0
 	emitted, grounded, patches := 0, 0, 0
+	totalUsage := llm.Usage{CostKnown: true}
+	measuredUsage := false
+	costUnknown := false
 
 	for index, c := range cases {
 		if opts.Progress != nil {
@@ -426,11 +432,14 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			passRuns  int
 			lastLabel []string
 		)
+		caseUsage := llm.Usage{CostKnown: true}
 		for run := 0; run < repeat; run++ {
+			beforeUsage := runner.Usage()
 			raw, err := runner.Run(context.Background(), threadsFor(c), catalog, "default", opts.Mode)
 			if err != nil {
 				return report, fmt.Errorf("%s: %w", c.CaseID, err)
 			}
+			caseUsage = addUsage(caseUsage, usageDelta(beforeUsage, runner.Usage()))
 			result = raw
 			lastLabel = nil
 			for _, accepted := range raw.Accepted {
@@ -465,6 +474,14 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			Recalled:      result.Recalled,
 		}
 		verdict.AcceptedDetails = lastLabel
+		verdict.Usage = caseUsage
+		if caseUsage.Calls > 0 {
+			measuredUsage = true
+			if !caseUsage.CostKnown {
+				costUnknown = true
+			}
+		}
+		totalUsage = addUsage(totalUsage, caseUsage)
 		verdict.Runs = repeat
 		verdict.PassRate = float64(passRuns) / float64(repeat)
 		for _, rejection := range result.Rejected {
@@ -508,6 +525,8 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 		report.Results = append(report.Results, verdict)
 	}
 
+	totalUsage.CostKnown = !measuredUsage || !costUnknown
+	report.Usage = totalUsage
 	report.Counts = map[string]string{
 		"total":        fmt.Sprint(len(report.Results)),
 		"positive":     fmt.Sprintf("%d/%d", posHit, posTotal),
@@ -528,15 +547,49 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 	return report, nil
 }
 
+func usageDelta(before, after llm.Usage) llm.Usage {
+	delta := llm.Usage{
+		Calls:     after.Calls - before.Calls,
+		InTokens:  after.InTokens - before.InTokens,
+		OutTokens: after.OutTokens - before.OutTokens,
+		CostUSD:   after.CostUSD - before.CostUSD,
+		CostKnown: after.CostKnown,
+		Retries:   after.Retries - before.Retries,
+		Repairs:   after.Repairs - before.Repairs,
+		Truncated: after.Truncated - before.Truncated,
+	}
+	if delta.Retries != 0 || delta.Repairs != 0 || delta.Truncated != 0 {
+		delta.LastError = after.LastError
+	}
+	return delta
+}
+
+func addUsage(total, delta llm.Usage) llm.Usage {
+	total.Calls += delta.Calls
+	total.InTokens += delta.InTokens
+	total.OutTokens += delta.OutTokens
+	total.CostUSD += delta.CostUSD
+	total.Retries += delta.Retries
+	total.Repairs += delta.Repairs
+	total.Truncated += delta.Truncated
+	if delta.Calls > 0 {
+		total.CostKnown = total.CostKnown && delta.CostKnown
+	}
+	if delta.LastError != "" {
+		total.LastError = delta.LastError
+	}
+	return total
+}
+
 // mockStage answers with the case's pre-baked reply. That is exactly why mock
 // mode proves plumbing and never model quality.
-func mockStage(next collide.StageFunc, reply json.RawMessage) collide.StageFunc {
+func mockStage(next llm.Stage, reply json.RawMessage) llm.Stage {
 	if len(reply) == 0 {
 		return next
 	}
-	return func(context.Context, string, string, string) (json.RawMessage, error) {
+	return collide.StageFunc(func(context.Context, string, string, string) (json.RawMessage, error) {
 		return reply, nil
-	}
+	})
 }
 
 // preservationVerdict checks that a patch kept what the markers promised.
