@@ -138,3 +138,26 @@ func TestDoctorReportsEachProblemOnce(t *testing.T) {
 		t.Fatalf("the same warning appeared %d time(s):\n%s", count, out)
 	}
 }
+
+// The catalog loaders drop an unparseable skill without a word, so a broken
+// frontmatter reads as "no upstream skills" rather than "one skill is malformed".
+// doctor is where a human is looking, so it names the file and the reason.
+func TestDoctorNamesASkillTheLoaderWouldDrop(t *testing.T) {
+	home := setupHome(t)
+	dir := filepath.Join(home, "canonical", "global", "broken-skill")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	body := "---\nname: broken-skill\ndescription: d\nmetadata:\n  tier: 3\n---\n## Rules\n- x\n"
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	out, _, err := runCLI(t, "doctor")
+	if err != nil {
+		t.Fatalf("doctor must warn, not fail: %v", err)
+	}
+	if !strings.Contains(out, "broken-skill") || !strings.Contains(out, "metadata.tier") {
+		t.Fatalf("doctor must name the skill and the reason it would be dropped:\n%s", out)
+	}
+}
