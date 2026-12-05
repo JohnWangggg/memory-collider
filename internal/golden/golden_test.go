@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/johnwangggg/memory-collider/internal/collide"
 )
 
 func embedded(t *testing.T) ([]Case, map[string]CatalogEntry) {
@@ -250,13 +252,13 @@ func TestRepeatFailsACaseWhoseRunsDisagree(t *testing.T) {
 	// replies keeps the evidence refs and the quotes consistent.
 	empty := json.RawMessage(`{"clusters":[]}`)
 	real := mockStage(nil, only[0].MockStage1)
-	stage1 := func(ctx context.Context, systemPrompt, payload, spaceID string) (json.RawMessage, error) {
+	stage1 := collide.StageFunc(func(ctx context.Context, systemPrompt, payload, spaceID string) (json.RawMessage, error) {
 		calls++
 		if calls%2 == 1 {
 			return empty, nil
 		}
-		return real(ctx, systemPrompt, payload, spaceID)
-	}
+		return real.Call(ctx, systemPrompt, payload, spaceID)
+	})
 	stage2 := mockStage(nil, only[0].MockStage2)
 	report, err := Run(only, catalog, Options{Mode: "probe", Stage1: stage1, Stage2: stage2, Repeat: 2})
 	if err != nil {

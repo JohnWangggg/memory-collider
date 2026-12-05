@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider eval --live` 现在与真实碰撞运行共享同一份跨 stage token/成本预算；JSON 报告新增顶层与逐 case `usage`（calls、输入/输出 tokens、成本、retries/repairs、`cost_known`），live prompt ablation 因而可以同时比较质量与实际消耗。
+
 - 参考手册补齐此前遗漏的命令/flag 拼写索引（含 `--home`、eval/audit/patrol/trial/projects 等新增表面），并新增机械测试：Cobra 命令树中的命令与 flag 如果未出现在中英文参考手册、或 README 指向的参考手册锚点失效，测试会直接失败。
 
 ## 0.5.4

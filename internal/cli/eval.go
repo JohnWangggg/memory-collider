@@ -10,7 +10,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/golden"
 	"github.com/johnwangggg/memory-collider/internal/llm"
@@ -246,7 +245,7 @@ func loadCatalog(catalogPath string) (map[string]golden.CatalogEntry, error) {
 
 // liveStages wires the configured gateways, so `collider eval --live` measures the
 // same path `collider collide` drives.
-func liveStages(cmd *cobra.Command) (collide.StageFunc, collide.StageFunc, error) {
+func liveStages(cmd *cobra.Command) (llm.Stage, llm.Stage, error) {
 	cfg, _, err := loadConfig(cmd)
 	if err != nil {
 		return nil, nil, err
@@ -259,7 +258,16 @@ func liveStages(cmd *cobra.Command) (collide.StageFunc, collide.StageFunc, error
 	if err != nil {
 		return nil, nil, err
 	}
-	return collide.StageFunc(stage1.CompleteJSON), collide.StageFunc(stage2.CompleteJSON), nil
+	// A live eval is a real model run, not a free test harness: it must spend from
+	// the same run-wide allowance `collider collide` gets. Without the shared
+	// tracker the configured token budget silently did not apply here at all.
+	tracker := llm.NewBudgetTracker(llm.Budget{
+		MaxTokensPerRun:  cfg.Routing.Budgets.MaxTokensPerRun,
+		MaxRemoteCostUSD: cfg.Routing.Budgets.MaxRemoteCostUSD,
+	})
+	stage1.SetBudgetTracker(tracker)
+	stage2.SetBudgetTracker(tracker)
+	return stage1, stage2, nil
 }
 
 func gatewayClient(cfg *config.Config, name string) (*llm.Client, error) {
