@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/johnwangggg/memory-collider/internal/collide"
+	"github.com/johnwangggg/memory-collider/internal/compile"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/ledger"
 	"github.com/johnwangggg/memory-collider/internal/mem"
@@ -92,10 +93,27 @@ func runApply(cmd *cobra.Command, args []string) error {
 	if reportPath == "" && len(args) > 0 {
 		reportPath = args[0]
 	}
+	// A filter is an explicit request for specific collisions: finishing an
+	// unrelated compile under it would be exactly the silent widening the filter
+	// semantics exist to prevent.
+	selective := filters.active() || only != "" || onlyID != ""
+
 	// `collider apply latest` is the documented shorthand (设计规格:448) for the newest run.
 	if reportPath == "" || reportPath == "latest" {
 		reportPath, err = newestReport(home)
 		if err != nil {
+			// No report is not a dead end when canonical/ is simply ahead of its
+			// targets — the drift `collider status` prints and blames on this very
+			// command. Finishing it is what the advice promised.
+			if !selective {
+				done, compileErr := compilePending(cmd, cfg, home, dryRun, asJSON)
+				if compileErr != nil {
+					return compileErr
+				}
+				if done {
+					return nil
+				}
+			}
 			return withCode(2, "%v", err)
 		}
 	} else if reportPath, err = resolveReport(home, reportPath); err != nil {
@@ -109,6 +127,18 @@ func runApply(cmd *cobra.Command, args []string) error {
 	// that pipes `collider apply --json` into a parser must not get prose on the day the
 	// report happens to be empty.
 	if len(report.Accepted) == 0 {
+		// The report is empty, but the same drift may still be waiting: status
+		// points here for it, and answering "nothing to apply" would leave the
+		// targets permanently behind canonical/.
+		if !selective {
+			done, compileErr := compilePending(cmd, cfg, home, dryRun, asJSON)
+			if compileErr != nil {
+				return compileErr
+			}
+			if done {
+				return nil
+			}
+		}
 		if asJSON {
 			if err := writeJSON(cmd.OutOrStdout(), map[string]any{
 				"report": reportPath, "dry_run": dryRun, "outcomes": []applyOutcome{},
@@ -688,4 +718,78 @@ func appendApplied(home, stamp string, item collide.Accepted, dest string) error
 		return err
 	}
 	return os.Chmod(path, 0o600)
+}
+
+// pendingCompile plans every canonical skill against its targets and reports the
+// files that are out of date, which is the drift `collider status` prints as
+// "N file(s) to compile; run `collider apply`".
+func pendingCompile(cfg *config.Config, home string) ([]skill.Skill, int, error) {
+	skills, err := managedSkills(home)
+	if err != nil {
+		return nil, 0, err
+	}
+	drift := 0
+	for _, entry := range skills {
+		for _, target := range scopeTargets(cfg, entry.Scope) {
+			plans, planErr := compile.Plan(entry, target)
+			if planErr != nil {
+				// An invalid skill is a refusal `apply` will name when it compiles;
+				// counting it as drift here would also make this a silent failure.
+				return skills, 0, planErr
+			}
+			for _, plan := range plans {
+				if plan.Action != compile.ActionSkip && plan.Action != compile.ActionRefuse {
+					drift++
+				}
+			}
+		}
+	}
+	return skills, drift, nil
+}
+
+// compilePending finishes a compile that never happened: `collider status` tells
+// the user to run `apply` for exactly this drift, and apply used to answer "no
+// reports yet", a dead end whose only exit was re-adopting the skill — which
+// throws away the canonical edit the compile was supposed to publish.
+//
+// It reports whether it did anything, so the caller can keep its own answer when
+// there was no drift to finish.
+func compilePending(cmd *cobra.Command, cfg *config.Config, home string, dryRun, asJSON bool) (bool, error) {
+	skills, drift, err := pendingCompile(cfg, home)
+	if err != nil {
+		return false, withCode(2, "%v", err)
+	}
+	if drift == 0 {
+		return false, nil
+	}
+	tx := newTransaction(home, dryRun)
+	installed, err := installSkills(cfg, skills, tx)
+	if err != nil {
+		return false, withCode(1, "%v", err)
+	}
+	if err := tx.commit(); err != nil {
+		return false, withCode(1, "record the compile: %v", err)
+	}
+	blocked := countRefusedTargets(installed)
+	if asJSON {
+		if err := writeJSON(cmd.OutOrStdout(), map[string]any{
+			"compiled": installed, "dry_run": dryRun,
+		}); err != nil {
+			return true, err
+		}
+	} else {
+		if dryRun {
+			// Nothing was written, so the sentence must not claim it was: a dry run
+			// that reports completed work is how a preview gets mistaken for a fix.
+			fmt.Fprintln(cmd.OutOrStdout(), "nothing to apply: canonical/ is ahead of its targets; this run would finish the pending compile")
+			fmt.Fprintln(cmd.OutOrStdout(), "  dry run: nothing written")
+		} else {
+			fmt.Fprintln(cmd.OutOrStdout(), "nothing to apply: canonical/ was ahead of its targets, so the pending compile was finished")
+		}
+		printInstalled(cmd.OutOrStdout(), installed)
+	}
+	if blocked > 0 {
+		return true, withCode(2, "%d target(s) refused; those targets were left exactly as they were", blocked)
+	}
+	return true, nil
 }

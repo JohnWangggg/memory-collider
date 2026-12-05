@@ -73,7 +73,7 @@ local_sources:
     dir: ~/.omp/agent/sessions
 ```
 
-6. `collider apply [report]` — 写 `canonical/` 并**编译到四个目标端**。写入前重新哈希目标文件：报告生成后有人改过就拒写（退出码 2）。每个被覆盖的文件都先备份，**canonical 与四个目标共用同一个 `history/<stamp>/manifest.json`**——两个 stamp 意味着 `collider rollback` 只能还原一半，而留下的那一半正好是带补丁的。
+6. `collider apply [report]` — 写 `canonical/` 并**编译到四个目标端**。写入前重新哈希目标文件：报告生成后有人改过就拒写（退出码 2）。每个被覆盖的文件都先备份，**canonical 与四个目标共用同一个 `history/<stamp>/manifest.json`**——两个 stamp 意味着 `collider rollback` 只能还原一半，而留下的那一半正好是带补丁的。报告为空、甚至还没有报告，而 `canonical/` 领先于目标端时，`apply` 会把这份待编译收尾并返回 0：`collider status` 里那句 `N file(s) to compile; run `collider apply`` 指的就是它，而在此之前照做只会得到 `no reports yet`。带 `--filter` / `--only` / `--id` 时不这么做——显式选择某一批碰撞，不该顺带编译整棵树。
    交互复核默认是 bubbletea TUI：终端宽度 ≥96 列时自动切**双栏**（左列表、右详情与彩色 diff），列表行用 `· / + / - / ~` 单字符表示 pending/accept/skip/ignore，保证一行一条不换行错位；窄终端退回单栏。`--gui` 改用原生桌面窗口复核：同一个预渲染 `Item`、同一批 accept / skip / ignore / mem / hand-edit 语义，GUI 只展示并回传 Decision；账本、备份与编译仍全部归 `apply` 调用方。
 
 ```bash
