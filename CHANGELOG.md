@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.13
+
 - `collider collide --from-stage1 --dry-run` 的估算不再把已扣留的 cluster 算进账单：过滤谓词抽成 `collide.SendableClusters`，恢复路径与 preflight 共用一份，避免两份规则在「人特意锁掉的那条 cluster」上漂移；notes 会写明扣了多少 cluster，因为省掉的费用不解释，会被读成「这轮更便宜」而不是「这轮更安静」。
 
 ## 0.5.12
