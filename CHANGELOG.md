@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.24
+
 - 原生证据窗口的纯函数补上表驱动测试，顺带修掉两个只有测试才会发现的显示 bug：`trimTo` 按**字节**切，中文规则文本被切在字符中间（`strings.Fields` 先把它变成合法 UTF-8，所以看起来像字体问题）；`compactNumber(999999)` 输出 `1000.0k`，现在会进位成 `1.0M`——没人会手写 1000.0k，读起来就是面板坏了。另外把 `agents_md` 围栏块装不下 `allowed-tools` / `license` / `metadata` / `compatibility` 这件事写进两份手册：那是目标端的形状，不是字段丢了。
 
 ## 0.5.23
