@@ -2,7 +2,7 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
-## Unreleased
+## 0.5.4
 
 - 写入可靠性补强：`bindings.yaml` 与项目隐私注册表不再手写 temp/sync/chmod/rename 副本，而是统一走原子写入助手；AST 门禁现在还会拦截生产代码直接使用 `os.CreateTemp` / `os.Rename` 绕过助手。append-only 证据账本仍是明确例外。
 
