@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider collide --from-stage1` 的隐私闸门此前是空的：恢复路径先按 checkpoint 的 `project_hint` 结算项目、再把过滤结果丢掉，而引擎自己会重新读一遍 checkpoint，于是已确认 `local` 项目的 cluster 照样进了远端 Stage 2，报告里也没有任何扣留记录。现在扣留决定以 `collide.Options.WithheldProjects` 传给引擎，由引擎在重载时丢弃并披露：报告 `withheld_local_projects` 增加 `clusters` 计数，warning 明确写出扣留了多少 cluster。顺带修掉同路径的第二个缺口——没有 `project_hint` 的 cluster 原先被结算直接跳过，等于在从未被确认的情况下出境；现在它们与线程一致地归入 `(unattributed threads)` 哨兵键，走同一道首检门。
+
 ## 0.5.11
 
 - `collider eval` 现在暴露原始 stage 2 提案的可观测性：JSON 报告在每个 case 与每轮 `run_results` 中新增 `proposals` / `destructive_proposals` / `proposal_details`（additive 字段）。proposal 计数来自包装后的 stage 2 原始回复，在 gatekeeper 之前统计；因此一个低置信度的破坏性提案即使只因 `below_confidence_threshold` 被拒（gate 只在没有更早 reason 时才评估破坏性佐证），报告也能看到它是 destructive。destructive 判定复用 gatekeeper 的同一谓词（`collide.IsDestructivePatch`：`delete_block`，或替换后字节变短的 `replace_block`），不另建语义。`rejected_details` 标签同时补上 collision type 与 confidence，格式改为 `skill / type (confidence): reasons`，与 `accepted_details` 一致。pass/fail 与阈值不变。
