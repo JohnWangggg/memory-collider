@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## 0.5.21
+
+- 技能名的校验现在只禁止官方 Agent Skills 规范禁止的东西（`agentskills.io/specification`：「Max 64 characters. Lowercase letters, numbers, and hyphens only. Must not start or end with a hyphen.」）。此前的正则额外要求连字符只出现在字母数字段之间，于是上游一个叫 `my--skill` 的技能能正常同步进快照，却在编译时被判「不是 kebab-case」——拒绝了一个规范允许、所有兼容客户端都能加载的名字。错误文案也改成陈述这条规则，而不是自创的 kebab-case 说法；`namePattern` 的双向测试表把规范原句写在上面。
+
 ## 0.5.20
 
 - `collider status` 的待编译提示不再附带 `collider adopt`：adopt 会把 skill 的源覆盖回 `canonical/`，而那正是这份漂移的内容——照它做会丢改动。现在只提示 `collider apply`，并加了断言「照着这句话执行后，漂移必须消失」。
