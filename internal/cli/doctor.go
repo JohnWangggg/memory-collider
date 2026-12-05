@@ -13,9 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/johnwangggg/memory-collider/internal/compile"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/mem"
 	"github.com/johnwangggg/memory-collider/internal/paths"
+	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/team"
 	"github.com/johnwangggg/memory-collider/internal/trace"
 )
@@ -64,6 +66,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	checks = append(checks, checkGateways(cfg)...)
 	checks = append(checks, checkTools()...)
 	checks = append(checks, checkTraceSources(cfg)...)
+	checks = append(checks, checkSkillFiles(cfg, home)...)
 	checks = append(checks, checkTargets(cfg)...)
 	checks = append(checks, checkTeamManifest(cfg, home)...)
 
@@ -334,6 +337,49 @@ func checkTeamManifest(cfg *config.Config, home string) []checkResult {
 		return []checkResult{{"team", "warn", fmt.Sprintf("%s; %d upstream difference(s), run `collider team pull`", detail, len(drift))}}
 	}
 	return []checkResult{{"team", "ok", detail + ", no drift"}}
+}
+
+// checkSkillFiles reads every SKILL.md this install would compile and names the
+// ones that cannot be parsed.
+//
+// The catalog loaders `continue` on a parse error, so a skill with a broken
+// frontmatter simply disappears: the run reports "skill recall returned nothing",
+// which reads as "no upstream skills" rather than "one skill is malformed". A
+// loader has no writer to warn on, so the diagnosis belongs here, where a human is
+// looking and the path can be named.
+func checkSkillFiles(cfg *config.Config, home string) []checkResult {
+	var out []checkResult
+	roots := []struct {
+		label string
+		root  string
+	}{
+		{"canonical", filepath.Join(home, "canonical")},
+		{"bases", filepath.Join(home, "cache", "bases")},
+	}
+	for _, entry := range roots {
+		matches, err := filepath.Glob(filepath.Join(entry.root, "*", "*", "SKILL.md"))
+		if err != nil {
+			continue
+		}
+		more, _ := filepath.Glob(filepath.Join(entry.root, "*", "*", "*", "SKILL.md"))
+		for _, path := range append(matches, more...) {
+			raw, readErr := os.ReadFile(path)
+			if readErr != nil {
+				out = append(out, checkResult{"skill:" + filepath.Base(filepath.Dir(path)), "warn", path + ": " + readErr.Error()})
+				continue
+			}
+			meta, _, parseErr := skill.Parse(string(raw))
+			if parseErr != nil {
+				// The loader drops this skill without a word; say which one and why.
+				out = append(out, checkResult{"skill:" + filepath.Base(filepath.Dir(path)), "warn", path + ": " + parseErr.Error()})
+				continue
+			}
+			if validateErr := compile.ValidateFrontmatter(skill.Skill{Name: meta.Name, Description: meta.Description, Compatibility: meta.Compatibility}); validateErr != nil {
+				out = append(out, checkResult{"skill:" + filepath.Base(filepath.Dir(path)), "warn", path + ": " + validateErr.Error()})
+			}
+		}
+	}
+	return out
 }
 
 func checkTargets(cfg *config.Config) []checkResult {

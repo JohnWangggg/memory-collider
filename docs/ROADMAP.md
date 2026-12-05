@@ -82,7 +82,7 @@ author why.
   paths in `schedule`, `team` and `mcp` — worth a pass only where a failure would
   be user-visible.
 
-## P2 — catalog loaders drop an unparseable skill without a word
+## P2 — catalog loaders drop an unparseable skill without a word  ✅ shipped 0.5.25
 
 **Finding.** `skill.LoadBases` and the canonical loader `continue` on any `Parse`
 error. A skill with a broken frontmatter (unclosed fence, non-string metadata)
@@ -94,6 +94,12 @@ therefore disappears from the catalog instead of being named, and the run report
 `collider status` / `doctor`, or the loader returns the error and the caller
 decides; whichever is chosen, a test shows the bad skill is named rather than
 silently absent.
+
+**Shipped as a doctor check** (`checkSkillFiles`), because a loader has no writer
+to warn on. On this machine it immediately named a real one: the upstream
+`anthropic-skills` package ships `claude-api` with a 1068-character description,
+over the 1024 limit — a skill `apply` would have refused with no explanation of
+why it was never compiled.
 
 ## Research notes (2026-12-06)
 

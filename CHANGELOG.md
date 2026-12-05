@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider doctor` 新增技能文件检查：catalog 加载器遇到解析失败会静默 `continue`，于是一个 frontmatter 坏掉的技能直接从目录里消失，运行结果只报「skill recall returned nothing」——读起来像「没有上游技能」，而不是「有一个技能格式坏了」。doctor 现在逐个读 `canonical/` 与 `cache/bases/` 下的 SKILL.md，把路径、解析错误或越界字段点名报出来（warn，不影响退出码）。真机第一次跑就抓到上游 `anthropic-skills` 的 `claude-api`：description 1068 字符，超过规范 1024 上限——这正是 `apply` 会拒绝编译却从不解释原因的那种。
+
 ## 0.5.24
 
 - 原生证据窗口的纯函数补上表驱动测试，顺带修掉两个只有测试才会发现的显示 bug：`trimTo` 按**字节**切，中文规则文本被切在字符中间（`strings.Fields` 先把它变成合法 UTF-8，所以看起来像字体问题）；`compactNumber(999999)` 输出 `1000.0k`，现在会进位成 `1.0M`——没人会手写 1000.0k，读起来就是面板坏了。另外把 `agents_md` 围栏块装不下 `allowed-tools` / `license` / `metadata` / `compatibility` 这件事写进两份手册：那是目标端的形状，不是字段丢了。
