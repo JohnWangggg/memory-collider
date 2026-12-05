@@ -66,18 +66,18 @@ author why.
   message that quotes the bound.
 - Skills without those fields still compile (they are optional).
 
-## P2 — documented gaps worth closing when the P-items are done
+## P2 — documented gaps worth closing when the P-items are done  ✅ shipped 0.5.24
 
 - `internal/appui` renders the native evidence window at 39.5% coverage; the pure
-  helpers (`compactNumber`, `shortStamp`, `verdictBar`) are untested. A wrong
-  number in a status panel is a quiet lie.
-- The reference manuals never cite the Agent Skills specification. A conformance
-  section naming the spec URL, plus the two constraints above, belongs next to
-  the compile contract.
-- `agents_md` targets carry only `name` + `description`; `allowed-tools`,
-  `license`, `metadata` and `compatibility` cannot survive into a fenced block.
-  That is a property of the target, not a bug — it should be stated where the
-  fenced-block contract is documented.
+  helpers are untested. A wrong number in a status panel is a quiet lie.
+  ✅ table tests for `trimTo`, `compactNumber`, `shortStamp`, `shortDay`,
+  `actionLabel` — which found `trimTo` slicing **bytes** (a Chinese rule text was
+  cut mid-rune) and `compactNumber` printing `1000.0k` for 999999.
+- The reference manuals never cite the Agent Skills specification.
+  ✅ both manuals link it in the compile contract and state the two bounds.
+- `agents_md` targets carry only `name` + `description`; the other frontmatter
+  fields cannot survive into a fenced block.
+  ✅ stated in both manuals next to the compile contract.
 - `cli` package coverage sits at ~66%. The untested remainder is mostly error
   paths in `schedule`, `team` and `mcp` — worth a pass only where a failure would
   be user-visible.

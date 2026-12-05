@@ -425,8 +425,11 @@ func patrolCostLabel(p PatrolSummary) string {
 	return fmt.Sprintf("≥$%.4f", p.CostUSD)
 }
 
+// compactNumber shortens a count for a stat card. The thresholds round-trip: a
+// value that would read "1000.0k" is promoted to millions instead, because a
+// number nobody would write by hand reads as a bug in the panel.
 func compactNumber(n int) string {
-	if n >= 1000000 {
+	if n >= 999950 {
 		return fmt.Sprintf("%.1fM", float64(n)/1000000)
 	}
 	if n >= 1000 {
@@ -686,10 +689,17 @@ func actionLabel(a string) string {
 	return a
 }
 
+// trimTo collapses whitespace and cuts to at most n runes.
+//
+// It used to slice bytes, so a Chinese rule text was cut mid-rune and the panel
+// rendered a replacement character. `strings.Fields` had already made the string
+// valid UTF-8, which is why the damage looked like a font problem rather than a
+// slicing bug. Runes, not bytes: every label in this window is user text.
 func trimTo(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > n {
-		return s[:n] + "…"
+	runes := []rune(s)
+	if len(runes) > n {
+		return string(runes[:n]) + "…"
 	}
 	return s
 }
