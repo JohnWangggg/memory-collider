@@ -15,6 +15,7 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"github.com/johnwangggg/memory-collider/internal/patch"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 )
 
@@ -422,7 +423,7 @@ func (m *model) edit() tea.Cmd {
 		return nil
 	}
 	path := filepath.Join(dir, "SKILL.md")
-	if err := os.WriteFile(path, []byte(item.Patched), 0o600); err != nil {
+	if err := paths.WriteSecretFile(path, []byte(item.Patched)); err != nil {
 		item.Warnings = append(item.Warnings, "editor: "+err.Error())
 		os.RemoveAll(dir)
 		return nil

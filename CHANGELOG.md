@@ -2,6 +2,10 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
+## Unreleased
+
+- 写入可靠性修正：状态文件、试用规则文件、UI 偏好、巡逻旋转状态、上游快照、贡献产物与 shadow rulestore 现在都统一经过同一个原子写入助手；新增 AST 级测试门禁，生产代码绕过 `paths.WriteFile` / `WriteSecretFile` 直接使用 `os.WriteFile` 会在测试中失败。仓库根部的过期 `AGENTS.md` 规则已移除，避免 agent 继续复制与实际代码无关的旧锚点约定。
+
 ## 0.5.2
 
 - dry-run 成本透明度修正：`collider collide --dry-run` 的分阶段估算新增 `cost_known`。缺少 `pricing_per_1m` 的 remote stage 不再把美元估算显示成 `$0.0000`，而是在文本表中标为 `unknown` 并在 notes 中点名；本地网关与“不会发送任何请求”的运行仍是明确的已知零成本。

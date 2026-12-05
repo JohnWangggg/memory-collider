@@ -16,6 +16,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/rulever"
 	"github.com/johnwangggg/memory-collider/internal/trial"
@@ -289,7 +290,7 @@ func newTrialAdoptCmd() *cobra.Command {
 					continue
 				}
 				_ = rulever.Capture(home, target)
-				if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
+				if err := paths.WriteFile(target, []byte(body), 0o644); err != nil {
 					failed = append(failed, fmt.Sprintf("%s: %v", hash, err))
 					continue
 				}

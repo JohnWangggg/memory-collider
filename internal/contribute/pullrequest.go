@@ -8,6 +8,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // Plan says where a contribution travels: which checkout carries the commit, in
@@ -173,7 +175,7 @@ func Commit(entry Entry, plan Plan) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(target, []byte(entry.Patched), 0o644); err != nil {
+	if err := paths.WriteFile(target, []byte(entry.Patched), 0o644); err != nil {
 		return err
 	}
 	relative := filepath.Join(plan.Subdir, "SKILL.md")

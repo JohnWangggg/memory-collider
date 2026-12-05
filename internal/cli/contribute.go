@@ -306,15 +306,11 @@ func contributionStamp() string {
 	return nowStamp()
 }
 
-// writePublicFile writes a 0644 file through a temp name so a partial write
-// never leaves a truncated pull request behind.
+// writePublicFile keeps contribution directories shareable while the file bytes
+// themselves go through the same atomic writer as every other artifact.
 func writePublicFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return paths.WriteFile(path, data, 0o644)
 }

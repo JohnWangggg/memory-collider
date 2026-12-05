@@ -11,6 +11,7 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/collide"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/rulever"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
@@ -41,7 +42,7 @@ func resolveTrialRule(home string, row trial.Row, action string) error {
 			body = strings.TrimRight(body, "\n") + "\n\n" + bullet + "\n"
 		}
 	}
-	if err := os.WriteFile(row.Skill, []byte(body), 0o644); err != nil {
+	if err := paths.WriteFile(row.Skill, []byte(body), 0o644); err != nil {
 		return err
 	}
 	return rulever.Record(home, row.Skill, action, row.RuleText)

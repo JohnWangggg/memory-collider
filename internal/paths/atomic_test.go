@@ -2,6 +2,9 @@ package paths
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -142,5 +145,59 @@ func TestAConcurrentReaderNeverSeesAHalfFile(t *testing.T) {
 
 	if reason, ok := problem.Load().(string); ok && reason != "" {
 		t.Fatalf("the write is not atomic: %s", reason)
+	}
+}
+
+// Production files must not bypass the atomic writer. This test is the lint:
+// the invariant used to live only in contributor prose, which meant direct
+// os.WriteFile calls kept reappearing in state and target writes.
+func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
+	root := filepath.Clean(filepath.Join("..", ".."))
+	var offenders []string
+	for _, subdir := range []string{"cmd", "internal"} {
+		base := filepath.Join(root, subdir)
+		err := filepath.WalkDir(base, func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+				return nil
+			}
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			osNames := map[string]bool{}
+			for _, imported := range file.Imports {
+				if strings.Trim(imported.Path.Value, "\"") != "os" {
+					continue
+				}
+				name := "os"
+				if imported.Name != nil {
+					name = imported.Name.Name
+				}
+				osNames[name] = true
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				call, ok := node.(*ast.SelectorExpr)
+				if !ok || call.Sel.Name != "WriteFile" {
+					return true
+				}
+				ident, ok := call.X.(*ast.Ident)
+				if ok && osNames[ident.Name] {
+					pos := fset.Position(call.Pos())
+					offenders = append(offenders, fmt.Sprintf("%s:%d", path, pos.Line))
+				}
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("scan %s: %v", base, err)
+		}
+	}
+	if len(offenders) != 0 {
+		t.Fatalf("production writes must use paths.WriteFile/WriteSecretFile; direct os.WriteFile at: %s", strings.Join(offenders, ", "))
 	}
 }
