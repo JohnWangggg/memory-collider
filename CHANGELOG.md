@@ -2,6 +2,10 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
+## Unreleased
+
+- `collider eval` 新增 prompt ablation 入口：`--stage1-prompt <file>` 与 `--stage2-prompt <file>` 可在 `--live` 运行时替换嵌入系统提示词，用于测量某段提示词是否真的影响结果。空文件是合法的“无提示词”对照组。两个 flag 在 mock 模式下会被拒绝（退出码 2），因为 mock 回复本来就不读 system prompt；JSON 报告记录每个覆盖提示词的 SHA-256 与字节数，避免消融实验结果无法回溯。
+
 ## 0.5.3
 
 - 写入可靠性修正：状态文件、试用规则文件、UI 偏好、巡逻旋转状态、上游快照、贡献产物与 shadow rulestore 现在都统一经过同一个原子写入助手；新增 AST 级测试门禁，生产代码绕过 `paths.WriteFile` / `WriteSecretFile` 直接使用 `os.WriteFile` 会在测试中失败。仓库根部的过期 `AGENTS.md` 规则已移除，避免 agent 继续复制与实际代码无关的旧锚点约定。

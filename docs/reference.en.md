@@ -112,12 +112,16 @@ collider outcome --json
 
 12. `collider eval` — re-run phase0's 50-case Golden set with this binary, checking the five exit red lines. Without `--live` each case answers with its own bundled `mock_stage1/mock_stage2`, measuring the pipeline rather than the model; `--live` switches to the gateway from the delivery config, verifying "does it still hold when the local/remote model is swapped". A live run takes ten-plus minutes, so progress is printed case-by-case as `[i/N] <case_id>` to stderr (suppressed under `--json` or redirection, to avoid polluting machine-readable output). The case set is compiled into the binary (`internal/golden/data/`); `--cases` can audit an updated set or run the 3 cases of the sixth collision type. **The Go pipeline must match phase0 case by case**: the test `TestEmbeddedSetMatchesPhase0` fails outright when the copy drifts from `phase0/evals/`.
 
+`--stage1-prompt <file>` / `--stage2-prompt <file>` are the live prompt-ablation entry points: they replace the system prompt for this run only, without rewriting the embedded prompts or any skill file. Because mock replies never read the system prompt, either flag without `--live` is rejected with exit code 2 rather than producing evidence-shaped noise. An empty file is a valid control arm meaning "no system prompt"; in a `--json` report, `prompt_overrides` records each override's SHA-256 and byte count, never its local path.
+
 ```bash
 collider eval                       # mock: 0.01s, all five red lines green
 collider eval --live                                         # text report; per-case [i/N] to stderr in the terminal
 collider eval --live --json > report.json                    # machine-readable report (progress silent with --json)
 collider eval --case pos_01,pos_03                        # reproduce specific cases (locate model variance)
 collider eval --live --repeat 3 --case pos_02             # run one case 3 times, all must pass (quantify gateway jitter)
+collider eval --live --stage2-prompt variants/stage2-no-examples.md --repeat 3 --json \
+  > ablation-stage2.json                                  # prompt ablation; the report records prompt sha256/bytes
 collider eval --bucket preservation
 collider eval --cases internal/golden/data/bloat_cases.json   # the 3 cases of the sixth collision type
 ```

@@ -330,14 +330,22 @@ type CaseResult struct {
 	Note     string  `json:"note,omitempty"`
 }
 
+// PromptProvenance identifies the exact prompt text an ablation run used without
+// putting local file paths into the machine-readable report.
+type PromptProvenance struct {
+	SHA256 string `json:"sha256"`
+	Bytes  int    `json:"bytes"`
+}
+
 // Report is the golden run.
 type Report struct {
-	Mode       string             `json:"mode"`
-	Counts     map[string]string  `json:"cases"`
-	Metrics    map[string]float64 `json:"metrics"`
-	Thresholds map[string]float64 `json:"thresholds"`
-	GatePassed bool               `json:"phase0_exit_gate_passed"`
-	Results    []CaseResult       `json:"results"`
+	Mode            string                      `json:"mode"`
+	Counts          map[string]string           `json:"cases"`
+	Metrics         map[string]float64          `json:"metrics"`
+	Thresholds      map[string]float64          `json:"thresholds"`
+	GatePassed      bool                        `json:"phase0_exit_gate_passed"`
+	PromptOverrides map[string]PromptProvenance `json:"prompt_overrides,omitempty"`
+	Results         []CaseResult                `json:"results"`
 }
 
 // Options shape a run.
@@ -354,6 +362,11 @@ type Options struct {
 	// passes. A routing alias can answer the same case two different ways; one
 	// sample cannot tell a stable pipeline from a lucky one.
 	Repeat int
+	// Stage1Prompt/Stage2Prompt are prompt ablation arms. They only matter when
+	// the stage functions are real gateways; mock replies intentionally ignore
+	// system prompts because they measure plumbing, not wording.
+	Stage1Prompt *string
+	Stage2Prompt *string
 	// Progress, when set, is called before each case. A live run takes tens of
 	// minutes; without this a user cannot tell a slow gateway from a hang.
 	Progress func(done, total int, caseID string)
@@ -388,8 +401,10 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			return Report{}, fmt.Errorf("golden redactor: %w", engineErr)
 		}
 		runner := collide.Runner{
-			Stage1: stage1,
-			Stage2: stage2,
+			Stage1:       stage1,
+			Stage2:       stage2,
+			Stage1Prompt: opts.Stage1Prompt,
+			Stage2Prompt: opts.Stage2Prompt,
 			// The eval path is the same pipeline `collider collide` drives, so it gets
 			// the same mandatory L1 engine: a nil redactor is a branch that sends
 			// text unmasked, and no entry point may have one.

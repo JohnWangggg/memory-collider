@@ -113,12 +113,16 @@ collider outcome --json
 
 12. `collider eval` — 用本二进制重跑 phase0 的 50 例 Golden 集，复核五条准出红线。不加 `--live` 时每个用例用它自带的 `mock_stage1/mock_stage2` 作答，量的是管线而不是模型；`--live` 换成交付配置里的网关作答，用来验证"换了本地/远程模型还守不守得住"；live 全程要十几分钟，因此在终端里逐例往 stderr 打 `[i/N] <case_id>`（`--json` 或重定向时不打，避免污染机器可读输出）。用例集已编进二进制（`internal/golden/data/`），`--cases` 可审计更新的集合或跑第六类碰撞的 3 例。**Go 管线必须与 phase0 逐条一致**：测试 `TestEmbeddedSetMatchesPhase0` 在副本与 `phase0/evals/` 漂移时直接失败。
 
+`--stage1-prompt <file>` / `--stage2-prompt <file>` 是 live prompt ablation 入口：它们只替换本次运行的系统提示词，不改写嵌入提示词或技能文件。因为 mock 回复不读取 system prompt，两个 flag 不带 `--live` 会直接以退出码 2 拒绝，避免产生“看起来跑了其实什么都没测”的假证据。空文件是合法对照组，表示无系统提示词；`--json` 报告中的 `prompt_overrides` 会记录每个覆盖提示词的 SHA-256 与字节数，不记录本地路径。
+
 ```bash
 collider eval                       # mock：0.01s，五条红线全绿
 collider eval --live                                         # 文本报告；终端里逐例打 [i/N] 到 stderr
 collider eval --live --json > report.json                    # 机器可读报告（--json 时进度静默）
 collider eval --case pos_01,pos_03                        # 复现某几条（定位模型波动）
 collider eval --live --repeat 3 --case pos_02             # 同一用例跑 3 次，全过才算过（量化网关抖动）
+collider eval --live --stage2-prompt variants/stage2-no-examples.md --repeat 3 --json \
+  > ablation-stage2.json                                  # prompt ablation；报告记录提示词 sha256/bytes
 collider eval --bucket preservation
 collider eval --cases internal/golden/data/bloat_cases.json   # 第六类碰撞的 3 例
 ```
