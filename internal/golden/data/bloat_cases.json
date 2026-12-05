@@ -70,7 +70,7 @@
           {
             "index": 2,
             "role": "user",
-            "content": "先看日志再动手"
+            "content": "别再猜了，先读失败输出再改"
           }
         ]
       }
@@ -108,7 +108,7 @@
               ],
               "timestamp": "",
               "tool_error_count": 1,
-              "verbatim_quote": "先看日志再动手"
+              "verbatim_quote": "别再猜了，先读失败输出再改"
             }
           ]
         }
@@ -227,7 +227,7 @@
           {
             "index": 2,
             "role": "user",
-            "content": "同一段复现指令念了三遍，别再重复了"
+            "content": "别再猜了，复现步骤压成一条就够"
           }
         ]
       }
@@ -266,7 +266,7 @@
               ],
               "timestamp": "",
               "tool_error_count": 1,
-              "verbatim_quote": "同一段复现指令念了三遍，别再重复了"
+              "verbatim_quote": "别再猜了，复现步骤压成一条就够"
             }
           ]
         }

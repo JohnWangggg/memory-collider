@@ -59,6 +59,9 @@ func TestEvalJSONCarriesTheGateAndCounts(t *testing.T) {
 		if result.Bucket == "positive" && result.Accepted > 0 && len(result.AcceptedDetails) == 0 {
 			t.Fatalf("%s accepted %d collision(s) but reported no label", result.CaseID, result.Accepted)
 		}
+		if len(result.RunResults) != 1 || result.RunResults[0].Run != 1 {
+			t.Fatalf("%s run_results = %+v, want the single sample preserved", result.CaseID, result.RunResults)
+		}
 		if len(result.AcceptedDetails) > 0 {
 			labelled++
 		}
