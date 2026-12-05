@@ -565,7 +565,7 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			} else if unstable {
 				verdict.Note = fmt.Sprintf("unstable: %d/%d run(s) passed", passRuns, repeat)
 			} else {
-				verdict.Note = fmt.Sprintf("Expected silence [], got %d collisions", len(result.Accepted))
+				verdict.Note = fmt.Sprintf("Expected silence [], got %d accepted collision(s) across %d run(s); see run_results", acceptedTotal, repeat)
 			}
 		case "positive":
 			posTotal++
@@ -574,8 +574,8 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			} else if unstable {
 				verdict.Note = fmt.Sprintf("unstable: %d/%d run(s) passed the expected label", passRuns, repeat)
 			} else {
-				verdict.Note = fmt.Sprintf("Expected (%s, %s), got %s (rejected=%s)",
-					c.Expected.SkillName, c.Expected.CollisionType, pairs(result.Accepted), rejectedReasons(result.Rejected))
+				verdict.Note = fmt.Sprintf("Expected (%s, %s), no run matched across %d run(s); last run got %s (rejected=%s); see run_results",
+					c.Expected.SkillName, c.Expected.CollisionType, repeat, pairs(result.Accepted), rejectedReasons(result.Rejected))
 			}
 		case "preservation":
 			presTotal++
@@ -585,7 +585,7 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			} else if unstable {
 				verdict.Note = fmt.Sprintf("unstable: %d/%d run(s) kept the preserve block", passRuns, repeat)
 			} else {
-				verdict.Note = note
+				verdict.Note = "last run: " + note + "; see run_results"
 			}
 		default:
 			return report, fmt.Errorf("%s: unknown bucket %q", c.CaseID, c.Bucket)

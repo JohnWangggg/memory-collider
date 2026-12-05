@@ -353,6 +353,41 @@ func TestRepeatConsistentFailureIsNotCalledUnstable(t *testing.T) {
 	}
 }
 
+// A consistent failure note must not pretend the last empty run was the only
+// evidence. When an earlier run emitted the wrong collision, the note has to
+// point at the per-run sequence rather than collapsing to that final silence.
+func TestRepeatFailureNotePointsAtRunResults(t *testing.T) {
+	cases, catalog := embedded(t)
+	var c Case
+	for _, candidate := range cases {
+		if candidate.CaseID == "pos_01" {
+			c = candidate
+		}
+	}
+	c.Expected.CollisionType = "not_the_mock_type"
+	stage1 := mockStage(nil, c.MockStage1)
+	realStage2 := mockStage(nil, c.MockStage2)
+	calls := 0
+	stage2 := collide.StageFunc(func(ctx context.Context, systemPrompt, payload, spaceID string) (json.RawMessage, error) {
+		calls++
+		if calls == 1 {
+			return realStage2.Call(ctx, systemPrompt, payload, spaceID)
+		}
+		return json.RawMessage(`{"collisions":[]}`), nil
+	})
+	report, err := Run([]Case{c}, catalog, Options{Mode: "probe", Stage1: stage1, Stage2: stage2, Repeat: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := report.Results[0]
+	if result.PassRate != 0 || result.Accepted != 1 {
+		t.Fatalf("pass rate/accepted = %v/%d, want consistent failure with one wrong emission", result.PassRate, result.Accepted)
+	}
+	if !strings.Contains(result.Note, "across 2 run(s)") || !strings.Contains(result.Note, "see run_results") {
+		t.Fatalf("note collapsed repeated evidence into the last run: %q", result.Note)
+	}
+}
+
 // An adopt_upstream case describes a skill with no base and no local copy: the
 // upstream body is the only text the patch can be written against. Dropping it
 // made every such case arrive as an empty document, which no gatekeeper can
