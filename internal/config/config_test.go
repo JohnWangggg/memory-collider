@@ -300,3 +300,36 @@ func TestValidateAcceptsEmptyPrivacySpacesAsSingleSpaceMode(t *testing.T) {
 		t.Fatalf("an empty privacy space list is explicit single-space mode, not a warning: %v", cfg.Validate())
 	}
 }
+
+// LoopbackURL is what decides whether a literal api_key is a warning or a
+// failure, so its answer is a security decision. It had no test of its own —
+// only the two callers exercised it incidentally — and `collider doctor` used to
+// carry a second copy of exactly this logic.
+func TestLoopbackURLCountsOnlyExactLoopbackHosts(t *testing.T) {
+	loopback := []string{
+		"http://localhost:11434/v1",
+		"http://127.0.0.1:3425/v1",
+		"http://[::1]:8080/v1",
+		"https://something.localhost/v1",
+	}
+	for _, raw := range loopback {
+		if !LoopbackURL(raw) {
+			t.Fatalf("%s must count as loopback", raw)
+		}
+	}
+	// A host that merely resolves to loopback, or a loopback address inside a
+	// longer name, is not something a string check can prove: treating it as local
+	// would let a literal key through on a gateway that may forward it.
+	offMachine := []string{
+		"https://api.example.com/v1",
+		"http://10.0.0.5:8080/v1",
+		"http://127.0.0.1.evil.example.com/v1",
+		"not a url at all",
+		"",
+	}
+	for _, raw := range offMachine {
+		if LoopbackURL(raw) {
+			t.Fatalf("%q must not count as loopback", raw)
+		}
+	}
+}

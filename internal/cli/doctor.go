@@ -111,32 +111,17 @@ func checkGateways(cfg *config.Config) []checkResult {
 			out = append(out, checkResult{field, "fail", "remote gateway has no api_key"})
 			continue
 		}
-		// A loopback endpoint is the one place a literal key cannot leak: it
-		// authenticates to a process on this machine and never travels further.
-		// Local-first gateways (ollama, magpie, litellm) are the common case, and
-		// failing them for a placeholder key would train every one of their users
-		// to export a dummy secret for no reason. It is still worth a warn, not
-		// silence: a forwarding proxy can pass the header upstream, and the user
-		// should be the one who knows theirs does not.
-		if loopbackGateway(gw.BaseURL) {
-			out = append(out, checkResult{field, "warn", "literal key on a loopback gateway: fine only if it does not forward the header upstream"})
+		// A loopback endpoint is the one place a literal key cannot leak, so it is a
+		// warning rather than a failure — and config.Validate() already emits that
+		// warning under the precise field name (gateways.<name>.api_key). Repeating
+		// it here under the coarser gateway name double-counted every warning in the
+		// summary line, which is the first thing a user reads.
+		if config.LoopbackURL(gw.BaseURL) {
 			continue
 		}
 		out = append(out, checkResult{field, "fail", "literal key in config: use ${ENV_VAR} instead"})
 	}
 	return out
-}
-
-// loopbackGateway reports whether the base_url points at this machine. Only the
-// exact loopback forms count: a hostname that merely resolves to one is user
-// configuration, not something a string check can prove.
-func loopbackGateway(baseURL string) bool {
-	parsed, err := url.Parse(baseURL)
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(parsed.Hostname())
-	return host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasSuffix(host, ".localhost")
 }
 
 // probeLocalGateway dials the socket only: doctor must never spend tokens, and a

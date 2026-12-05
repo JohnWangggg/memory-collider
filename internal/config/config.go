@@ -416,7 +416,7 @@ func (c *Config) Validate() []Problem {
 		case envRefPattern.MatchString(gw.APIKey):
 		case gw.APIKey == "":
 			add(SeverityError, field+".api_key", "remote gateway needs ${ENV_VAR}")
-		case loopbackURL(gw.BaseURL):
+		case LoopbackURL(gw.BaseURL):
 			// A key for a process on this machine cannot leak past it. Warn rather
 			// than fail: a forwarding proxy could pass the header upstream, and the
 			// user should know that is the assumption they are making.
@@ -636,10 +636,14 @@ func ExpandPathIn(path, root string) string {
 // ErrNoConfig is returned when no config exists yet.
 var ErrNoConfig = errors.New("config not found: run `collider init` first")
 
-// loopbackURL reports whether the URL host is exactly a loopback form. Hosts
+// LoopbackURL reports whether the URL host is exactly a loopback form. Hosts
 // that merely resolve to loopback are user configuration a string check cannot
 // prove, so they do not count.
-func loopbackURL(rawURL string) bool {
+//
+// It is exported because `collider doctor` asks the same question and used to
+// keep its own copy: two implementations of one security predicate drift on the
+// first edit that lands in only one of them.
+func LoopbackURL(rawURL string) bool {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return false
