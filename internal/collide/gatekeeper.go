@@ -315,13 +315,13 @@ func corroborationThreads(index *clusterIndex, candidate Candidate) map[string]b
 	return threads
 }
 
-// removalWithoutHarmEvidence implements the harm/non-compliance split: evidence
-// that the skill was never loaded cannot justify removing its body text, because
-// text the agent never read cannot have caused the friction. skill_not_triggered
-// is the one airtight category — verification_skipped can still mean the rule was
-// read and buried, so it is not in this set. The gate fires only when every
-// categorized cluster says it: mixed evidence is a judgment call for the reviewer,
-// not for a string comparison.
+// removalWithoutHarmEvidence implements the harm/non-compliance split where the
+// category is airtight: text the agent never read cannot have caused friction, and
+// a still-present rule being violated is evidence that it failed to steer behavior,
+// not evidence that the rule itself is harmful. verification_skipped can still mean
+// the rule was read and buried, so it is not in this set. The gate fires only when
+// every categorized cluster says it: mixed evidence is a judgment call for the
+// reviewer, not for a string comparison.
 func removalWithoutHarmEvidence(index *clusterIndex, candidate Candidate) string {
 	if !destructivePatch(candidate.PatchOps) {
 		return ""
@@ -336,8 +336,13 @@ func removalWithoutHarmEvidence(index *clusterIndex, candidate Candidate) string
 			categories[category] = true
 		}
 	}
-	if len(categories) == 1 && categories["skill_not_triggered"] {
-		return "removal_needs_harm_evidence:skill_not_triggered"
+	if len(categories) == 1 {
+		if categories["skill_not_triggered"] {
+			return "removal_needs_harm_evidence:skill_not_triggered"
+		}
+		if categories["rule_violated"] {
+			return "removal_needs_harm_evidence:rule_violated"
+		}
 	}
 	return ""
 }

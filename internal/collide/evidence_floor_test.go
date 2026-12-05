@@ -126,6 +126,26 @@ func TestRemovalNeedsHarmEvidence(t *testing.T) {
 	}
 }
 
+// TestRuleViolationIsNotRemovalEvidence closes the non-compliance half of the
+// harm split that is mechanically decidable: an audit may prove that a still-present
+// rule was violated, but non-compliance argues for strengthening the rule, never
+// for deleting it. Mixed evidence stays a human judgment call, as with
+// skill_not_triggered.
+func TestRuleViolationIsNotRemovalEvidence(t *testing.T) {
+	entry := floorEntry(t)
+	gate := floorGate(t, entry, "rule_violated")
+	_, rejected, _ := gate.Verify([]Candidate{deleteCandidate()})
+	if len(rejected) != 1 || !hasPrefixReason(rejected[0].Reasons, "removal_needs_harm_evidence:rule_violated") {
+		t.Fatalf("violation evidence alone must not justify removal: %+v", rejected)
+	}
+
+	strengthening := deleteCandidate()
+	strengthening.PatchOps = []patch.Op{{Op: "replace_block", Search: "- Reproduce the failure before changing code.", Replace: "- Reproduce the failure before changing code; never skip this rule even when the fix looks obvious."}}
+	if accepted, rejected, _ := gate.Verify([]Candidate{strengthening}); len(accepted) != 1 || len(rejected) != 0 {
+		t.Fatalf("violation evidence supports strengthening the rule: accepted=%+v rejected=%+v", accepted, rejected)
+	}
+}
+
 // TestOverBudgetGrowthIsZeroSum is the budget half of the bloat problem: a budget
 // that only ever gets more permissive is not a budget, so a skill already over it
 // may shrink or stay but may not grow.
