@@ -1,0 +1,121 @@
+# Roadmap and work backlog
+
+This file is the operating record for the autonomous work loop: what is known,
+what is next, and what "done" means. Every block below carries an acceptance
+criterion that a test can fail.
+
+- Last state: **v0.5.20**, 943 tests, worktree clean, `make check` green.
+- Loop contract: pick the highest open item, implement, verify, ship a release,
+  tick it here with the version that carried it. Never tick an item whose
+  acceptance criterion was not actually measured.
+
+## Where the project stands
+
+The pipeline, privacy gate, eval harness and release chain are in good shape:
+the resume path's privacy gate is closed (0.5.12), the dry-run bill no longer
+prices withheld clusters (0.5.13), a privacy decision cannot be discarded
+silently (0.5.14), `doctor` reports each problem once (0.5.15), every `--json`
+command has a contract case (0.5.16), the MCP surface is pinned (0.5.17), a
+zero exit code reads as `NOTE:` not `ERROR:` (0.5.18), and `apply` finishes the
+compile `status` blames it for (0.5.19, 0.5.20).
+
+What is left is mostly **interoperability with the published Agent Skills
+specification** and a handful of thin spots that no test covers yet.
+
+## P0 — a spec-valid skill name is refused
+
+**Finding.** The official Agent Skills specification (agentskills.io/specification)
+constrains `name` to "Max 64 characters. Lowercase letters, numbers, and hyphens
+only. Must not start or end with a hyphen." `internal/compile` uses
+`^[a-z0-9]+(-[a-z0-9]+)*$`, which additionally forbids consecutive hyphens, so an
+upstream skill called `my--skill` snapshots fine and then fails to compile with
+"must be kebab-case" — a refusal of a name the ecosystem accepts.
+
+**Acceptance.**
+- `ValidateFrontmatter` accepts `my--skill` and still refuses `-foo`, `foo-`,
+  `Foo`, `foo_bar`, and a 65-character name.
+- A test names the specification text it implements, so the rule cannot drift
+  back without arguing with the quote.
+
+## P1 — MCP protocol version is pinned to a superseded revision
+
+**Finding.** `collider mcp` always answers `protocolVersion: "2024-11-05"`. The
+current specification is `2025-06-18`; clients that require a newer revision
+either downgrade or refuse. MCP's lifecycle says the server answers with a
+version it supports and the client decides whether to continue.
+
+**Acceptance.**
+- `initialize` echoes the client's requested version when it is one this server
+  implements, and otherwise answers the newest version it implements.
+- Supported set is explicit in code with a test that every advertised version is
+  actually served, and that an unknown future request falls back rather than
+  failing the handshake.
+
+## P1 — the specification's other frontmatter bounds are unenforced
+
+**Finding.** The spec caps `compatibility` at 500 characters and types `metadata`
+as a map of string to string. Collider validates only `name` and `description`,
+so it can compile a skill other clients will reject, and it will never tell the
+author why.
+
+**Acceptance.**
+- Over-long `compatibility` and non-string `metadata` values are refused with a
+  message that quotes the bound.
+- Skills without those fields still compile (they are optional).
+
+## P2 — documented gaps worth closing when the P-items are done
+
+- `internal/appui` renders the native evidence window at 39.5% coverage; the pure
+  helpers (`compactNumber`, `shortStamp`, `verdictBar`) are untested. A wrong
+  number in a status panel is a quiet lie.
+- The reference manuals never cite the Agent Skills specification. A conformance
+  section naming the spec URL, plus the two constraints above, belongs next to
+  the compile contract.
+- `agents_md` targets carry only `name` + `description`; `allowed-tools`,
+  `license`, `metadata` and `compatibility` cannot survive into a fenced block.
+  That is a property of the target, not a bug — it should be stated where the
+  fenced-block contract is documented.
+- `cli` package coverage sits at ~66%. The untested remainder is mostly error
+  paths in `schedule`, `team` and `mcp` — worth a pass only where a failure would
+  be user-visible.
+
+## Research notes (2026-12-06)
+
+- **Agent Skills is a standard now.** Anthropic published the format on
+  2025-12-18; by March 2026 OpenAI, Microsoft, JetBrains, Cursor, Gemini CLI,
+  Goose and 25+ others shipped compatible clients. Any skill this tool compiles
+  must satisfy the published frontmatter rules, not our recollection of them.
+  Source: [specification](https://agentskills.io/specification.md),
+  [index](https://agentskills.io/llms.txt).
+- **MCP lifecycle.** `initialize` negotiates a protocol version; the server
+  answers with what it supports, the client decides. Version strings live in the
+  specification, not in the server's defaults.
+  Source: [lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle.md).
+- **Prior art, and where this tool differs.** `vercel-labs/skills` owns discovery
+  and installation; `backpass` treats AGENTS.md as weights and transcripts as a
+  loss signal; `skilldrift` files an issue per drifted skill; Driftproof tests
+  skills against prompts. None of them own the *lifecycle*: subscribe upstream →
+  compile to many targets → collide with real friction → gate → roll back. That
+  is this project's claim, and the eval harness is what makes it auditable.
+
+## How a loop turn works
+
+1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
+   assume the tree is where this file says it is.
+2. Take the first open block above (P0, then P1s, then P2s).
+3. Verify the finding still reproduces before fixing it. A stale backlog item is
+   worth deleting, not implementing.
+4. Fix + test; reverse-verify by re-introducing the defect and watching the test
+   fail.
+5. `make check` equivalents: `make fmt vet test race`, `collider eval`,
+   phase0 unittest, `make cross`, `scripts/check_public_hygiene.sh`,
+   `git diff --check` (clear `TMPDIR` — a TMPDIR under `/Users` trips
+   `TestProjectFilterDoesNotTreatATitleAsADirectory`).
+6. PR → CI → squash merge → release PR → `make release VERSION=x.y.z`.
+7. Tick the block here with the shipped version, and record anything learned.
+
+## Definition of done
+
+All P0 and P1 blocks ticked with a shipped version, worktree clean, latest tag
+equal to HEAD, `make check` green, and every remaining P2 either ticked or
+explicitly marked *not doing* with the reason.
