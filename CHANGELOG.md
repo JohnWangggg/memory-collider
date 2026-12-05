@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.20
+
 - `collider status` 的待编译提示不再附带 `collider adopt`：adopt 会把 skill 的源覆盖回 `canonical/`，而那正是这份漂移的内容——照它做会丢改动。现在只提示 `collider apply`，并加了断言「照着这句话执行后，漂移必须消失」。
 
 ## 0.5.19
