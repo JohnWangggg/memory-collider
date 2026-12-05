@@ -192,9 +192,6 @@ func (r *Registry) Save() error {
 	if !r.dirty {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(r.path), 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", filepath.Dir(r.path), err)
-	}
 	file := struct {
 		Version  string  `json:"version"`
 		Projects []Entry `json:"projects"`
@@ -204,27 +201,10 @@ func (r *Registry) Save() error {
 		return err
 	}
 	raw = append(raw, '\n')
-	temp, err := os.CreateTemp(filepath.Dir(r.path), ".known_projects-*")
-	if err != nil {
-		return err
+	if err := paths.WriteSecretFile(r.path, raw); err != nil {
+		return fmt.Errorf("write %s: %w", r.path, err)
 	}
-	name := temp.Name()
-	defer os.Remove(name)
-	if _, err := temp.Write(raw); err != nil {
-		temp.Close()
-		return err
-	}
-	if err := temp.Sync(); err != nil {
-		temp.Close()
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(name, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(name, r.path)
+	return nil
 }
 
 // Settle is the whole first-seen policy in one call: it decides each project, refuses

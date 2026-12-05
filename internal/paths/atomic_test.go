@@ -150,7 +150,9 @@ func TestAConcurrentReaderNeverSeesAHalfFile(t *testing.T) {
 
 // Production files must not bypass the atomic writer. This test is the lint:
 // the invariant used to live only in contributor prose, which meant direct
-// os.WriteFile calls kept reappearing in state and target writes.
+// writes and hand-rolled temp/sync/rename copies kept reappearing in state and
+// target writes. Append-only ledgers are intentionally outside this lint: they
+// never replace a file a reader can observe half-written.
 func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
 	root := filepath.Clean(filepath.Join("..", ".."))
 	var offenders []string
@@ -161,6 +163,11 @@ func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
 				return walkErr
 			}
 			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+				return nil
+			}
+			// atomic.go is the implementation of the helper being enforced; every
+			// other production file is a caller, not an exception.
+			if filepath.Clean(path) == filepath.Join(root, "internal", "paths", "atomic.go") {
 				return nil
 			}
 			fset := token.NewFileSet()
@@ -179,15 +186,16 @@ func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
 				}
 				osNames[name] = true
 			}
+			blocked := map[string]bool{"WriteFile": true, "CreateTemp": true, "Rename": true}
 			ast.Inspect(file, func(node ast.Node) bool {
 				call, ok := node.(*ast.SelectorExpr)
-				if !ok || call.Sel.Name != "WriteFile" {
+				if !ok || !blocked[call.Sel.Name] {
 					return true
 				}
 				ident, ok := call.X.(*ast.Ident)
 				if ok && osNames[ident.Name] {
 					pos := fset.Position(call.Pos())
-					offenders = append(offenders, fmt.Sprintf("%s:%d", path, pos.Line))
+					offenders = append(offenders, fmt.Sprintf("%s:%d os.%s", path, pos.Line, call.Sel.Name))
 				}
 				return true
 			})
@@ -198,6 +206,6 @@ func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
 		}
 	}
 	if len(offenders) != 0 {
-		t.Fatalf("production writes must use paths.WriteFile/WriteSecretFile; direct os.WriteFile at: %s", strings.Join(offenders, ", "))
+		t.Fatalf("production writes must use paths.WriteFile/WriteSecretFile; direct write primitives at: %s", strings.Join(offenders, ", "))
 	}
 }
