@@ -233,6 +233,14 @@ func destructivePatch(ops []patch.Op) bool {
 	return false
 }
 
+// IsDestructivePatch is the exported view of destructivePatch. The golden eval
+// counts destructive proposals before the gate runs, and an observability
+// counter that re-implemented the rule could drift from the verdict the gate
+// actually hands down — so the eval reads the same predicate the gatekeeper does.
+func IsDestructivePatch(ops []patch.Op) bool {
+	return destructivePatch(ops)
+}
+
 // containsUnobservedRule is the structural half of the audit exception: the
 // removed bytes must contain the rule text the ledger remembers. The comparison
 // is the ledger's own whitespace normalization, because audits extract bullet

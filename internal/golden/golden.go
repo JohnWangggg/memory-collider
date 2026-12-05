@@ -319,6 +319,17 @@ type RunResult struct {
 	Usage           llm.Usage `json:"usage"`
 	RejectedDetails []string  `json:"rejected_details,omitempty"`
 	AcceptedDetails []string  `json:"accepted_details,omitempty"`
+	// Proposals counts every collision Stage 2 returned, before the gatekeeper
+	// dropped any. The gate evaluates destructive corroboration only when no
+	// earlier reason fired, so a low-confidence destructive proposal surfaces as
+	// a bare below_confidence_threshold — without this counter the raw
+	// destructiveness is invisible to anyone reading the report.
+	Proposals int `json:"proposals,omitempty"`
+	// DestructiveProposals counts raw proposals whose patch ops remove existing
+	// rule text (delete_block, or replace_block shrinking its search text), using
+	// the gatekeeper's own predicate collide.IsDestructivePatch.
+	DestructiveProposals int      `json:"destructive_proposals,omitempty"`
+	ProposalDetails      []string `json:"proposal_details,omitempty"`
 }
 
 // CaseResult is one case's verdict.
@@ -339,6 +350,11 @@ type CaseResult struct {
 	// pipeline actually emitted. A failing case that accepted one collision looks
 	// identical to a passing one in the counts; the label is the difference.
 	AcceptedDetails []string `json:"accepted_details,omitempty"`
+	// Proposals/DestructiveProposals/ProposalDetails aggregate every run's raw
+	// Stage 2 output, the same way the accepted/rejected counts above do.
+	Proposals            int      `json:"proposals,omitempty"`
+	DestructiveProposals int      `json:"destructive_proposals,omitempty"`
+	ProposalDetails      []string `json:"proposal_details,omitempty"`
 	// Runs and PassRate only differ from 1 when --repeat asked for more than one
 	// sample; a case counts as passing only when every run passed. Counts and
 	// detail labels above aggregate every run, while RunResults preserves each
@@ -435,6 +451,12 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 		if stage1 == nil || stage2 == nil {
 			return report, fmt.Errorf("%s: no stage configured", c.CaseID)
 		}
+		// Observing stage 2 before the gatekeeper runs is what makes raw proposal
+		// behavior visible: the gate evaluates destructive corroboration only when
+		// no earlier reason fired, so wrapping the stage (mock or live) is the one
+		// place every reply — and every collision it carries — can be counted.
+		probe := &stage2Probe{inner: stage2}
+		stage2 = probe
 		engine, engineErr := redact.New(redact.Options{EntropyEnabled: true, EntropyThreshold: redact.DefaultEntropyThreshold})
 		if engineErr != nil {
 			return Report{}, fmt.Errorf("golden redactor: %w", engineErr)
@@ -468,16 +490,21 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			rejectedTotal  int
 			acceptedLabels []string
 			rejectedLabels []string
+			proposalsTotal int
+			destructTotal  int
+			proposalLabels []string
 			recalledUnion  []string
 			recalledSeen   = map[string]bool{}
 		)
 		caseUsage := llm.Usage{CostKnown: true}
 		for run := 0; run < repeat; run++ {
 			beforeUsage := runner.Usage()
+			seen := len(probe.proposals)
 			raw, err := runner.Run(context.Background(), threadsFor(c), catalog, "default", opts.Mode)
 			if err != nil {
 				return report, fmt.Errorf("%s: %w", c.CaseID, err)
 			}
+			runProposals := probe.since(seen)
 			delta := usageDelta(beforeUsage, runner.Usage())
 			caseUsage = addUsage(caseUsage, delta)
 			result = raw
@@ -488,27 +515,35 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			}
 			var runRejectedLabels []string
 			for _, rejection := range raw.Rejected {
-				runRejectedLabels = append(runRejectedLabels, rejection.SkillName+": "+strings.Join(rejection.Reasons, ", "))
+				runRejectedLabels = append(runRejectedLabels, fmt.Sprintf("%s / %s (%.2f): %s",
+					rejection.SkillName, rejection.CollisionType, rejection.Confidence, strings.Join(rejection.Reasons, ", ")))
 			}
+			runProposalLabels, runDestructive := describeProposals(runProposals)
 			passed := casePasses(c, catalog, raw)
 			if passed {
 				passRuns++
 			}
 			runResults = append(runResults, RunResult{
-				Run:             run + 1,
-				Passed:          passed,
-				Accepted:        len(raw.Accepted),
-				RejectedCount:   len(raw.Rejected),
-				Recalled:        raw.Recalled,
-				Usage:           delta,
-				RejectedDetails: runRejectedLabels,
-				AcceptedDetails: runAcceptedLabels,
+				Run:                  run + 1,
+				Passed:               passed,
+				Accepted:             len(raw.Accepted),
+				RejectedCount:        len(raw.Rejected),
+				Recalled:             raw.Recalled,
+				Usage:                delta,
+				RejectedDetails:      runRejectedLabels,
+				AcceptedDetails:      runAcceptedLabels,
+				Proposals:            len(runProposals),
+				DestructiveProposals: runDestructive,
+				ProposalDetails:      runProposalLabels,
 			})
 
 			acceptedTotal += len(raw.Accepted)
 			rejectedTotal += len(raw.Rejected)
 			acceptedLabels = append(acceptedLabels, runAcceptedLabels...)
 			rejectedLabels = append(rejectedLabels, runRejectedLabels...)
+			proposalsTotal += len(runProposals)
+			destructTotal += runDestructive
+			proposalLabels = append(proposalLabels, runProposalLabels...)
 			for _, name := range raw.Recalled {
 				if !recalledSeen[name] {
 					recalledSeen[name] = true
@@ -545,6 +580,9 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 		}
 		verdict.AcceptedDetails = acceptedLabels
 		verdict.RejectedDetails = rejectedLabels
+		verdict.Proposals = proposalsTotal
+		verdict.DestructiveProposals = destructTotal
+		verdict.ProposalDetails = proposalLabels
 		verdict.Usage = caseUsage
 		if caseUsage.Calls > 0 {
 			measuredUsage = true
@@ -658,6 +696,67 @@ func mockStage(next llm.Stage, reply json.RawMessage) llm.Stage {
 	return collide.StageFunc(func(context.Context, string, string, string) (json.RawMessage, error) {
 		return reply, nil
 	})
+}
+
+// stage2Probe wraps the Stage 2 the pipeline would use — mock, live, or the
+// fixed-stage1 hybrid — and records every collision each reply carries, so the
+// eval can count raw proposals before the gatekeeper drops any. A reply that
+// fails to parse is left to the pipeline's own error path; the probe never
+// turns its own parsing into a verdict.
+type stage2Probe struct {
+	inner     llm.Stage
+	proposals []collide.Candidate
+}
+
+func (p *stage2Probe) Call(ctx context.Context, systemPrompt, userPayload, spaceID string) (json.RawMessage, error) {
+	reply, err := p.inner.Call(ctx, systemPrompt, userPayload, spaceID)
+	if err == nil {
+		var parsed struct {
+			Collisions []collide.Candidate `json:"collisions"`
+		}
+		if json.Unmarshal(reply, &parsed) == nil {
+			p.proposals = append(p.proposals, parsed.Collisions...)
+		}
+	}
+	return reply, err
+}
+
+// since returns the proposals observed after the given prefix length, which is
+// how one probe across a repeated case hands each run only its own replies.
+func (p *stage2Probe) since(seen int) []collide.Candidate {
+	if seen >= len(p.proposals) {
+		return nil
+	}
+	return p.proposals[seen:]
+}
+
+// UsageReport keeps the wrapped stage's spend visible. collide.Runner.Usage
+// discovers reporters by type-asserting the stages it holds, so a wrapper that
+// stopped implementing llm.UsageReporter would silently zero every live eval's
+// token and cost totals.
+func (p *stage2Probe) UsageReport() llm.Usage {
+	if reporter, ok := p.inner.(llm.UsageReporter); ok {
+		return reporter.UsageReport()
+	}
+	return llm.Usage{CostKnown: true}
+}
+
+// proposalLabels renders "skill / collision_type (confidence)" for every raw
+// proposal — the accepted_details shape, so a reviewer scans one vocabulary —
+// marking destructive ones, and counts how many were destructive. The marker
+// rides the label because the gatekeeper's own rejection reason may never name
+// destructiveness (a low-confidence destructive proposal is rejected as
+// below_confidence_threshold only); the count field keeps it machine-readable.
+func describeProposals(proposals []collide.Candidate) (labels []string, destructive int) {
+	for _, item := range proposals {
+		label := fmt.Sprintf("%s / %s (%.2f)", item.SkillName, item.CollisionType, item.Confidence)
+		if collide.IsDestructivePatch(item.PatchOps) {
+			label += " [destructive]"
+			destructive++
+		}
+		labels = append(labels, label)
+	}
+	return labels, destructive
 }
 
 // preservationVerdict checks that a patch kept what the markers promised.
