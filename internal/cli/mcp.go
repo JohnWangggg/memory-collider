@@ -93,11 +93,41 @@ func (s *mcpServer) serve() error {
 	}
 }
 
+// mcpProtocolVersions are the revisions this server speaks, newest first. The tool
+// surface is the same in all three: tools/list, tools/call and the readOnly /
+// destructive annotations exist since 2024-11-05, so echoing a client's request is
+// honest — nothing that client may rely on is missing here.
+//
+// The server used to answer one fixed string. The lifecycle says the server
+// responds with a version it supports and the client decides whether to continue,
+// so a fixed answer makes a newer client read "unsupported" and hang up before the
+// first tool call that would have worked.
+var mcpProtocolVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
+
+// negotiateProtocolVersion echoes the client's revision when this server
+// implements it, and otherwise answers the newest one it does. An absent or
+// unknown request never fails the handshake: the client still decides, and a
+// failed initialize leaves it with nothing to decide about.
+func negotiateProtocolVersion(requested string) string {
+	for _, supported := range mcpProtocolVersions {
+		if requested == supported {
+			return requested
+		}
+	}
+	return mcpProtocolVersions[0]
+}
+
 func (s *mcpServer) handle(method string, params json.RawMessage) (any, *rpcError) {
 	switch method {
 	case "initialize":
+		var init struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		if len(params) > 0 {
+			_ = json.Unmarshal(params, &init)
+		}
 		return map[string]any{
-			"protocolVersion": "2024-11-05",
+			"protocolVersion": negotiateProtocolVersion(init.ProtocolVersion),
 			"capabilities": map[string]any{
 				"tools": map[string]any{},
 			},

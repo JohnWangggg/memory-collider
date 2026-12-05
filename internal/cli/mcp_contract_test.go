@@ -168,3 +168,41 @@ func mcpSession(t *testing.T, home string, requests ...string) (map[float64]map[
 	}
 	return responses, lines
 }
+
+// The lifecycle says the server answers with a version it supports and the client
+// decides whether to continue. A fixed answer (it used to be 2024-11-05) makes a
+// client that requires a newer revision hang up before the first tool call, even
+// though every tool it would use is implemented here.
+func TestMCPNegotiatesTheProtocolVersion(t *testing.T) {
+	home := setupHome(t)
+	responses, _ := mcpSession(t, home,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"initialize"}`,
+	)
+	version := func(id float64) string {
+		result, _ := responses[id]["result"].(map[string]any)
+		value, _ := result["protocolVersion"].(string)
+		return value
+	}
+	if got := version(1); got != "2025-06-18" {
+		t.Fatalf("a supported revision must be echoed, got %q", got)
+	}
+	if got := version(2); got != "2024-11-05" {
+		t.Fatalf("the oldest supported revision must still be echoed, got %q", got)
+	}
+	if got := version(3); got != mcpProtocolVersions[0] {
+		t.Fatalf("an unknown future revision must fall back to the newest supported (%s), got %q", mcpProtocolVersions[0], got)
+	}
+	if got := version(4); got != mcpProtocolVersions[0] {
+		t.Fatalf("an initialize with no params must still answer (%s), got %q", mcpProtocolVersions[0], got)
+	}
+	// Every advertised revision must be one this server really answers with, or the
+	// list becomes a second source of truth that drifts.
+	for _, supported := range mcpProtocolVersions {
+		if got := negotiateProtocolVersion(supported); got != supported {
+			t.Fatalf("advertised %q but negotiation answered %q", supported, got)
+		}
+	}
+}
