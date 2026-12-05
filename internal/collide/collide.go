@@ -1181,8 +1181,9 @@ func (r *Runner) Usage() llm.Usage {
 	}
 	// CostUSD is a total only if every metered stage can account for its price.
 	// One unpriced remote stage makes the sum a lower bound at best, so the report
-	// must not present it as the cost of the run.
-	total.CostKnown = measured && costKnown
+	// must not present it as the cost of the run. A run with no metered calls did
+	// cost zero, so its empty total is known rather than missing.
+	total.CostKnown = !measured || costKnown
 	return total
 }
 

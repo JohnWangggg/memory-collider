@@ -574,6 +574,9 @@ func TestReportCarriesTheSpendFromBothStages(t *testing.T) {
 }
 
 func TestUsageCostIsUnknownWhenAnyMeteredStageCannotPriceItself(t *testing.T) {
+	if !(&Runner{}).Usage().CostKnown {
+		t.Fatal("a run with no metered calls has a known zero cost")
+	}
 	runner := &Runner{reporters: []llm.UsageReporter{
 		&meteredStage{usage: llm.Usage{Calls: 1, InTokens: 100, CostUSD: 0.001, CostKnown: true}},
 		&meteredStage{usage: llm.Usage{Calls: 1, InTokens: 200}},
