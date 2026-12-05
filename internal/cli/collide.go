@@ -700,7 +700,11 @@ func printEstimate(cmd *cobra.Command, estimate collide.Estimate) {
 		if len(model) > 28 {
 			model = model[:27] + "…"
 		}
-		fmt.Fprintf(out, "  %-8s %-28s %10d %10d %10.4f%s\n", row.name, model, row.stage.InTokens, row.stage.OutTokens, row.stage.TotalUSD, bound)
+		cost := "unknown"
+		if row.stage.CostKnown {
+			cost = fmt.Sprintf("%.4f", row.stage.TotalUSD)
+		}
+		fmt.Fprintf(out, "  %-8s %-28s %10d %10d %10s%s\n", row.name, model, row.stage.InTokens, row.stage.OutTokens, cost, bound)
 	}
 	for _, note := range estimate.Notes {
 		fmt.Fprintf(out, "  note: %s\n", note)

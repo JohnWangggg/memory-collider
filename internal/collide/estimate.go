@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/friction"
@@ -37,15 +38,18 @@ type Estimate struct {
 
 // StageEstimate is one side of the bill.
 type StageEstimate struct {
-	Gateway    string  `json:"gateway"`
-	Model      string  `json:"model"`
-	InTokens   int     `json:"input_tokens"`
-	OutTokens  int     `json:"output_tokens"`
-	InputUSD   float64 `json:"input_usd"`
-	OutputUSD  float64 `json:"output_usd"`
-	TotalUSD   float64 `json:"total_usd"`
-	Local      bool    `json:"local"`
-	UpperBound bool    `json:"upper_bound,omitempty"`
+	Gateway   string  `json:"gateway"`
+	Model     string  `json:"model"`
+	InTokens  int     `json:"input_tokens"`
+	OutTokens int     `json:"output_tokens"`
+	InputUSD  float64 `json:"input_usd"`
+	OutputUSD float64 `json:"output_usd"`
+	TotalUSD  float64 `json:"total_usd"`
+	// CostKnown says whether the dollar fields are a real estimate rather than
+	// the accidental zero produced by a remote gateway without pricing_per_1m.
+	CostKnown  bool `json:"cost_known"`
+	Local      bool `json:"local"`
+	UpperBound bool `json:"upper_bound,omitempty"`
 }
 
 // Preflight screens the threads and prices the two prompts without calling anything.
@@ -53,7 +57,13 @@ type StageEstimate struct {
 // the answer is already being paid for.
 func Preflight(threads []trace.Thread, catalog []skill.Skill, opts Options, redactor *redact.Engine, stage1GW, stage2GW config.Gateway, known []Cluster) (Estimate, error) {
 	opts = opts.withDefaults()
-	estimate := Estimate{}
+	// A stage that is never invoked costs nothing in this run. priceStage replaces
+	// these zero-cost placeholders as soon as a payload exists.
+	estimate := Estimate{
+		Stage1: StageEstimate{CostKnown: true},
+		Stage2: StageEstimate{CostKnown: true},
+		Total:  StageEstimate{CostKnown: true},
+	}
 	if stage1GW.IsLocal && stage2GW.IsLocal {
 		estimate.Local = true
 	}
@@ -77,7 +87,7 @@ func Preflight(threads []trace.Thread, catalog []skill.Skill, opts Options, reda
 		// A reviewed checkpoint already names the clusters and the threads they quote;
 		// the trace source does not have to be reachable to price the resume.
 		clusterBudget := encodedTokens(known)
-		estimate.Stage1 = StageEstimate{Gateway: stage1GW.Model, Model: stage1GW.Model, Local: stage1GW.IsLocal}
+		estimate.Stage1 = StageEstimate{Gateway: stage1GW.Model, Model: stage1GW.Model, CostKnown: true, Local: stage1GW.IsLocal}
 		estimate.Stage2 = priceStage(stage2GW, largestTargets(catalog, opts.TopK, opts.MaxSkillTokens)+clusterBudget, true)
 		estimate.Total = sumStages(estimate.Stage1, estimate.Stage2)
 		estimate.Total.Gateway = "both"
@@ -87,10 +97,12 @@ func Preflight(threads []trace.Thread, catalog []skill.Skill, opts Options, reda
 		}
 		estimate.Notes = append(estimate.Notes,
 			"stage 1 is already paid for by the reviewed checkpoint; only stage 2 is priced")
+		addMissingPricingNote(&estimate)
 		return estimate, nil
 	}
 	if len(selected) == 0 {
 		estimate.Notes = append(estimate.Notes, "no thread passed the friction screen; nothing would be sent")
+		addMissingPricingNote(&estimate)
 		return estimate, nil
 	}
 
@@ -136,6 +148,7 @@ func Preflight(threads []trace.Thread, catalog []skill.Skill, opts Options, reda
 	if estimate.Local {
 		estimate.Notes = append(estimate.Notes, "both gateways are local: no per-token bill")
 	}
+	addMissingPricingNote(&estimate)
 	return estimate, nil
 }
 
@@ -144,7 +157,7 @@ func priceStage(gw config.Gateway, inTokens int, upperBound bool) StageEstimate 
 	if gw.IsLocal {
 		// The budget gate ignores cost for local gateways; the estimate must agree, or
 		// a user reads a dollar figure for a machine they own.
-		return StageEstimate{Gateway: gw.Model, Model: gw.Model, InTokens: inTokens, OutTokens: outTokens, Local: true, UpperBound: upperBound}
+		return StageEstimate{Gateway: gw.Model, Model: gw.Model, InTokens: inTokens, OutTokens: outTokens, CostKnown: true, Local: true, UpperBound: upperBound}
 	}
 	return StageEstimate{
 		Gateway:    gw.Model,
@@ -154,6 +167,7 @@ func priceStage(gw config.Gateway, inTokens int, upperBound bool) StageEstimate 
 		InputUSD:   float64(inTokens) / 1e6 * gw.PricingPer1M.Input,
 		OutputUSD:  float64(outTokens) / 1e6 * gw.PricingPer1M.Output,
 		TotalUSD:   float64(inTokens)/1e6*gw.PricingPer1M.Input + float64(outTokens)/1e6*gw.PricingPer1M.Output,
+		CostKnown:  gw.PricingPer1M.Input != 0 || gw.PricingPer1M.Output != 0,
 		UpperBound: upperBound,
 	}
 }
@@ -173,7 +187,29 @@ func sumStages(left, right StageEstimate) StageEstimate {
 		InputUSD:  left.InputUSD + right.InputUSD,
 		OutputUSD: left.OutputUSD + right.OutputUSD,
 		TotalUSD:  left.TotalUSD + right.TotalUSD,
+		CostKnown: costPartKnown(left) && costPartKnown(right),
 		Local:     left.Local && right.Local,
+	}
+}
+
+func costPartKnown(stage StageEstimate) bool {
+	return (stage.InTokens == 0 && stage.OutTokens == 0) || stage.CostKnown
+}
+
+// addMissingPricingNote names the stage whose dollar figure is unavailable. The
+// token estimate is still useful, and hiding the gap behind $0.0000 is exactly how
+// a token-only deployment starts looking free.
+func addMissingPricingNote(estimate *Estimate) {
+	var stages []string
+	if estimate.Stage1.InTokens > 0 && !estimate.Stage1.CostKnown {
+		stages = append(stages, "stage 1")
+	}
+	if estimate.Stage2.InTokens > 0 && !estimate.Stage2.CostKnown {
+		stages = append(stages, "stage 2")
+	}
+	if len(stages) > 0 {
+		estimate.Notes = append(estimate.Notes,
+			"dollar cost is unknown for "+strings.Join(stages, " and ")+": remote gateway has no pricing_per_1m; token counts are still estimated")
 	}
 }
 

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/trace"
 )
@@ -50,6 +52,27 @@ func TestParseSourcesSelectsFamiliesAndKeepsOldTags(t *testing.T) {
 	claude := parseSources("claude_code")
 	if !claude.claudeCode || claude.openCode || claude.cursorStore || claude.nowledgeMem {
 		t.Fatalf("claude_code alone: %+v", claude)
+	}
+}
+
+func TestPrintEstimateDoesNotRenderUnknownRemoteCostAsZero(t *testing.T) {
+	cmd := NewRootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	printEstimate(cmd, collide.Estimate{
+		Screened: 1,
+		Selected: 1,
+		Stage1:   collide.StageEstimate{Model: "remote", InTokens: 1000, OutTokens: 400},
+		Stage2:   collide.StageEstimate{Model: "remote", InTokens: 2000, OutTokens: 700, UpperBound: true},
+		Total:    collide.StageEstimate{Model: "remote", InTokens: 3000, OutTokens: 1100},
+		Notes:    []string{"stage 1 and stage 2 use a remote gateway without pricing_per_1m"},
+	})
+	text := out.String()
+	if !strings.Contains(text, "unknown") {
+		t.Fatalf("unpriced dry-run cost must print as unknown:\n%s", text)
+	}
+	if strings.Contains(text, "0.0000") {
+		t.Fatalf("unpriced dry-run cost must not look free:\n%s", text)
 	}
 }
 

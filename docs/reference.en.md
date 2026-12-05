@@ -43,7 +43,7 @@ upstreams:
 collider collide --days 7 --space default          # trace source: Nowledge Mem MCP first, degrade to nmem CLI if unreachable
 collider collide --session ~/.claude/projects/<p>/<id>.jsonl
 collider collide --stage1-only                      # just look at the friction clusters
-collider collide --dry-run                          # estimate only: pending session count / Stage 1 & 2 token and cost, zero requests sent
+collider collide --dry-run                          # estimate only: pending session count / Stage 1 & 2 token and cost, zero requests sent; unpriced remote cost is shown as unknown rather than $0
 collider collide --inspect-redaction                # L4 pre-egress audit: print the post-L1/L2-redaction text that would actually be sent
 collider collide --from-stage1 <checkpoint>         # run Stage 2 after manual confirmation (no trace re-read, only Stage 2 cost)
 collider collide --all                              # re-read ignoring watermarks

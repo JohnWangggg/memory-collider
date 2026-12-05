@@ -52,6 +52,9 @@ func TestPreflightPricesBothStagesWithoutCallingThem(t *testing.T) {
 	if estimate.Total.TotalUSD <= estimate.Stage1.TotalUSD {
 		t.Fatalf("total must exceed stage 1 alone: %+v", estimate.Total)
 	}
+	if !estimate.Stage1.CostKnown || !estimate.Stage2.CostKnown || !estimate.Total.CostKnown {
+		t.Fatalf("priced remote stages must have known dollar estimates: %+v", estimate)
+	}
 }
 
 func TestPreflightWithACheckpointPricesStage2Only(t *testing.T) {
@@ -63,7 +66,7 @@ func TestPreflightWithACheckpointPricesStage2Only(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Preflight: %v", err)
 	}
-	if estimate.Stage1.InTokens != 0 || estimate.Stage1.OutTokens != 0 || estimate.Stage1.TotalUSD != 0 {
+	if estimate.Stage1.InTokens != 0 || estimate.Stage1.OutTokens != 0 || estimate.Stage1.TotalUSD != 0 || !estimate.Stage1.CostKnown {
 		t.Fatalf("a reviewed checkpoint must not be priced again: %+v", estimate.Stage1)
 	}
 	if estimate.Stage2.InTokens == 0 {
@@ -79,8 +82,8 @@ func TestPreflightReportsLocalGatewaysAsFree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Preflight: %v", err)
 	}
-	if !estimate.Local || estimate.Total.TotalUSD != 0 {
-		t.Fatalf("local gateways must not carry a dollar figure: %+v", estimate)
+	if !estimate.Local || estimate.Total.TotalUSD != 0 || !estimate.Total.CostKnown {
+		t.Fatalf("local gateways must have a known zero-dollar figure: %+v", estimate)
 	}
 	if estimate.Total.InTokens == 0 {
 		t.Fatalf("token counts are meaningful even when the money is not: %+v", estimate.Total)
@@ -99,8 +102,47 @@ func TestPreflightSaysNothingWillBeSentWhenNothingQualifies(t *testing.T) {
 	if estimate.Selected != 0 || len(estimate.Notes) == 0 {
 		t.Fatalf("a clean run must say so up front: %+v", estimate)
 	}
-	if estimate.Total.TotalUSD != 0 {
-		t.Fatalf("nothing sent must cost nothing: %+v", estimate.Total)
+	if estimate.Total.TotalUSD != 0 || !estimate.Total.CostKnown {
+		t.Fatalf("nothing sent must have a known zero cost: %+v", estimate.Total)
+	}
+}
+
+func TestPreflightMarksUnpricedRemoteCostAsUnknown(t *testing.T) {
+	unpriced := remoteGateway(0, 0)
+	estimate, err := Preflight(
+		[]trace.Thread{evidenceThread()}, pricedCatalog(), Defaults(), nil,
+		unpriced, unpriced, nil,
+	)
+	if err != nil {
+		t.Fatalf("Preflight: %v", err)
+	}
+	if estimate.Stage1.CostKnown || estimate.Stage2.CostKnown || estimate.Total.CostKnown {
+		t.Fatalf("unpriced remote stages must not present zero dollars as an estimate: %+v", estimate)
+	}
+	found := false
+	for _, note := range estimate.Notes {
+		if strings.Contains(note, "pricing_per_1m") && strings.Contains(note, "dollar cost is unknown") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing pricing must be disclosed in the notes: %v", estimate.Notes)
+	}
+}
+
+func TestPreflightTotalCostIsUnknownWhenOnlyOneStageIsPriced(t *testing.T) {
+	estimate, err := Preflight(
+		[]trace.Thread{evidenceThread()}, pricedCatalog(), Defaults(), nil,
+		remoteGateway(3, 15), remoteGateway(0, 0), nil,
+	)
+	if err != nil {
+		t.Fatalf("Preflight: %v", err)
+	}
+	if !estimate.Stage1.CostKnown || estimate.Stage2.CostKnown || estimate.Total.CostKnown {
+		t.Fatalf("mixed pricing must make only the total unknown: %+v", estimate)
+	}
+	if estimate.Total.TotalUSD != estimate.Stage1.TotalUSD {
+		t.Fatalf("the priced stage must still be disclosed as the known portion: %+v", estimate.Total)
 	}
 }
 
