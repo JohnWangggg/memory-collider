@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- MCP 服务「声明的工具」与「能跑的工具」原本是两份列表（`mcpTools()` 的 schema 与 `callTool` 的 switch）：只改一边，agent 拿到的就是第一次调用即报 `unknown tool` 的工具，而构建不吭声。新增 `TestMCPAdvertisedToolsAreExactlyTheDispatchedOnes` 用 AST 读出 switch 的 case 标签与广告列表双向对账；`TestMCPStdioSurfaceKeepsItsProtocolPromises` 按客户端方式驱动 stdio，钉住握手、每个工具的 `inputSchema`（object + `additionalProperties:false`）、未知方法必须 -32601、通知不得有回复、未知工具必须回 error result。两者都做过反向验证。
+
 ## 0.5.16
 
 - `--json` 契约测试补上六个此前完全没覆盖的命令：`adopt`、`audit`、`collide`、`contribute`、`projects confirm`、`team pull` 都声明了 `--json`，但契约用例是手写列表，它们一个都没在里面——列表就这样静默烂掉，正是注释里担心的失败。新增的 `TestEveryCommandWithAJSONFlagHasAContractCase` 反过来用 cobra 树枚举真实注册了 `--json` 的命令，任何一个没有用例就失败；用例本身带 `prepare` 钩子（会话、报告、team 仓库、Stage 1/2 stub），复用各命令已有测试的夹具，保证契约用例和行为测试对「一次运行」的理解不会分叉。
