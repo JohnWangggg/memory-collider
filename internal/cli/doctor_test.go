@@ -83,10 +83,58 @@ func TestLoopbackGatewaysDoNotFailOnLiteralKeys(t *testing.T) {
 	for _, result := range results {
 		verdicts[result.name] = result
 	}
-	if verdicts["gateways.magpie"].status != "warn" {
-		t.Fatalf("loopback literal key must degrade to warn, got %+v", verdicts["gateways.magpie"])
+	// The loopback warning belongs to config.Validate(), under the precise field
+	// name. checkGateways repeating it under the coarser gateway name made doctor
+	// print the same fact twice and inflated the warn count it summarizes.
+	if duplicate, exists := verdicts["gateways.magpie"]; exists {
+		t.Fatalf("checkGateways must not re-report the loopback literal key: %+v", duplicate)
 	}
 	if verdicts["gateways.remote"].status != "fail" {
 		t.Fatalf("a literal key off the machine is still a leak: %+v", verdicts["gateways.remote"])
+	}
+	warnings := 0
+	for _, problem := range cfg.Validate() {
+		if strings.Contains(problem.Detail, "literal key on a loopback gateway") {
+			warnings++
+			if problem.Field != "gateways.magpie.api_key" {
+				t.Fatalf("the single warning must name the precise field, got %q", problem.Field)
+			}
+		}
+	}
+	if warnings != 1 {
+		t.Fatalf("config validation must warn exactly once about the loopback key, got %d", warnings)
+	}
+}
+
+// Dogfooding finding: `doctor` printed every loopback literal-key warning twice —
+// once from config validation under the precise field name, once from its own
+// gateway check under the coarser one — so the summary line counted one fact as
+// two problems. The summary is what a user reads first.
+func TestDoctorReportsEachProblemOnce(t *testing.T) {
+	home := setupHome(t)
+	cfg, err := config.Load(paths.ConfigFile(home))
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	cfg.Gateways["magpie"] = config.Gateway{
+		Provider: "openai_compatible",
+		BaseURL:  "http://127.0.0.1:3425/v1",
+		Model:    "local-model",
+		APIKey:   "local",
+	}
+	saved, err := cfg.Marshal()
+	if err != nil {
+		t.Fatalf("marshal config: %v", err)
+	}
+	if err := os.WriteFile(paths.ConfigFile(home), saved, 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	out, errOut, err := runCLI(t, "doctor")
+	if err != nil {
+		t.Fatalf("doctor must not fail on a warned-about loopback key: %v (%s)", err, errOut)
+	}
+	if count := strings.Count(out, "literal key on a loopback gateway"); count != 1 {
+		t.Fatalf("the same warning appeared %d time(s):\n%s", count, out)
 	}
 }

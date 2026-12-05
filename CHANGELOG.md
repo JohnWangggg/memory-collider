@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider doctor` 不再把同一个问题报两次：loopback 上的字面 `api_key` 以前由 config 校验（`gateways.X.api_key`）和 doctor 自己的网关检查（`gateways.X`）各报一次，总结行的 warn 数因此虚高（真机实测 7 → 5）。同一谓词的两份实现合并为 `config.LoopbackURL`，doctor 只保留 config 校验这一处来源，并补上该谓词的真值表测试——它决定字面密钥是 warning 还是 failure，是安全判定，之前只有调用方顺带覆盖（`127.0.0.1.evil.example.com` 之类不算 loopback）。
+
 ## 0.5.14
 
 - 隐私谓词「结果即决定」现在有机械门禁：`TestProductionNeverDiscardsAPrivacyDecision` 扫描生产代码，`filterWithheldThreads` / `settleProjects` / `settleCheckpointProjects` / `SendableClusters` 一旦被当作裸语句调用、或把整个返回值赋给空白标识符，构建就失败——这正是 `--from-stage1` 那个漏洞的写法，之前只写在散文约定里，而散文不会让构建失败。lint 本身也有测试（两种丢弃写法都必须被抓到），并在 CONTRIBUTING 里说明新增谓词要登记。
