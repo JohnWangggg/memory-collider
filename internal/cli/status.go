@@ -475,7 +475,10 @@ func skillStatus(cfg *config.Config, entry skill.Skill) string {
 		}
 	}
 	if drift > 0 {
-		status = fmt.Sprintf("%d file(s) to compile; run `collider apply`/`collider adopt`", drift)
+		// Not adopt: adopting a skill copies its source over canonical/, which is
+		// exactly the edit this drift is made of. apply finishes the compile and
+		// leaves canonical alone.
+		status = fmt.Sprintf("%d file(s) to compile; run `collider apply`", drift)
 	}
 	return status
 }

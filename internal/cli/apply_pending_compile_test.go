@@ -112,3 +112,35 @@ func TestAPendingCompileIsRollbackable(t *testing.T) {
 		t.Fatal("rollback left the compiled target behind")
 	}
 }
+
+// The advice has to name a command that works and cannot cost the user their
+// edit: adopt copies the skill's source over canonical/, which is the very edit
+// the drift is made of.
+func TestStatusCompileAdviceNamesOnlyApplyAndWorks(t *testing.T) {
+	home, _ := pendingCompileFixture(t)
+
+	out, _, err := runCLI(t, "status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if !strings.Contains(out, "to compile; run `collider apply`") {
+		t.Fatalf("status must name the command that finishes the compile:\n%s", out)
+	}
+	if strings.Contains(out, "collider adopt") {
+		t.Fatalf("adopt overwrites canonical/ with the skill's source; it is not the fix:\n%s", out)
+	}
+
+	if _, errOut, err := runCLI(t, "apply"); err != nil {
+		t.Fatalf("the advice must work: %v\n%s", err, errOut)
+	}
+	after, _, err := runCLI(t, "status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if strings.Contains(after, "to compile") {
+		t.Fatalf("the advice did not clear the drift it named:\n%s", after)
+	}
+	if home == "" {
+		t.Fatal("unreachable")
+	}
+}
