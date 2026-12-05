@@ -23,3 +23,5 @@ __pycache__/
 *.test
 *.out
 .alma-snapshots
+# Alma's workspace state (snapshots, thread-local tooling)
+.alma/

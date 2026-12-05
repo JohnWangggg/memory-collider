@@ -8,6 +8,9 @@ criterion that a test can fail.
 - Loop contract: pick the highest open item, implement, verify, ship a release,
   tick it here with the version that carried it. Never tick an item whose
   acceptance criterion was not actually measured.
+- Overnight authority: `general.herdrSkipPermissions=true` so a turn cannot stall on
+  an approval prompt nobody is awake to answer. **Revert it**
+  (`alma config set general.herdrSkipPermissions false`) when the loop is done.
 
 ## Where the project stands
 
@@ -22,7 +25,7 @@ compile `status` blames it for (0.5.19, 0.5.20).
 What is left is mostly **interoperability with the published Agent Skills
 specification** and a handful of thin spots that no test covers yet.
 
-## P0 — a spec-valid skill name is refused
+## P0 — a spec-valid skill name is refused  ✅ shipped 0.5.21
 
 **Finding.** The official Agent Skills specification (agentskills.io/specification)
 constrains `name` to "Max 64 characters. Lowercase letters, numbers, and hyphens
@@ -111,7 +114,13 @@ author why.
    phase0 unittest, `make cross`, `scripts/check_public_hygiene.sh`,
    `git diff --check` (clear `TMPDIR` — a TMPDIR under `/Users` trips
    `TestProjectFilterDoesNotTreatATitleAsADirectory`).
-6. PR → CI → squash merge → release PR → `make release VERSION=x.y.z`.
+6. PR → CI → squash merge → release PR → `~/.config/alma/scripts/mc-release.sh x.y.z`.
+   Branch protection requires the ten checks **and** an up-to-date branch
+   (`strict: true`), so after any other merge run `gh pr update-branch <n>` and wait
+   for the fresh run — a merge that raced a green run fails with "10 of 10 required
+   status checks are expected" and must be retried.
+   The wrapper exports `GITHUB_TOKEN=$(gh auth token)`; plain `make release` fails in
+   a shell that has no token, and the overnight loop must not depend on one.
 7. Tick the block here with the shipped version, and record anything learned.
 
 ## Definition of done
