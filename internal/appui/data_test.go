@@ -135,11 +135,11 @@ func TestPatrolSummaryMarksLegacyUnpricedReportsAsUnknownCost(t *testing.T) {
 	}
 
 	patrol := loadPatrolSummary(home)
-	if patrol.CostKnownRuns != 1 || patrol.CostUnknownRuns != 1 {
-		t.Fatalf("legacy called reports must stay unknown while zero-call reports are known zero: %+v", patrol)
+	if patrol.CostKnownRuns != 0 || patrol.CostUnknownRuns != 1 {
+		t.Fatalf("legacy called reports must stay unknown; zero-call reports are neutral: %+v", patrol)
 	}
-	if patrolCostLabel(patrol) != "≥$0.0000" {
-		t.Fatalf("mixed cost label = %q", patrolCostLabel(patrol))
+	if patrolCostLabel(patrol) != "未知" {
+		t.Fatalf("unknown cost label = %q", patrolCostLabel(patrol))
 	}
 }
 
@@ -149,6 +149,9 @@ func TestPatrolCostLabelDoesNotPresentUnknownCostAsZero(t *testing.T) {
 	}
 	if got := patrolCostLabel(PatrolSummary{Runs: 1, CostKnownRuns: 1, CostUSD: 0.02}); got != "$0.0200" {
 		t.Fatalf("known label = %q", got)
+	}
+	if got := patrolCostLabel(PatrolSummary{Runs: 2, CostKnownRuns: 1, CostUnknownRuns: 1, CostUSD: 0.02}); got != "≥$0.0200" {
+		t.Fatalf("mixed label = %q", got)
 	}
 	if got := patrolCostLabel(PatrolSummary{}); got != "—" {
 		t.Fatalf("empty label = %q", got)

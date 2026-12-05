@@ -382,12 +382,13 @@ func loadPatrolSummary(home string) PatrolSummary {
 		out.InTokens += r.Usage.InTokens
 		out.OutTokens += r.Usage.OutTokens
 		out.CostUSD += r.Usage.CostUSD
-		// A zero-call report honestly costs zero. Once calls happened, only an
-		// explicit cost_known lets the panel treat the dollar figure as a total;
-		// reports from before the field existed stay unknown rather than free.
-		if r.Usage.Calls == 0 || r.Usage.CostKnown {
+		// Once calls happened, only an explicit cost_known lets the panel treat the
+		// dollar figure as a total; reports from before the field existed stay
+		// unknown rather than free. A zero-call report is neutral evidence: it costs
+		// nothing, but it is not a priced contribution that can form a lower bound.
+		if r.Usage.CostKnown && r.Usage.Calls > 0 {
 			out.CostKnownRuns++
-		} else {
+		} else if r.Usage.Calls > 0 {
 			out.CostUnknownRuns++
 		}
 		if len(r.Collisions)+len(r.Recurrences) > 0 {
