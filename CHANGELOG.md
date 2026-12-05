@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- gatekeeper 现在把 `rule_violated` 单独证据下的删除类补丁机械拒绝为 `removal_needs_harm_evidence:rule_violated`：规则被违反证明的是需要强化，不证明规则有害；这补上 destructive evidence floor 中此前只靠 prompt 复述的一段可机械执行约束。
+
 ## 0.5.8
 
 - stage 2 prompt 删除「Zero-Sum Token Budget」复述段：预算仍由结构化 `local_tokens` / `skill_token_budget` 输入与 gatekeeper 的 `over_budget_growth` 机械执行；fixed-stage1 live ablation 在激活预算的 9 个 case-run 中未测得删除前后的行为差异。
