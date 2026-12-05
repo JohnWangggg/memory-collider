@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/johnwangggg/memory-collider/internal/mem"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/trial"
 )
 
@@ -117,7 +117,7 @@ func newTrialHarvestCmd() *cobra.Command {
 			if out == "" {
 				fmt.Fprint(cmd.OutOrStdout(), buf.String())
 			} else {
-				if err := os.WriteFile(out, []byte(buf.String()), 0o600); err != nil {
+				if err := paths.WriteSecretFile(out, []byte(buf.String())); err != nil {
 					return err
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "wrote %d candidates to %s (skipped %d already-in-ledger, %d duplicates)\n", len(candidates), out, skippedSeen, skippedDup)

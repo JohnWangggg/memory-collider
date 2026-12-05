@@ -192,7 +192,7 @@ func writeSnapshot(dst string, fetched Fetched, skill Skill) error {
 			if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 				return err
 			}
-			if err := os.WriteFile(to, []byte(body), 0o600); err != nil {
+			if err := paths.WriteSecretFile(to, []byte(body)); err != nil {
 				return err
 			}
 		}
@@ -208,7 +208,7 @@ func writeSnapshot(dst string, fetched Fetched, skill Skill) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(to, raw, 0o600); err != nil {
+		if err := paths.WriteSecretFile(to, raw); err != nil {
 			return err
 		}
 	}

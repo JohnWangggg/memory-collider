@@ -15,6 +15,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/notify"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 )
 
@@ -428,7 +429,7 @@ func lastPatrolSuccess(home string) (time.Time, bool) {
 
 func recordPatrolSuccess(home string, ts time.Time) {
 	_ = os.MkdirAll(filepath.Dir(patrolSuccessPath(home)), 0o700)
-	_ = os.WriteFile(patrolSuccessPath(home), []byte(ts.UTC().Format(time.RFC3339)), 0o600)
+	_ = paths.WriteSecretFile(patrolSuccessPath(home), []byte(ts.UTC().Format(time.RFC3339)))
 }
 
 // Rotation visit state: one small JSON file beside the ledgers. Visits are
@@ -466,7 +467,7 @@ func saveRotationVisits(home string, visits map[string]time.Time) {
 		return
 	}
 	_ = os.MkdirAll(filepath.Dir(rotationVisitsPath(home)), 0o700)
-	_ = os.WriteFile(rotationVisitsPath(home), data, 0o600)
+	_ = paths.WriteSecretFile(rotationVisitsPath(home), data)
 }
 
 // notifyFailure posts the one notification a patrol must never stay silent about:

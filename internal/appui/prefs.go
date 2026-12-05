@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // uiPreferences is the one file the window owns. The evidence ledgers stay
@@ -58,7 +60,7 @@ func saveUIPrefs(home string, prefs uiPreferences) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o600)
+	return paths.WriteSecretFile(path, append(data, '\n'))
 }
 
 func skinIndexFor(name string) int {

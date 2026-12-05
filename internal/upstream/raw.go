@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/johnwangggg/memory-collider/internal/config"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // userAgent identifies Memory Collider to raw_url hosts.
@@ -62,7 +63,7 @@ func syncRawURL(up config.Upstream, cacheRoot, ifNoneMatch string) (Fetched, err
 		return Fetched{}, err
 	}
 	entry := filepath.Join(target, SkillFileName)
-	if err := os.WriteFile(entry, body, 0o600); err != nil {
+	if err := paths.WriteSecretFile(entry, body); err != nil {
 		return Fetched{}, err
 	}
 	sha, err := hashFile(entry)

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/johnwangggg/memory-collider/internal/mem"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // threadMapPath caches Mem storage-id → native thread id resolution: the
@@ -28,7 +29,7 @@ func loadThreadMap(home string) map[string]string {
 
 func saveThreadMap(home string, m map[string]string) {
 	data, _ := json.Marshal(m)
-	_ = os.WriteFile(threadMapPath(home), data, 0o600)
+	_ = paths.WriteSecretFile(threadMapPath(home), data)
 }
 
 // nativeThreadID converts a Mem storage id into the source system's own thread

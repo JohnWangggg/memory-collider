@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // Event is one versioned mutation: which target file, which operation, and the
@@ -106,12 +108,12 @@ func mirror(store, absPath string, data []byte) (string, error) {
 			"path":       absPath,
 			"first_seen": time.Now().UTC().Format(time.RFC3339),
 		})
-		if err := os.WriteFile(meta, payload, 0o600); err != nil {
+		if err := paths.WriteSecretFile(meta, payload); err != nil {
 			return "", err
 		}
 	}
 	name := filepath.Base(absPath)
-	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+	if err := paths.WriteSecretFile(filepath.Join(dir, name), data); err != nil {
 		return "", err
 	}
 	return fileHash(data), nil
@@ -163,7 +165,7 @@ func snapshotFallback(store string, data []byte, hash string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, hash), data, 0o600)
+	return paths.WriteSecretFile(filepath.Join(dir, hash), data)
 }
 
 // record is the shared spine: mirror the file's current content, append the

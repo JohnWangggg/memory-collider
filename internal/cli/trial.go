@@ -10,6 +10,7 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/llm"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/rulever"
 	"github.com/johnwangggg/memory-collider/internal/trial"
@@ -140,7 +141,7 @@ func newTrialAddCmd() *cobra.Command {
 				return withCode(2, "%v", err)
 			}
 			_ = rulever.Capture(home, skillFile)
-			if err := os.WriteFile(skillFile, []byte(body), 0o644); err != nil {
+			if err := paths.WriteFile(skillFile, []byte(body), 0o644); err != nil {
 				return err
 			}
 			if verr := rulever.Record(home, skillFile, "add", ruleText); verr != nil {
