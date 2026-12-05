@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider mcp` 的 `initialize` 不再固定回答 `2024-11-05`：现在按客户端请求的版本协商——实现了就原样回，没实现就回最新实现的，缺省也回最新的。MCP 的 lifecycle 规定服务端回答自己支持的版本、由客户端决定是否继续，固定回答会让要求较新修订版的客户端在第一次工具调用前就断开。支持集合 `{2025-06-18, 2025-03-26, 2024-11-05}` 写在代码里并有测试双向担保：未知的未来版本必须回退而不是握手失败，且 advertised 的每个版本都必须真能回。
+
 ## 0.5.21
 
 - 技能名的校验现在只禁止官方 Agent Skills 规范禁止的东西（`agentskills.io/specification`：「Max 64 characters. Lowercase letters, numbers, and hyphens only. Must not start or end with a hyphen.」）。此前的正则额外要求连字符只出现在字母数字段之间，于是上游一个叫 `my--skill` 的技能能正常同步进快照，却在编译时被判「不是 kebab-case」——拒绝了一个规范允许、所有兼容客户端都能加载的名字。错误文案也改成陈述这条规则，而不是自创的 kebab-case 说法；`namePattern` 的双向测试表把规范原句写在上面。

@@ -40,7 +40,7 @@ upstream skill called `my--skill` snapshots fine and then fails to compile with
 - A test names the specification text it implements, so the rule cannot drift
   back without arguing with the quote.
 
-## P1 — MCP protocol version is pinned to a superseded revision
+## P1 — MCP protocol version is pinned to a superseded revision  ✅ shipped 0.5.22
 
 **Finding.** `collider mcp` always answers `protocolVersion: "2024-11-05"`. The
 current specification is `2025-06-18`; clients that require a newer revision
