@@ -48,8 +48,8 @@ type projectAuditTarget struct {
 // or `project:<abs path>` (unconfigured) qualifies because of two structural
 // facts verified before choosing it:
 //
-//   - Skill names cannot contain a colon (the agentskills name regex is
-//     ^[a-z0-9]+(-[a-z0-9]+)*$), so a project key can never collide with — or
+//   - Skill names cannot contain a colon (the Agent Skills name rule is
+//     [a-z0-9-] with no leading or trailing hyphen), so a project key can never collide with — or
 //     be lowercased into — a catalog skill. UnobservedNoise groups by the
 //     skill string and NoiseByLowerSkill rekeys it for stage2's per-skill
 //     lookups, neither of which ever names a project: project rules are an

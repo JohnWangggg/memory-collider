@@ -215,3 +215,43 @@ func TestCompanionFilesTravelWithTheSkill(t *testing.T) {
 		t.Fatalf("plans = %v", paths)
 	}
 }
+
+// The Agent Skills specification says: "Max 64 characters. Lowercase letters,
+// numbers, and hyphens only. Must not start or end with a hyphen." The pattern
+// used to forbid consecutive hyphens as well, so `my--skill` — a name the
+// standard publishes and conforming clients load — was refused at compile time
+// after being snapshotted happily.
+func TestNameRuleMatchesTheSpecificationExactly(t *testing.T) {
+	accepted := []string{
+		"systematic-debugging",
+		"my--skill",
+		"a",
+		"a--b--c",
+		"a1-2b",
+		strings.Repeat("a", 64),
+	}
+	for _, name := range accepted {
+		candidate := skillFixture("x")
+		candidate.Name = name
+		if err := ValidateFrontmatter(candidate); err != nil {
+			t.Fatalf("the specification allows %q, this refused it: %v", name, err)
+		}
+	}
+	refused := map[string]string{
+		"-foo":                  "starts with a hyphen",
+		"foo-":                  "ends with a hyphen",
+		"Foo":                   "uppercase",
+		"foo_bar":               "underscore",
+		"foo bar":               "space",
+		"foo/bar":               "path separator",
+		strings.Repeat("a", 65): "over 64 characters",
+		"":                      "empty",
+	}
+	for name, why := range refused {
+		candidate := skillFixture("x")
+		candidate.Name = name
+		if err := ValidateFrontmatter(candidate); err == nil {
+			t.Fatalf("%q must be refused (%s)", name, why)
+		}
+	}
+}
