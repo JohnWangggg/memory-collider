@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider eval` 现在暴露原始 stage 2 提案的可观测性：JSON 报告在每个 case 与每轮 `run_results` 中新增 `proposals` / `destructive_proposals` / `proposal_details`（additive 字段）。proposal 计数来自包裝后的 stage 2 原始回复，在 gatekeeper 之前统计；因此一个低置信度的破坏性提案即使只因 `below_confidence_threshold` 被拒（gate 只在没有更早 reason 时才评估破坏性佐证），报告也能看到它是 destructive。destructive 判定复用 gatekeeper 的同一谓词（`collide.IsDestructivePatch`：`delete_block`，或替换后字节变短的 `replace_block`），不另建语义。`rejected_details` 标签同时补上 collision type 与 confidence，格式改为 `skill / type (confidence): reasons`，与 `accepted_details` 一致。pass/fail 与阈值不变。
+
 ## 0.5.10
 
 - `collider eval --repeat <n>` 的 JSON 证据不再被最后一轮覆盖：每个 case 的 accepted/rejected 计数与 detail 标签现在聚合所有样本，新增 `run_results` 逐样本保留 accepted/rejected、详情、recall、usage 与是否通过；groundedness 与 patch applicability 也按所有样本计算。连续 0/N 失败不再误标为 `unstable`，`unstable` 只表示不同轮次结果不一致；失败 note 也会指向逐样本证据，而不是把最后一轮误写成全部事实。
