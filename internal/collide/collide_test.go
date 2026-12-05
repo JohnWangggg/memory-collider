@@ -1042,7 +1042,7 @@ func TestPromptsMatchThePhase0Copy(t *testing.T) {
 		path := filepath.Join("..", "..", "phase0", "prompts", name)
 		onDisk, err := os.ReadFile(path)
 		if err != nil {
-			t.Skipf("phase0 not checked out: %v", err)
+			t.Fatalf("phase0 reference missing: %v", err)
 		}
 		if string(onDisk) != string(embedded) {
 			t.Fatalf("%s differs from %s; copy the edited file so both pipelines read the same rules", name, path)

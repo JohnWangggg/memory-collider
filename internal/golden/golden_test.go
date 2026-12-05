@@ -47,7 +47,7 @@ func TestEmbeddedSetMatchesPhase0(t *testing.T) {
 	} {
 		onDisk, err := os.ReadFile(item.path)
 		if err != nil {
-			t.Skipf("phase0 not checked out: %v", err)
+			t.Fatalf("phase0 reference missing: %v", err)
 		}
 		if string(onDisk) != string(item.embedded) {
 			t.Fatalf("%s differs from %s; copy it again so the binary and the reference agree", item.name, item.path)
