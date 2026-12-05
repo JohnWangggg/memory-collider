@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.23
+
 - frontmatter 校验补齐官方 Agent Skills 规范的其余边界：`compatibility` ≤500 字符、`metadata` 必须是 string → string（`license` / `allowed-tools` 这类规范未定义的字段仍逐字节保留，解析只为校验，不改写产出）。
 - 顺带修掉一个只在 `adopt` 路径上出现的洞：`compatibility` 的校验第一版只加在 catalog 加载器上，而 `adopt` / `apply` / 复核屏自己手工构造 `skill.Skill`，于是 501 字符的技能能从 `adopt` 直接编译进目标端——现在统一走 `Skill.WithFrontmatter`，并有测试直接驱动 `adopt` 而不是调用校验函数。
 - `metadata` 的值类型错误现在会点名具体键：`frontmatter metadata.tier must be a string (...)`，因为 yaml 自带的 `cannot unmarshal !!int into string` 从不提字段名，作者无从下手。
