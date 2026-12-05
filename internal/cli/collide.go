@@ -326,7 +326,10 @@ func runCollide(cmd *cobra.Command, _ []string) error {
 			if err != nil {
 				return err
 			}
-			filterWithheldClusters(cmd, clusters, cpWithheld)
+			// The checkpoint is re-read inside the engine, so the lock has to travel
+			// as a decision: filtering the slice here would be dropped on the floor
+			// and the confirmed-local clusters would reach Stage 2 anyway.
+			runner.Options.WithheldProjects = cpWithheld
 		}
 	}
 
@@ -388,7 +391,9 @@ func runCollide(cmd *cobra.Command, _ []string) error {
 
 	report, err := runner.Run(ctx, threads, catalog, runSpace, collideGW.Model)
 	report.Dedupe = dedupeNotes
-	report.WithheldLocalProjects = withheldProjects
+	// Both halves matter on a resume: the engine withheld the checkpoint's clusters
+	// and this side withheld the threads, and each is the size of a blind spot.
+	report.WithheldLocalProjects = append(withheldProjects, report.WithheldLocalProjects...)
 	if err == nil {
 		// Applying the review ledger here, not inside the gatekeeper, keeps the
 		// gatekeeper a pure function of the model output: it verifies claims, the

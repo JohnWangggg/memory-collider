@@ -491,6 +491,71 @@ func TestStage1CheckpointRoundTripsWithoutCallingStage1(t *testing.T) {
 	}
 }
 
+// A checkpoint cut before a human locked a project down must not carry that
+// project's clusters remote on the resume: a resume reads no threads, so the
+// withheld decision can only arrive as an option, and Stage 2 must never see the
+// text. The count travels too — a lock that hides itself reads as a quiet run.
+func TestFromStage1ResumeKeepsAWithheldProjectsClustersHome(t *testing.T) {
+	checkpoint := filepath.Join(t.TempDir(), "stage1.json")
+	locked := goodCluster()
+	locked.ClusterID = "fc_locked"
+	locked.ProjectHint = "/Users/dev/client-work"
+	shared := goodCluster()
+	shared.ClusterID = "fc_shared"
+	shared.ProjectHint = "/Users/dev/oss-work"
+	body, err := json.Marshal(map[string]any{"clusters": []Cluster{locked, shared}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(checkpoint, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stage2Payloads []string
+	runner := &Runner{
+		Stage1: StageFunc(func(_ context.Context, _, _, _ string) (json.RawMessage, error) {
+			t.Fatal("--from-stage1 must not call Stage 1")
+			return nil, nil
+		}),
+		Stage2: StageFunc(func(_ context.Context, _, userPayload, _ string) (json.RawMessage, error) {
+			stage2Payloads = append(stage2Payloads, userPayload)
+			return json.Marshal(map[string]any{"collisions": []Candidate{}})
+		}),
+		Options:  Defaults(),
+		Redactor: testEngine(t),
+	}
+	runner.Options.FromStage1 = checkpoint
+	runner.Options.WithheldProjects = map[string]bool{"/Users/dev/client-work": true}
+
+	report, err := runner.Run(context.Background(), []trace.Thread{evidenceThread()}, skillCatalog(t), "default", "fake")
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if len(report.Clusters) != 1 || report.Clusters[0].ClusterID != "fc_shared" {
+		t.Fatalf("only the confirmed-remote cluster may survive the resume: %+v", report.Clusters)
+	}
+	for _, payload := range stage2Payloads {
+		if strings.Contains(payload, "client-work") {
+			t.Fatalf("a locked project's cluster reached Stage 2: %s", payload)
+		}
+	}
+	if len(report.WithheldLocalProjects) != 1 {
+		t.Fatalf("the lock must be disclosed, not only applied: %+v", report.WithheldLocalProjects)
+	}
+	if got := report.WithheldLocalProjects[0]; got.Project != "/Users/dev/client-work" || got.Clusters != 1 {
+		t.Fatalf("the disclosure must name the project and the count: %+v", got)
+	}
+	warned := false
+	for _, warning := range report.Warnings {
+		if strings.Contains(warning, "withheld 1 cluster(s)") {
+			warned = true
+		}
+	}
+	if !warned {
+		t.Fatalf("withholding must not read as a quiet run: %v", report.Warnings)
+	}
+}
+
 func TestFromStage1RejectsAbsentOrClusterlessFile(t *testing.T) {
 	runner := &Runner{Stage1: StageFunc(func(_ context.Context, _, _, _ string) (json.RawMessage, error) { return nil, nil }), Options: Defaults(), Redactor: testEngine(t)}
 	runner.Options.FromStage1 = filepath.Join(t.TempDir(), "absent.json")

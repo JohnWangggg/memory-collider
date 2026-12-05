@@ -18,6 +18,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/friction"
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/patch"
+	"github.com/johnwangggg/memory-collider/internal/projects"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/trace"
@@ -300,6 +301,13 @@ type Options struct {
 	// That is the L4 manual audit path: a human reads the redacted clusters on disk
 	// and only then does the remote Stage 2 call happen.
 	FromStage1 string
+	// WithheldProjects names the confirmed-local projects whose clusters may not
+	// reach a remote Stage 2, keyed the way the registry keys them
+	// (internal/projects.Key). A resume never reads the threads, and the threads'
+	// hints are the only other place the privacy lock can see which project is
+	// about to be sent — so on this path the caller has to hand the decision over
+	// instead of filtering the clusters itself, which the reload would undo.
+	WithheldProjects map[string]bool
 	// Constraints are the rulings a human already settled in Nowledge Mem (设计规格
 	// FR-2 step 4). Stage 2 is told about them so it does not reopen a decided
 	// question, and the gatekeeper refuses a patch that erases one. Empty means the
@@ -513,12 +521,14 @@ type Report struct {
 	Warnings    []string     `json:"warnings,omitempty"`
 }
 
-// WithheldProject counts the threads one confirmed-local project kept home in
-// a remote run. The count is the disclosure: zero means the lock cost nothing,
-// anything else is the size of the blind spot the user chose.
+// WithheldProject counts what one confirmed-local project kept home in a remote
+// run. The count is the disclosure: zero means the lock cost nothing, anything
+// else is the size of the blind spot the user chose. Threads is filled when the
+// run read the trace source; Clusters when a --from-stage1 resume never did.
 type WithheldProject struct {
-	Project string `json:"project"`
-	Threads int    `json:"threads"`
+	Project  string `json:"project"`
+	Threads  int    `json:"threads"`
+	Clusters int    `json:"clusters,omitempty"`
 }
 
 // Recurrence is a previously applied guardrail whose friction came back.
@@ -664,7 +674,22 @@ func (r *Runner) Run(ctx context.Context, threads []trace.Thread, catalog []skil
 		if err != nil {
 			return report, err
 		}
+		// The checkpoint is the only record of which projects Stage 2 is about to
+		// receive: a resume reads no threads, so without this filter a checkpoint
+		// cut before a human locked the project down would carry that project's
+		// clusters remote anyway. The counts are disclosed below, because a lock
+		// that hides itself reads as a quiet run.
+		withheldByProject := map[string]int{}
 		for _, cluster := range clusters {
+			key := cluster.ProjectHint
+			if key == "" {
+				key = projects.Unattributed
+			}
+			key = projects.Key(key)
+			if opts.WithheldProjects[key] {
+				withheldByProject[key]++
+				continue
+			}
 			if !ValidFrictionCategories[cluster.FrictionCategory] {
 				// The category is metadata, not a gate: dropping the cluster would
 				// throw away its evidence and thread ids over a vocabulary slip.
@@ -678,6 +703,19 @@ func (r *Runner) Run(ctx context.Context, threads []trace.Thread, catalog []skil
 				cluster.SpaceID = spaceID
 			}
 			report.Clusters = append(report.Clusters, cluster)
+		}
+		if len(withheldByProject) > 0 {
+			keys := make([]string, 0, len(withheldByProject))
+			for key := range withheldByProject {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			total := 0
+			for _, key := range keys {
+				total += withheldByProject[key]
+				report.WithheldLocalProjects = append(report.WithheldLocalProjects, WithheldProject{Project: key, Clusters: withheldByProject[key]})
+			}
+			report.Warnings = append(report.Warnings, fmt.Sprintf("privacy: withheld %d cluster(s) of confirmed-local projects — they never reached Stage 2", total))
 		}
 		report.Warnings = append(report.Warnings, fmt.Sprintf("stage 1 reloaded from %s; the gateway was not called", opts.FromStage1))
 	} else {

@@ -126,44 +126,24 @@ func filterWithheldThreads(cmd *cobra.Command, threads []trace.Thread, withheld 
 // egress left in the run. Without this, resuming a checkpoint would skip the gate
 // that the original run had to pass, because the threads (and their hints) are not
 // loaded on the resume path.
+//
+// The returned keys must travel into collide.Options.WithheldProjects. The engine
+// reloads the checkpoint itself, so handing it a filtered slice would be undone by
+// that reload; the decision is what keeps a locked cluster home.
 func settleCheckpointProjects(cmd *cobra.Command, home string, clusters []collide.Cluster, gateway config.Gateway) (map[string]bool, error) {
 	threads := make([]trace.Thread, 0, len(clusters))
 	for _, cluster := range clusters {
-		if cluster.ProjectHint == "" {
-			continue
-		}
+		// A hintless cluster is not exempt: Stage 2 sends it just the same, and the
+		// source that records no working directory (cursor) is the case the
+		// unattributed sentinel exists for. settleProjects maps the empty hint onto
+		// that sentinel, so skipping it here would be the one way a cluster reaches
+		// a remote engine without ever being confirmed.
 		threads = append(threads, trace.Thread{ID: cluster.ClusterID, ProjectHint: cluster.ProjectHint})
 	}
 	if len(threads) == 0 {
 		return nil, nil
 	}
 	return settleProjects(cmd, home, threads, gateway)
-}
-
-// filterWithheldClusters applies the same lock to a resumed checkpoint: the
-// clusters carry project hints, and a locked project's cluster was paid for
-// locally but must still not reach a remote Stage 2.
-func filterWithheldClusters(cmd *cobra.Command, clusters []collide.Cluster, withheld map[string]bool) []collide.Cluster {
-	if len(withheld) == 0 {
-		return clusters
-	}
-	kept := make([]collide.Cluster, 0, len(clusters))
-	dropped := 0
-	for _, cluster := range clusters {
-		key := cluster.ProjectHint
-		if key == "" {
-			key = projects.Unattributed
-		}
-		if withheld[projects.Key(key)] {
-			dropped++
-			continue
-		}
-		kept = append(kept, cluster)
-	}
-	if dropped > 0 {
-		fmt.Fprintf(cmd.ErrOrStderr(), "  privacy: withheld %d cluster(s) of confirmed-local projects — they never reach a remote collision engine\n", dropped)
-	}
-	return kept
 }
 
 // remoteGateway reports whether this run can reach a remote model, which is what the
