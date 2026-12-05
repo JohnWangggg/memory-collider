@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.9
+
 - gatekeeper 现在把 `rule_violated` 单独证据下的删除类补丁机械拒绝为 `removal_needs_harm_evidence:rule_violated`：规则被违反证明的是需要强化，不证明规则有害；这补上 destructive evidence floor 中此前只靠 prompt 复述的一段可机械执行约束。
 
 ## 0.5.8
