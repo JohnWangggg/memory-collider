@@ -6,10 +6,11 @@ package binding
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/johnwangggg/memory-collider/internal/paths"
 )
 
 // Version is the bindings.yaml schema version.
@@ -67,30 +68,7 @@ func (t *Table) Save(path string) error {
 	}
 	header := "# Upstream skill <-> canonical skill <-> Nowledge Mem skill binding table.\n" +
 		"# `collider sync` fills base/lock entries; `collider adopt` registers hand-edited skills.\n"
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".bindings-*")
-	if err != nil {
-		return err
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	if _, err := temp.Write([]byte(header + string(raw))); err != nil {
-		temp.Close()
-		return err
-	}
-	if err := temp.Sync(); err != nil {
-		temp.Close()
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(name, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return paths.WriteSecretFile(path, []byte(header+string(raw)))
 }
 
 // Find returns the row for a canonical skill, or nil.
