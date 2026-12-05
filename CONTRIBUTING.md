@@ -30,7 +30,11 @@ make check             # the whole CI gate — run this before opening a PR
 `make check` runs, in order: `gofmt` check, `go vet`, `go test -count=1 ./...`
 plus the phase0 Python unittest suite, `go test -race`, and `collider eval` /
 `collider eval --bloat` (the 50-case golden eval in mock mode — no network, no keys
-needed). CI (`.github/workflows/ci.yml`) runs the same gate.
+needed). CI (`.github/workflows/ci.yml`) runs the same core checks as explicit shell
+steps rather than invoking make, because make is not native on every Windows runner;
+the non-race `go test` pass is the local extra. If make is unavailable, run the
+underlying commands from `Makefile` individually. `TestCIAndMakefileRunTheSameGates`
+keeps the Makefile/CI overlap mechanical.
 
 `make cross` verifies the binary builds for linux/amd64, linux/arm64,
 darwin/arm64, windows/amd64 — platform-specific code must compile everywhere.
@@ -91,7 +95,7 @@ exit code 2.
 
 ## Pull requests
 
-- Run `make check` locally first; it is exactly what CI runs.
+- Run `make check` locally first (or the underlying Makefile commands where make is unavailable); it covers the same core checks CI spells out explicitly.
 - One concern per PR. Refactors welcome only when they serve the PR's purpose.
 - Describe the user-visible behavior change and how you verified it. If the
   change affects the collision pipeline, confirm `collider eval` (mock) still passes —
