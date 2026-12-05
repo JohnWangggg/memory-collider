@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 隐私谓词「结果即决定」现在有机械门禁：`TestProductionNeverDiscardsAPrivacyDecision` 扫描生产代码，`filterWithheldThreads` / `settleProjects` / `settleCheckpointProjects` / `SendableClusters` 一旦被当作裸语句调用、或把整个返回值赋给空白标识符，构建就失败——这正是 `--from-stage1` 那个漏洞的写法，之前只写在散文约定里，而散文不会让构建失败。lint 本身也有测试（两种丢弃写法都必须被抓到），并在 CONTRIBUTING 里说明新增谓词要登记。
+
 ## 0.5.13
 
 - `collider collide --from-stage1 --dry-run` 的估算不再把已扣留的 cluster 算进账单：过滤谓词抽成 `collide.SendableClusters`，恢复路径与 preflight 共用一份，避免两份规则在「人特意锁掉的那条 cluster」上漂移；notes 会写明扣了多少 cluster，因为省掉的费用不解释，会被读成「这轮更便宜」而不是「这轮更安静」。
