@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.15
+
 - `collider doctor` 不再把同一个问题报两次：loopback 上的字面 `api_key` 以前由 config 校验（`gateways.X.api_key`）和 doctor 自己的网关检查（`gateways.X`）各报一次，总结行的 warn 数因此虚高（真机实测 7 → 5）。同一谓词的两份实现合并为 `config.LoopbackURL`，doctor 只保留 config 校验这一处来源，并补上该谓词的真值表测试——它决定字面密钥是 warning 还是 failure，是安全判定，之前只有调用方顺带覆盖（`127.0.0.1.evil.example.com` 之类不算 loopback）。
 
 ## 0.5.14
