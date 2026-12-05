@@ -298,6 +298,24 @@ func TestPromptsCarryTheDiscriminator(t *testing.T) {
 	}
 }
 
+func TestPromptOverridesIncludeTheEmptyPrompt(t *testing.T) {
+	var runner Runner
+	if runner.stage1SystemPrompt() != stage1Prompt || runner.stage2SystemPrompt() != stage2Prompt {
+		t.Fatal("nil overrides must keep the embedded prompts")
+	}
+
+	custom := "custom extraction contract"
+	empty := ""
+	runner.Stage1Prompt = &custom
+	runner.Stage2Prompt = &empty
+	if runner.stage1SystemPrompt() != custom {
+		t.Fatalf("stage 1 override = %q", runner.stage1SystemPrompt())
+	}
+	if runner.stage2SystemPrompt() != "" {
+		t.Fatalf("an empty stage 2 ablation arm must stay empty, got %q", runner.stage2SystemPrompt())
+	}
+}
+
 func TestRecallPrefersTaggedSkills(t *testing.T) {
 	catalog := skillCatalog(t)
 	ranked := skill.Recall("debugging a build failure", []string{"debugging"}, catalog, 3)

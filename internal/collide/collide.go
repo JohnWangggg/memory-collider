@@ -419,6 +419,11 @@ type Runner struct {
 	Stage1  llm.Stage
 	Stage2  llm.Stage
 	Options Options
+	// Stage1Prompt/Stage2Prompt override the embedded system prompts when non-nil.
+	// A pointer matters here: the empty prompt is a legitimate ablation arm and
+	// must not silently fall back to the shipping text.
+	Stage1Prompt *string
+	Stage2Prompt *string
 	// Redactor masks every message before it can reach a gateway. A nil redactor
 	// is an error at run time, never "send it unmasked".
 	Redactor *redact.Engine
@@ -439,6 +444,20 @@ type Runner struct {
 	// clients are the gateways behind Stage1/Stage2, kept so a debug writer set after
 	// construction still reaches them.
 	clients []*llm.Client
+}
+
+func (r *Runner) stage1SystemPrompt() string {
+	if r.Stage1Prompt != nil {
+		return *r.Stage1Prompt
+	}
+	return stage1Prompt
+}
+
+func (r *Runner) stage2SystemPrompt() string {
+	if r.Stage2Prompt != nil {
+		return *r.Stage2Prompt
+	}
+	return stage2Prompt
 }
 
 // progress reports a phase boundary. It is a hook rather than a fmt.Print so the
@@ -688,7 +707,7 @@ func (r *Runner) Run(ctx context.Context, threads []trace.Thread, catalog []skil
 			report.TokensSent += tokens
 
 			r.progress(fmt.Sprintf("stage 1: space %s (%d thread(s), %d tokens)", spaceLabel(bucket.space), len(bucket.threads), tokens))
-			rawClusters, err := r.Stage1.Call(ctx, stage1Prompt, string(stage1User), bucket.space)
+			rawClusters, err := r.Stage1.Call(ctx, r.stage1SystemPrompt(), string(stage1User), bucket.space)
 			if err != nil {
 				// %w keeps errors.Is(err, llm.ErrPrivacy) working: the caller must be
 				// able to tell "this space is locked" from "the gateway broke".
@@ -940,7 +959,7 @@ func (r *Runner) collideSpace(ctx context.Context, bucket clusterBucket, candida
 
 	r.progress(fmt.Sprintf("stage 2: space %s, colliding %d cluster(s) against %d recalled skill(s)",
 		spaceLabel(bucket.space), len(bucket.clusters), len(candidates)))
-	rawCollisions, err := r.Stage2.Call(ctx, stage2Prompt, string(stage2User), bucket.space)
+	rawCollisions, err := r.Stage2.Call(ctx, r.stage2SystemPrompt(), string(stage2User), bucket.space)
 	if err != nil {
 		// %w keeps errors.Is(err, llm.ErrPrivacy) working: a locked space must be
 		// distinguishable from a broken gateway so the caller can name it.
