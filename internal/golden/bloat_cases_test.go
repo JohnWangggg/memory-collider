@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/johnwangggg/memory-collider/internal/friction"
 	"github.com/johnwangggg/memory-collider/internal/patch"
 )
 
@@ -104,6 +105,88 @@ func TestBloatCasesShipABloatedBodyTheOpsActuallyPrune(t *testing.T) {
 	}
 	if positives != 2 {
 		t.Fatalf("positive bloat cases = %d, want 2", positives)
+	}
+}
+
+// Multi-thread corroboration must test attribution, not copy-paste. When two
+// independent threads carry byte-identical quotes, a model can appear grounded
+// without knowing which session said what; distinct paraphrases make a wrong
+// thread attribution visible to the citation gate.
+func TestBloatCorroborationThreadsUseDistinctVerbatimQuotes(t *testing.T) {
+	cases, err := BloatCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if c.Bucket != "positive" {
+			continue
+		}
+		var reply struct {
+			Clusters []struct {
+				Evidences []struct {
+					ThreadID      string `json:"thread_id"`
+					VerbatimQuote string `json:"verbatim_quote"`
+				} `json:"evidences"`
+			} `json:"clusters"`
+		}
+		if err := json.Unmarshal(c.MockStage1, &reply); err != nil {
+			t.Fatalf("%s: mock_stage1: %v", c.CaseID, err)
+		}
+		threads := map[string]bool{}
+		quoteThread := map[string]string{}
+		for _, cluster := range reply.Clusters {
+			for _, evidence := range cluster.Evidences {
+				threads[evidence.ThreadID] = true
+				if other, ok := quoteThread[evidence.VerbatimQuote]; ok && other != evidence.ThreadID {
+					t.Fatalf("%s: quote %q is shared by %s and %s, so corroboration does not test attribution", c.CaseID, evidence.VerbatimQuote, other, evidence.ThreadID)
+				}
+				quoteThread[evidence.VerbatimQuote] = evidence.ThreadID
+			}
+		}
+		if len(threads) < 2 {
+			t.Fatalf("%s: positive bloat evidence spans %d thread(s), want at least 2", c.CaseID, len(threads))
+		}
+	}
+}
+
+// A fixed-stage1 replay must be physically possible in the real pipeline: the
+// gatekeeper only checks citations against threads that survived Stage 0. If a
+// fixture quotes a thread the friction screen would drop, every honest answer is
+// rejected no matter how accurately it attributes the quote.
+func TestBloatEvidenceThreadsPassTheFrictionScreen(t *testing.T) {
+	cases, err := BloatCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if c.Bucket != "positive" {
+			continue
+		}
+		screens := map[string]friction.Decision{}
+		for _, thread := range threadsFor(c) {
+			screens[thread.ID] = friction.Screen(thread, friction.Options{})
+		}
+		var reply struct {
+			Clusters []struct {
+				Evidences []struct {
+					ThreadID string `json:"thread_id"`
+				} `json:"evidences"`
+			} `json:"clusters"`
+		}
+		if err := json.Unmarshal(c.MockStage1, &reply); err != nil {
+			t.Fatalf("%s: mock_stage1: %v", c.CaseID, err)
+		}
+		for _, cluster := range reply.Clusters {
+			for _, evidence := range cluster.Evidences {
+				decision, ok := screens[evidence.ThreadID]
+				if !ok {
+					t.Fatalf("%s: evidence cites unknown thread %s", c.CaseID, evidence.ThreadID)
+				}
+				if !decision.Passed {
+					t.Fatalf("%s: evidence thread %s fails the friction screen (score %.2f, signals %v), so fixed-stage1 citations are unreachable", c.CaseID, evidence.ThreadID, decision.Score, decision.Signals)
+				}
+			}
+		}
 	}
 }
 

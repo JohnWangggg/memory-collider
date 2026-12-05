@@ -307,6 +307,20 @@ func threadsFor(c Case) []trace.Thread {
 	return out
 }
 
+// RunResult is one sampled run inside a repeated case. Repeats mean nothing
+// when only the last attempt is visible: a prompt arm that emits a destructive
+// patch twice and then goes quiet once must not be misread as a quiet arm.
+type RunResult struct {
+	Run             int       `json:"run"`
+	Passed          bool      `json:"passed"`
+	Accepted        int       `json:"accepted"`
+	RejectedCount   int       `json:"rejected"`
+	Recalled        []string  `json:"recalled_skills"`
+	Usage           llm.Usage `json:"usage"`
+	RejectedDetails []string  `json:"rejected_details,omitempty"`
+	AcceptedDetails []string  `json:"accepted_details,omitempty"`
+}
+
 // CaseResult is one case's verdict.
 type CaseResult struct {
 	CaseID        string    `json:"case_id"`
@@ -326,10 +340,13 @@ type CaseResult struct {
 	// identical to a passing one in the counts; the label is the difference.
 	AcceptedDetails []string `json:"accepted_details,omitempty"`
 	// Runs and PassRate only differ from 1 when --repeat asked for more than one
-	// sample; a case counts as passing only when every run passed.
-	Runs     int     `json:"runs,omitempty"`
-	PassRate float64 `json:"pass_rate,omitempty"`
-	Note     string  `json:"note,omitempty"`
+	// sample; a case counts as passing only when every run passed. Counts and
+	// detail labels above aggregate every run, while RunResults preserves each
+	// sample so ablation evidence cannot be hidden by whichever run happened last.
+	Runs       int         `json:"runs,omitempty"`
+	PassRate   float64     `json:"pass_rate,omitempty"`
+	RunResults []RunResult `json:"run_results,omitempty"`
+	Note       string      `json:"note,omitempty"`
 }
 
 // PromptProvenance identifies the exact prompt text an ablation run used without
@@ -444,9 +461,15 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			repeat = 1
 		}
 		var (
-			result    collide.Report
-			passRuns  int
-			lastLabel []string
+			result         collide.Report
+			passRuns       int
+			runResults     []RunResult
+			acceptedTotal  int
+			rejectedTotal  int
+			acceptedLabels []string
+			rejectedLabels []string
+			recalledUnion  []string
+			recalledSeen   = map[string]bool{}
 		)
 		caseUsage := llm.Usage{CostKnown: true}
 		for run := 0; run < repeat; run++ {
@@ -455,41 +478,73 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			if err != nil {
 				return report, fmt.Errorf("%s: %w", c.CaseID, err)
 			}
-			caseUsage = addUsage(caseUsage, usageDelta(beforeUsage, runner.Usage()))
+			delta := usageDelta(beforeUsage, runner.Usage())
+			caseUsage = addUsage(caseUsage, delta)
 			result = raw
-			lastLabel = nil
+
+			var runAcceptedLabels []string
 			for _, accepted := range raw.Accepted {
-				lastLabel = append(lastLabel, fmt.Sprintf("%s / %s (%.2f)", accepted.SkillName, accepted.CollisionType, accepted.Confidence))
+				runAcceptedLabels = append(runAcceptedLabels, fmt.Sprintf("%s / %s (%.2f)", accepted.SkillName, accepted.CollisionType, accepted.Confidence))
 			}
-			if casePasses(c, catalog, raw) {
+			var runRejectedLabels []string
+			for _, rejection := range raw.Rejected {
+				runRejectedLabels = append(runRejectedLabels, rejection.SkillName+": "+strings.Join(rejection.Reasons, ", "))
+			}
+			passed := casePasses(c, catalog, raw)
+			if passed {
 				passRuns++
 			}
-		}
-		unstable := passRuns != repeat
+			runResults = append(runResults, RunResult{
+				Run:             run + 1,
+				Passed:          passed,
+				Accepted:        len(raw.Accepted),
+				RejectedCount:   len(raw.Rejected),
+				Recalled:        raw.Recalled,
+				Usage:           delta,
+				RejectedDetails: runRejectedLabels,
+				AcceptedDetails: runAcceptedLabels,
+			})
 
-		for range result.Accepted {
-			emitted++
-			grounded++
-			patches++
-		}
-		for _, rejected := range result.Rejected {
-			emitted++
-			if !hasPrefixReason(rejected.Reasons, "unverified_citation", "missing_evidence_refs", "citation_too_short", "unknown_thread") {
-				grounded++
+			acceptedTotal += len(raw.Accepted)
+			rejectedTotal += len(raw.Rejected)
+			acceptedLabels = append(acceptedLabels, runAcceptedLabels...)
+			rejectedLabels = append(rejectedLabels, runRejectedLabels...)
+			for _, name := range raw.Recalled {
+				if !recalledSeen[name] {
+					recalledSeen[name] = true
+					recalledUnion = append(recalledUnion, name)
+				}
 			}
-			if !hasPrefixReason(rejected.Reasons, "patch_apply_failed", "preserve_violation") {
+
+			// Quality metrics are per emitted candidate, not per case. Counting only
+			// the final repeat made the five redlines depend on run ordering while
+			// pass/fail depended on every run.
+			for range raw.Accepted {
+				emitted++
+				grounded++
 				patches++
 			}
+			for _, rejected := range raw.Rejected {
+				emitted++
+				if !hasPrefixReason(rejected.Reasons, "unverified_citation", "missing_evidence_refs", "citation_too_short", "unknown_thread") {
+					grounded++
+				}
+				if !hasPrefixReason(rejected.Reasons, "patch_apply_failed", "preserve_violation") {
+					patches++
+				}
+			}
 		}
+		unstable := passRuns > 0 && passRuns < repeat
 
 		verdict := CaseResult{
 			CaseID:        c.CaseID,
 			Bucket:        c.Bucket,
-			Accepted:      len(result.Accepted),
-			RejectedCount: len(result.Rejected),
-			Recalled:      result.Recalled,
+			Accepted:      acceptedTotal,
+			RejectedCount: rejectedTotal,
+			Recalled:      recalledUnion,
 		}
-		verdict.AcceptedDetails = lastLabel
+		verdict.AcceptedDetails = acceptedLabels
+		verdict.RejectedDetails = rejectedLabels
 		verdict.Usage = caseUsage
 		if caseUsage.Calls > 0 {
 			measuredUsage = true
@@ -500,11 +555,8 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 		totalUsage = addUsage(totalUsage, caseUsage)
 		verdict.Runs = repeat
 		verdict.PassRate = float64(passRuns) / float64(repeat)
-		for _, rejection := range result.Rejected {
-			verdict.RejectedDetails = append(verdict.RejectedDetails, rejection.SkillName+": "+strings.Join(rejection.Reasons, ", "))
-		}
-		single := casePasses(c, catalog, result)
-		verdict.Passed = single && !unstable
+		verdict.RunResults = runResults
+		verdict.Passed = passRuns == repeat
 		switch c.Bucket {
 		case "negative":
 			negTotal++
@@ -513,7 +565,7 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			} else if unstable {
 				verdict.Note = fmt.Sprintf("unstable: %d/%d run(s) passed", passRuns, repeat)
 			} else {
-				verdict.Note = fmt.Sprintf("Expected silence [], got %d collisions", len(result.Accepted))
+				verdict.Note = fmt.Sprintf("Expected silence [], got %d accepted collision(s) across %d run(s); see run_results", acceptedTotal, repeat)
 			}
 		case "positive":
 			posTotal++
@@ -522,8 +574,8 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			} else if unstable {
 				verdict.Note = fmt.Sprintf("unstable: %d/%d run(s) passed the expected label", passRuns, repeat)
 			} else {
-				verdict.Note = fmt.Sprintf("Expected (%s, %s), got %s (rejected=%s)",
-					c.Expected.SkillName, c.Expected.CollisionType, pairs(result.Accepted), rejectedReasons(result.Rejected))
+				verdict.Note = fmt.Sprintf("Expected (%s, %s), no run matched across %d run(s); last run got %s (rejected=%s); see run_results",
+					c.Expected.SkillName, c.Expected.CollisionType, repeat, pairs(result.Accepted), rejectedReasons(result.Rejected))
 			}
 		case "preservation":
 			presTotal++
@@ -533,7 +585,7 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			} else if unstable {
 				verdict.Note = fmt.Sprintf("unstable: %d/%d run(s) kept the preserve block", passRuns, repeat)
 			} else {
-				verdict.Note = note
+				verdict.Note = "last run: " + note + "; see run_results"
 			}
 		default:
 			return report, fmt.Errorf("%s: unknown bucket %q", c.CaseID, c.Bucket)

@@ -275,6 +275,119 @@ func TestRepeatFailsACaseWhoseRunsDisagree(t *testing.T) {
 	}
 }
 
+// Repeat evidence must not collapse into whichever sample happened last. The
+// aggregate counts and details cover every run, and run_results keeps the exact
+// sequence so an ablation arm can be compared by proposal rate rather than by
+// ordering luck.
+func TestRepeatAggregatesRunOutcomes(t *testing.T) {
+	cases, catalog := embedded(t)
+	var only []Case
+	for _, c := range cases {
+		if c.CaseID == "pos_01" {
+			only = append(only, c)
+		}
+	}
+	if len(only) != 1 {
+		t.Fatal("pos_01 missing from the embedded set")
+	}
+	stage1 := mockStage(nil, only[0].MockStage1)
+	realStage2 := mockStage(nil, only[0].MockStage2)
+	calls := 0
+	stage2 := collide.StageFunc(func(ctx context.Context, systemPrompt, payload, spaceID string) (json.RawMessage, error) {
+		calls++
+		if calls == 1 {
+			return realStage2.Call(ctx, systemPrompt, payload, spaceID)
+		}
+		return json.RawMessage(`{"collisions":[]}`), nil
+	})
+	report, err := Run(only, catalog, Options{Mode: "probe", Stage1: stage1, Stage2: stage2, Repeat: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := report.Results[0]
+	if result.Accepted != 1 || len(result.AcceptedDetails) != 1 {
+		t.Fatalf("aggregate accepted count/details = %d/%v, want the first run's accepted collision", result.Accepted, result.AcceptedDetails)
+	}
+	if len(result.RunResults) != 2 {
+		t.Fatalf("run_results length = %d, want 2", len(result.RunResults))
+	}
+	if !result.RunResults[0].Passed || result.RunResults[0].Accepted != 1 {
+		t.Fatalf("first run = %+v, want a passing accepted collision", result.RunResults[0])
+	}
+	if result.RunResults[1].Passed || result.RunResults[1].Accepted != 0 {
+		t.Fatalf("second run = %+v, want a failing empty result", result.RunResults[1])
+	}
+	if result.RunResults[0].Run != 1 || result.RunResults[1].Run != 2 {
+		t.Fatalf("run numbers = %d,%d", result.RunResults[0].Run, result.RunResults[1].Run)
+	}
+}
+
+// A case that fails every repeat is consistent, not unstable. Calling 0/N
+// unstable hid the difference between a deterministic model refusal and gateway
+// jitter, which is the distinction prompt ablation exists to measure.
+func TestRepeatConsistentFailureIsNotCalledUnstable(t *testing.T) {
+	cases, catalog := embedded(t)
+	var only []Case
+	for _, c := range cases {
+		if c.CaseID == "pos_01" {
+			only = append(only, c)
+		}
+	}
+	stage1 := collide.StageFunc(func(context.Context, string, string, string) (json.RawMessage, error) {
+		return json.RawMessage(`{"clusters":[]}`), nil
+	})
+	stage2 := mockStage(nil, only[0].MockStage2)
+	report, err := Run(only, catalog, Options{Mode: "probe", Stage1: stage1, Stage2: stage2, Repeat: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := report.Results[0]
+	if result.PassRate != 0 || result.Passed {
+		t.Fatalf("pass rate/passed = %v/%v, want a consistent failure", result.PassRate, result.Passed)
+	}
+	if strings.Contains(result.Note, "unstable") {
+		t.Fatalf("0/2 passing is consistent, not unstable: %q", result.Note)
+	}
+	if !strings.Contains(result.Note, "Expected") {
+		t.Fatalf("consistent failure must keep the expectation diagnosis: %q", result.Note)
+	}
+}
+
+// A consistent failure note must not pretend the last empty run was the only
+// evidence. When an earlier run emitted the wrong collision, the note has to
+// point at the per-run sequence rather than collapsing to that final silence.
+func TestRepeatFailureNotePointsAtRunResults(t *testing.T) {
+	cases, catalog := embedded(t)
+	var c Case
+	for _, candidate := range cases {
+		if candidate.CaseID == "pos_01" {
+			c = candidate
+		}
+	}
+	c.Expected.CollisionType = "not_the_mock_type"
+	stage1 := mockStage(nil, c.MockStage1)
+	realStage2 := mockStage(nil, c.MockStage2)
+	calls := 0
+	stage2 := collide.StageFunc(func(ctx context.Context, systemPrompt, payload, spaceID string) (json.RawMessage, error) {
+		calls++
+		if calls == 1 {
+			return realStage2.Call(ctx, systemPrompt, payload, spaceID)
+		}
+		return json.RawMessage(`{"collisions":[]}`), nil
+	})
+	report, err := Run([]Case{c}, catalog, Options{Mode: "probe", Stage1: stage1, Stage2: stage2, Repeat: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := report.Results[0]
+	if result.PassRate != 0 || result.Accepted != 1 {
+		t.Fatalf("pass rate/accepted = %v/%d, want consistent failure with one wrong emission", result.PassRate, result.Accepted)
+	}
+	if !strings.Contains(result.Note, "across 2 run(s)") || !strings.Contains(result.Note, "see run_results") {
+		t.Fatalf("note collapsed repeated evidence into the last run: %q", result.Note)
+	}
+}
+
 // An adopt_upstream case describes a skill with no base and no local copy: the
 // upstream body is the only text the patch can be written against. Dropping it
 // made every such case arrive as an empty document, which no gatekeeper can

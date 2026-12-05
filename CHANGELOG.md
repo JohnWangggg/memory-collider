@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- `collider eval --repeat <n>` 的 JSON 证据不再被最后一轮覆盖：每个 case 的 accepted/rejected 计数与 detail 标签现在聚合所有样本，新增 `run_results` 逐样本保留 accepted/rejected、详情、recall、usage 与是否通过；groundedness 与 patch applicability 也按所有样本计算。连续 0/N 失败不再误标为 `unstable`，`unstable` 只表示不同轮次结果不一致。
+- bloat eval 的多线程正例改用互不相同的逐字证据：独立会话不再共享同一句 quote，避免“复制同一句”伪装成跨线程归因；fixture 测试现在强制 positive bloat case 至少跨两条 thread、每条 thread 的 verbatim quote 可区分，且被引用的 thread 必须通过 Stage 0 friction screen，否则 fixed-stage1 下的诚实引用会被门禁结构性误杀。
+
 ## 0.5.9
 
 - gatekeeper 现在把 `rule_violated` 单独证据下的删除类补丁机械拒绝为 `removal_needs_harm_evidence:rule_violated`：规则被违反证明的是需要强化，不证明规则有害；这补上 destructive evidence floor 中此前只靠 prompt 复述的一段可机械执行约束。
