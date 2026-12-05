@@ -247,6 +247,10 @@ This index spells out the command surface completely; the detailed behavior stil
 
 Handwritten content outside the fences is always preserved byte-for-byte; recompiling the same fence is idempotent (identical content means `skip`).
 
+Validation refuses only what the specification forbids: consecutive hyphens (`my--skill`) are legal, and optional fields the specification leaves open (`license`, `allowed-tools`) are copied byte for byte, never parsed or rewritten. `metadata` and `compatibility` are parsed solely to enforce their bounds; the compiled file is still the original bytes.
+
+`agents_md` / `CLAUDE.md` is a fenced block, not a skill directory: only `name` and `description` reach the fence, while `allowed-tools`, `license`, `metadata` and `compatibility` have nowhere to live in it. When those fields have to travel with the file, compile to `claude_code` / `agents_standard` — that is the shape of the target, not a lost field.
+
 
 ## Key invariants
 

@@ -250,6 +250,8 @@ collider team status                                             # 已拉取版�
 
 校验只拒规范的越界：规范允许的 `my--skill` 这类连续连字符是合法的，而规范未定义的可选字段（`license`、`allowed-tools`）在编译时逐字节保留、不被解析或改写——`metadata` / `compatibility` 会解析，但只为校验边界，产出文件仍是原文。
 
+`agents_md` / `CLAUDE.md` 是围栏块而不是 skill 目录：只有 `name` 与 `description` 能进围栏，`allowed-tools`、`license`、`metadata`、`compatibility` 在围栏里没有位置。需要它们随文件走，就用 `claude_code` / `agents_standard` 目标——这是目标端形状决定的，不是字段丢了。
+
 
 ## 关键不变量
 
