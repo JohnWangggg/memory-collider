@@ -7,9 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
+	"unicode"
 
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"gopkg.in/yaml.v3"
 )
 
@@ -158,6 +162,132 @@ func TestCIAndMakefileRunTheSameGates(t *testing.T) {
 			t.Fatalf("cross-compile target %s is missing from the CI matrix", target)
 		}
 	}
+}
+
+// TestReferenceDocumentsTheCommandSurface makes the README's "all flags" claim
+// mechanical. It does not try to parse prose: a command or flag is covered when
+// its exact spelling appears in both reference manuals. That is a low bar, but
+// it is the bar that catches the real failure mode — a new command or flag that
+// never becomes visible to users at all.
+func TestReferenceDocumentsTheCommandSurface(t *testing.T) {
+	commands := map[string]bool{}
+	flags := map[string]bool{"--home": true}
+	var visit func(path string, cmd *cobra.Command)
+	visit = func(path string, cmd *cobra.Command) {
+		commands[path] = true
+		cmd.NonInheritedFlags().VisitAll(func(flag *pflag.Flag) {
+			if flag.Hidden || flag.Name == "help" {
+				return
+			}
+			flags["--"+flag.Name] = true
+		})
+		for _, child := range cmd.Commands() {
+			if child.Hidden {
+				continue
+			}
+			visit(path+" "+child.Name(), child)
+		}
+	}
+	for _, cmd := range NewRootCmd().Commands() {
+		if cmd.Hidden {
+			continue
+		}
+		visit("collider "+cmd.Name(), cmd)
+	}
+
+	for _, document := range []struct {
+		path string
+		body string
+	}{
+		{"docs/reference.zh.md", readRepoFile(t, "docs/reference.zh.md")},
+		{"docs/reference.en.md", readRepoFile(t, "docs/reference.en.md")},
+	} {
+		var missing []string
+		for command := range commands {
+			if !mentionsToken(document.body, command) {
+				missing = append(missing, command)
+			}
+		}
+		for flag := range flags {
+			if !mentionsToken(document.body, flag) {
+				missing = append(missing, flag)
+			}
+		}
+		if len(missing) != 0 {
+			sort.Strings(missing)
+			t.Fatalf("%s does not document the command surface: %s", document.path, strings.Join(missing, ", "))
+		}
+	}
+}
+
+func mentionsToken(body, token string) bool {
+	for start := 0; ; {
+		index := strings.Index(body[start:], token)
+		if index < 0 {
+			return false
+		}
+		index += start
+		end := index + len(token)
+		if end == len(body) {
+			return true
+		}
+		next := body[end]
+		if (next < 'a' || next > 'z') && (next < 'A' || next > 'Z') && (next < '0' || next > '9') && next != '-' {
+			return true
+		}
+		start = end
+	}
+}
+
+// TestReadmeReferenceAnchorsExist keeps the README links honest. GitHub's
+// anchor algorithm is simple enough for the headings used here: lowercase,
+// whitespace becomes hyphens, punctuation other than hyphen/underscore drops.
+func TestReadmeReferenceAnchorsExist(t *testing.T) {
+	for _, readme := range []string{"README.md", "README.en.md"} {
+		body := readRepoFile(t, readme)
+		links := regexp.MustCompile(`\((docs/reference\.(?:zh|en)\.md)#([^)]+)\)`).FindAllStringSubmatch(body, -1)
+		if len(links) == 0 {
+			t.Fatalf("%s links no reference anchors", readme)
+		}
+		for _, link := range links {
+			reference := readRepoFile(t, filepath.Join("docs", filepath.Base(link[1])))
+			heading := headingForAnchor(reference, link[2])
+			if strings.HasPrefix(heading, "<missing") {
+				t.Fatalf("%s links %s#%s, but that heading does not exist", readme, link[1], link[2])
+			}
+		}
+	}
+}
+
+func headingForAnchor(reference, anchor string) string {
+	for _, line := range strings.Split(reference, "\n") {
+		if !strings.HasPrefix(line, "## ") {
+			continue
+		}
+		heading := strings.TrimSpace(strings.TrimPrefix(line, "## "))
+		if githubAnchor(heading) == anchor {
+			return heading
+		}
+	}
+	return "<missing heading for " + anchor + ">"
+}
+
+func githubAnchor(heading string) string {
+	var out strings.Builder
+	lastHyphen := false
+	for _, r := range strings.ToLower(heading) {
+		switch {
+		case unicode.IsSpace(r):
+			if !lastHyphen {
+				out.WriteByte('-')
+				lastHyphen = true
+			}
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_':
+			out.WriteRune(r)
+			lastHyphen = r == '-'
+		}
+	}
+	return strings.Trim(out.String(), "-")
 }
 
 // TestReleaseTagsExactlyWhatItPublishes: goreleaser reads the version from the
