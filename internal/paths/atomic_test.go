@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -148,11 +149,15 @@ func TestAConcurrentReaderNeverSeesAHalfFile(t *testing.T) {
 	}
 }
 
-// Production files must not bypass the atomic writer. This test is the lint:
-// the invariant used to live only in contributor prose, which meant direct
-// writes and hand-rolled temp/sync/rename copies kept reappearing in state and
-// target writes. Append-only ledgers are intentionally outside this lint: they
-// never replace a file a reader can observe half-written.
+// Production files must not bypass the atomic writer when they replace bytes a
+// reader can observe. This test is the lint: the invariant used to live only in
+// contributor prose, which meant direct writes and hand-rolled temp/sync/rename
+// copies kept reappearing in state and target writes. The lint is semantic about
+// open modes rather than banning the os package wholesale: read-only handles,
+// append-only ledgers and O_EXCL create-new locks do not replace an existing
+// file. CreateTemp alone is likewise only a private temporary file; Rename stays
+// banned outside the helper because renaming over a visible path is the exact
+// operation the helper owns.
 func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
 	root := filepath.Clean(filepath.Join("..", ".."))
 	var offenders []string
@@ -175,30 +180,7 @@ func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			osNames := map[string]bool{}
-			for _, imported := range file.Imports {
-				if strings.Trim(imported.Path.Value, "\"") != "os" {
-					continue
-				}
-				name := "os"
-				if imported.Name != nil {
-					name = imported.Name.Name
-				}
-				osNames[name] = true
-			}
-			blocked := map[string]bool{"WriteFile": true, "CreateTemp": true, "Rename": true}
-			ast.Inspect(file, func(node ast.Node) bool {
-				call, ok := node.(*ast.SelectorExpr)
-				if !ok || !blocked[call.Sel.Name] {
-					return true
-				}
-				ident, ok := call.X.(*ast.Ident)
-				if ok && osNames[ident.Name] {
-					pos := fset.Position(call.Pos())
-					offenders = append(offenders, fmt.Sprintf("%s:%d os.%s", path, pos.Line, call.Sel.Name))
-				}
-				return true
-			})
+			offenders = append(offenders, directWriteOffenders(path, fset, file)...)
 			return nil
 		})
 		if err != nil {
@@ -207,5 +189,162 @@ func TestProductionWritesGoThroughAtomicHelper(t *testing.T) {
 	}
 	if len(offenders) != 0 {
 		t.Fatalf("production writes must use paths.WriteFile/WriteSecretFile; direct write primitives at: %s", strings.Join(offenders, ", "))
+	}
+}
+
+func directWriteOffenders(path string, fset *token.FileSet, file *ast.File) []string {
+	osNames := map[string]bool{}
+	for _, imported := range file.Imports {
+		if strings.Trim(imported.Path.Value, "\"") != "os" {
+			continue
+		}
+		name := "os"
+		if imported.Name != nil {
+			name = imported.Name.Name
+		}
+		osNames[name] = true
+	}
+
+	var offenders []string
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		ident, ok := selector.X.(*ast.Ident)
+		if !ok || !osNames[ident.Name] {
+			return true
+		}
+
+		offender := ""
+		switch selector.Sel.Name {
+		case "WriteFile", "Create", "Rename":
+			offender = "os." + selector.Sel.Name
+		case "OpenFile":
+			if openFileCanReplaceBytes(call, osNames) {
+				offender = "os.OpenFile"
+			}
+		}
+		if offender != "" {
+			pos := fset.Position(call.Pos())
+			offenders = append(offenders, fmt.Sprintf("%s:%d %s", path, pos.Line, offender))
+		}
+		return true
+	})
+	return offenders
+}
+
+// openFileCanReplaceBytes classifies the write mode, not the mere presence of
+// OpenFile. O_APPEND ledgers and O_EXCL lock creation are safe exceptions;
+// truncation, in-place overwrite and flags the lint cannot prove safe are not.
+func openFileCanReplaceBytes(call *ast.CallExpr, osNames map[string]bool) bool {
+	if len(call.Args) < 2 {
+		return false
+	}
+	if consoleDevice(call.Args[0]) {
+		return false
+	}
+	flags, ok := openFileFlags(call.Args[1], osNames)
+	if !ok {
+		return true
+	}
+	if flags["O_TRUNC"] {
+		return true
+	}
+	writable := flags["O_WRONLY"] || flags["O_RDWR"]
+	if !writable {
+		return false
+	}
+	if flags["O_APPEND"] {
+		return false
+	}
+	if flags["O_CREATE"] && flags["O_EXCL"] {
+		return false
+	}
+	return true
+}
+
+func openFileFlags(expr ast.Expr, osNames map[string]bool) (map[string]bool, bool) {
+	switch value := expr.(type) {
+	case *ast.SelectorExpr:
+		ident, ok := value.X.(*ast.Ident)
+		if ok && osNames[ident.Name] && strings.HasPrefix(value.Sel.Name, "O_") {
+			return map[string]bool{value.Sel.Name: true}, true
+		}
+	case *ast.ParenExpr:
+		return openFileFlags(value.X, osNames)
+	case *ast.BinaryExpr:
+		if value.Op != token.OR {
+			return nil, false
+		}
+		left, ok := openFileFlags(value.X, osNames)
+		if !ok {
+			return nil, false
+		}
+		right, ok := openFileFlags(value.Y, osNames)
+		if !ok {
+			return nil, false
+		}
+		for flag := range right {
+			left[flag] = true
+		}
+		return left, true
+	case *ast.BasicLit:
+		if value.Kind == token.INT {
+			parsed, err := strconv.ParseInt(value.Value, 0, 64)
+			if err == nil && parsed == 0 {
+				return map[string]bool{}, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func consoleDevice(expr ast.Expr) bool {
+	literal, ok := expr.(*ast.BasicLit)
+	if !ok || literal.Kind != token.STRING {
+		return false
+	}
+	value, err := strconv.Unquote(literal.Value)
+	if err != nil {
+		return false
+	}
+	return value == "/dev/tty" || value == "CONIN$" || value == "CONOUT$"
+}
+
+func TestDirectWriteLintClassifiesOpenFileByWriteSemantics(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		call string
+		want bool
+	}{
+		{"append-only ledger", `os.OpenFile("state/events.jsonl", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)`, false},
+		{"create-new lock", `os.OpenFile("state/run.lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)`, false},
+		{"read-only handle", `os.OpenFile("state/events.jsonl", os.O_RDONLY, 0)`, false},
+		{"console device", `os.OpenFile("/dev/tty", os.O_RDWR, 0)`, false},
+		{"truncating open", `os.OpenFile("state/events.jsonl", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)`, true},
+		{"in-place overwrite", `os.OpenFile("state/events.jsonl", os.O_CREATE|os.O_WRONLY, 0o600)`, true},
+		{"unresolved flags", `os.OpenFile("state/events.jsonl", flags, 0o600)`, true},
+		{"plain create", `os.Create("state/events.jsonl")`, true},
+		{"visible rename", `os.Rename("state/.tmp", "state/events.jsonl")`, true},
+		{"private temporary file", `os.CreateTemp("", "review-*")`, false},
+		{"write file", `os.WriteFile("state/events.jsonl", nil, 0o600)`, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := "package fixture\nimport \"os\"\nfunc fixture(flags int) {\n" + test.call + "\n}\n"
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "fixture.go", source, 0)
+			if err != nil {
+				t.Fatalf("parse fixture: %v", err)
+			}
+			offenders := directWriteOffenders("fixture.go", fset, file)
+			if got := len(offenders) != 0; got != test.want {
+				t.Fatalf("offender = %v (%v), want %v", got, offenders, test.want)
+			}
+		})
 	}
 }
