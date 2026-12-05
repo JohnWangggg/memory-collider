@@ -347,6 +347,7 @@ type Report struct {
 	Thresholds      map[string]float64          `json:"thresholds"`
 	GatePassed      bool                        `json:"phase0_exit_gate_passed"`
 	Usage           llm.Usage                   `json:"usage"`
+	MaxSkillTokens  int                         `json:"max_skill_tokens"`
 	PromptOverrides map[string]PromptProvenance `json:"prompt_overrides,omitempty"`
 	Results         []CaseResult                `json:"results"`
 }
@@ -375,6 +376,10 @@ type Options struct {
 	// change with extractor variance, and negative cases can end up never reaching
 	// the stage whose wording is being measured.
 	FixedStage1 bool
+	// MaxSkillTokens overrides the per-skill always-loaded budget the gatekeeper
+	// and stage-2 payload use. Zero keeps the shipping default; ablation arms can
+	// lower it deliberately so token-budget wording is actually exercised.
+	MaxSkillTokens int
 	// Progress, when set, is called before each case. A live run takes tens of
 	// minutes; without this a user cannot tell a slow gateway from a hang.
 	Progress func(done, total int, caseID string)
@@ -382,7 +387,11 @@ type Options struct {
 
 // Run replays the cases through the shipping pipeline.
 func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, error) {
-	report := Report{Mode: opts.Mode, Metrics: map[string]float64{}, Thresholds: Thresholds}
+	skillTokenBudget := opts.MaxSkillTokens
+	if skillTokenBudget <= 0 {
+		skillTokenBudget = collide.Defaults().MaxSkillTokens
+	}
+	report := Report{Mode: opts.Mode, Metrics: map[string]float64{}, Thresholds: Thresholds, MaxSkillTokens: skillTokenBudget}
 	posTotal, posHit := 0, 0
 	negTotal, negSilent := 0, 0
 	presTotal, presKept := 0, 0
@@ -425,7 +434,7 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 			Options: collide.Options{
 				MinConfidence:  0.75,
 				MaxSuggestions: 8,
-				MaxSkillTokens: 2500,
+				MaxSkillTokens: opts.MaxSkillTokens,
 				TopK:           3,
 				MinScore:       1.0,
 			},

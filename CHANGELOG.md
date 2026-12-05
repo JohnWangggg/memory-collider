@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider eval` 新增 `--max-skill-tokens <n>`：可临时压低 eval 门禁与 stage 2 payload 的每技能 token 预算（0 保持管线默认），用于激活并测量 token-budget prompt 段落的真实作用；JSON 报告同时记录本次生效预算，避免不同实验条件的报告互相混淆。
+
 ## 0.5.6
 
 - `collider eval --live` 新增 `--fixed-stage1`：重放 case 自带的 stage 1 extraction、只让后续 stage 走 live 网关。stage 2 prompt ablation 因此不再把 extractor 方差混入结果，negative case 的干扰簇也会确定性地进入被测 stage。
