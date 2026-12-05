@@ -2,6 +2,10 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
+## Unreleased
+
+- 参考手册补齐此前遗漏的命令/flag 拼写索引（含 `--home`、eval/audit/patrol/trial/projects 等新增表面），并新增机械测试：Cobra 命令树中的命令与 flag 如果未出现在中英文参考手册、或 README 指向的参考手册锚点失效，测试会直接失败。
+
 ## 0.5.4
 
 - 写入可靠性补强：`bindings.yaml` 与项目隐私注册表不再手写 temp/sync/chmod/rename 副本，而是统一走原子写入助手；AST 门禁现在还会拦截生产代码直接使用 `os.CreateTemp` / `os.Rename` 绕过助手。append-only 证据账本仍是明确例外。

@@ -215,6 +215,28 @@ collider team status                                             # 已拉取版�
 
 22. `collider trial harvest|classify|add|status|resolve` — 规则候选的试用期生命周期。设计前提：让人预测一条规则好不好是责任推脱——事前无人能答（证据：用户的 40 条 pending 建议挂了五天没人能判）。可回答的问题是「这条规则试用的代价是什么」。`harvest` 从 Nowledge Mem 的 preference/procedure/learning 记忆经本地 MCP 收获候选（纯本地，不出境；自动跳过已在账本里的候选）；`classify` 用廉价 extraction 网关分级——`not_rule` 丢弃（试点语料 70% 的记忆根本不是规则）、`autonomy`（移除人类检查点、授权副作用操作）永远留在人审、`additive`（加法型约束，最坏后果是多一点摩擦）可进试用，拿不准一律保守归 autonomy；分类载荷出境前过 L1/L2 脱敏。`adopt` 按归属推断（正文显式路径或最长项目目录名匹配，scratch 目录黑名单，猜不出就诚实列出）把 additive 规则**蒸馏成单行命令式**后写进项目 AGENTS.md 的 memory-collider-rules 块内试用区——蒸馏不是美容：audit 按单行 bullet 提取，未蒸馏的多行原文会截断成 hash 永远对不上账本的碎片；`add` 把 additive 规则写进 skill 的试用区（`collider-trial` 标记内）——**试用期零新增测量设施**：规则进了 skill 就是普通 bullet，现有 audit 管道自动测量它们。`status` 按 rule hash 关联审计账本展示每条试用规则的证据。`resolve` 凭证据转正或回滚。**patrol 轮换统一池**：项目与技能同池按最久未审轮换（试用规则住在项目块里，只扫技能的轮换会让试用期证据永远挨饿）。**patrol 自动 resolve**：每次巡逻在审计轮换后读账本应用不对称阈值——一条带逐字证据的 violated 即回滚（违反证据难以伪造，一次就够）；转正必须慢：至少 2 次独立审计运行、跨 ≥7 天、零违反。有动作时弹一次通知——人审计的是结果，不是预测。生命周期账本 `state/trials.jsonl` append-only，规则的当前状态是其 hash 的最新一行。
 
+### 补充 flag 与子命令索引
+
+以下是命令面的完整拼写索引；详细行为仍以上面对应命令段落为准。它存在的意义是让“全部 flag”这句话可以被测试约束，而不是让每个 flag 重复一遍长篇语义。
+
+- 全局：`--home` 指定 Memory Collider home（默认 `~/.memory-collider`），影响状态、报告、快照、UI 偏好与 MCP 读取的账本位置。
+- `collider init` / `collider adopt`：`--force` 允许覆盖已有配置或 canonical 副本；没有它，覆盖型操作必须拒绝。
+- `collider adopt`：`--name` 覆盖 canonical skill 名（默认取 frontmatter 的 `name`）。
+- `collider status`：`--activation-budget` 额外测量 description 与 when_to_use 的激活预算占用。
+- `collider sync`：`--diff` 只打印上游新增/修改/移除的位移，而不是逐项列出全部 skill。
+- `collider collide` / `collider patrol`：`--limit` 限制每个源读入的线程数；`--max-traces` 限制真正送进模型的精选线程数；`--replay` 控制每条精选线程重放给模型的消息数。`collider collide --thread` 只审计一个 thread id，并只读能持有该 id 的适配器。
+- `collider apply`：`--report` 指定报告 JSON（默认最新报告）；`--format` 是 `text` / `json` 输出格式兼容入口（新脚本应优先用 `--json`）；`--rule-target` 在 `new_rule` 提案无法推断目标时显式指定 AGENTS.md / CLAUDE.md 类规则文件。
+- `collider mem push`：`--report` 指定要推送的碰撞报告 JSON（默认最新报告）。
+- `collider rollback`：`--stamp` 指定恢复某个历史 stamp，而不是该 skill 的最新备份。
+- `collider ignore`：`--category` 记录封闭拒绝类别（wrong-evidence / already-covered / too-narrow / too-broad / disagree）。
+- `collider eval`：`--bloat` 改跑内嵌 rule_bloat_prune 三例（与 `--cases` 互斥）；`--catalog` 指定 skill catalog；`--limit` 只跑前 N 个 case。
+- `collider audit`：`--judge` 改用指定网关裁决并记录 provenance；`--limit` 限制裁决线程数（每线程一次调用）；`--no-relevance-filter` 跳过词法相关性预过滤，裁决所有线程；`--projects` 扫描所有带 memory-collider 规则块的项目。
+- `collider patrol`：`--health` 只跑预算/重复规则健康检查；`--throttle-hours` 在距上次成功巡逻不足 N 小时时跳过（适合“每天触发、按周期自省”的调度）。
+- `collider team pull`：`--manifest` 指定组织仓库内 manifest 路径；`--ref` 指定分支、tag 或 commit。
+- `collider projects confirm`：`--privacy` 记录 `local` / `remote` 隐私级别；`--note` 记录人工确认理由。
+- `collider trial classify`：`--input` 指定候选 JSONL。`collider trial harvest`：`--out` 指定候选输出 JSONL（默认 stdout），`--limit-per-type` 限制每类 memory 读取数。`collider trial adopt`：`--global` 把无项目认领的候选收进全局 user-preferences 通道。`collider trial resolve`：`--promote` / `--rollback` 按 rule hash 显式转正或回滚。
+- 紧凑写法展开后的完整子命令拼写：`collider projects confirm`、`collider projects forget`、`collider trial classify`、`collider trial add`、`collider trial status`、`collider trial resolve`、`collider trial adopt`。
+
 ## 四端编译契约
 
 | 目标端 | 写入位置 | 规则 |
