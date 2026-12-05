@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.17
+
 - MCP 服务「声明的工具」与「能跑的工具」原本是两份列表（`mcpTools()` 的 schema 与 `callTool` 的 switch）：只改一边，agent 拿到的就是第一次调用即报 `unknown tool` 的工具，而构建不吭声。新增 `TestMCPAdvertisedToolsAreExactlyTheDispatchedOnes` 用 AST 读出 switch 的 case 标签与广告列表双向对账；`TestMCPStdioSurfaceKeepsItsProtocolPromises` 按客户端方式驱动 stdio，钉住握手、每个工具的 `inputSchema`（object + `additionalProperties:false`）、未知方法必须 -32601、通知不得有回复、未知工具必须回 error result。两者都做过反向验证。
 
 ## 0.5.16
