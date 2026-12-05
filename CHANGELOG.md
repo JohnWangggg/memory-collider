@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider status` 的待编译提示不再附带 `collider adopt`：adopt 会把 skill 的源覆盖回 `canonical/`，而那正是这份漂移的内容——照它做会丢改动。现在只提示 `collider apply`，并加了断言「照着这句话执行后，漂移必须消失」。
+
 ## 0.5.19
 
 - `collider status` 一直提示 `N file(s) to compile; run `collider apply``，但照做只会得到 `no reports yet`：canonical 改过之后的待编译没有任何命令能收尾，唯一出口是重新 `adopt`（把 canonical 的改动丢掉）。现在报告为空或干脆没有报告、而 canonical 领先于目标端时，`apply` 会完成这份待编译：一个事务、一个 stamp、可 `rollback`，`--dry-run` 只预览不写入；带 `--filter` / `--only` / `--id` 时不顺带编译——显式选择不该静默放大成整棵树。真机复验：本机 `user-preferences` 的两处 `create` 现在由 `apply --dry-run` 正确预览。
