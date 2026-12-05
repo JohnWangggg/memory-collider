@@ -521,6 +521,34 @@ type Report struct {
 	Warnings    []string     `json:"warnings,omitempty"`
 }
 
+// SendableClusters drops the clusters of confirmed-local projects, returning the
+// survivors and how many stayed home per project. A resume asks it before Stage 2
+// and the preflight asks it before pricing: a price quoted for a transmission the
+// lock forbids is already a misleading answer, and two copies of the rule would
+// drift apart on exactly the cluster a human cared enough to lock.
+func SendableClusters(clusters []Cluster, withheld map[string]bool) ([]Cluster, map[string]int) {
+	if len(withheld) == 0 {
+		return clusters, nil
+	}
+	kept := make([]Cluster, 0, len(clusters))
+	dropped := map[string]int{}
+	for _, cluster := range clusters {
+		key := cluster.ProjectHint
+		if key == "" {
+			// No hint is not an exemption: the sentinel is what a source that
+			// records no working directory settles under.
+			key = projects.Unattributed
+		}
+		key = projects.Key(key)
+		if withheld[key] {
+			dropped[key]++
+			continue
+		}
+		kept = append(kept, cluster)
+	}
+	return kept, dropped
+}
+
 // WithheldProject counts what one confirmed-local project kept home in a remote
 // run. The count is the disclosure: zero means the lock cost nothing, anything
 // else is the size of the blind spot the user chose. Threads is filled when the
@@ -679,17 +707,8 @@ func (r *Runner) Run(ctx context.Context, threads []trace.Thread, catalog []skil
 		// cut before a human locked the project down would carry that project's
 		// clusters remote anyway. The counts are disclosed below, because a lock
 		// that hides itself reads as a quiet run.
-		withheldByProject := map[string]int{}
-		for _, cluster := range clusters {
-			key := cluster.ProjectHint
-			if key == "" {
-				key = projects.Unattributed
-			}
-			key = projects.Key(key)
-			if opts.WithheldProjects[key] {
-				withheldByProject[key]++
-				continue
-			}
+		sendable, withheldByProject := SendableClusters(clusters, opts.WithheldProjects)
+		for _, cluster := range sendable {
 			if !ValidFrictionCategories[cluster.FrictionCategory] {
 				// The category is metadata, not a gate: dropping the cluster would
 				// throw away its evidence and thread ids over a vocabulary slip.

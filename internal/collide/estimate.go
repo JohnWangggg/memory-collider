@@ -85,7 +85,22 @@ func Preflight(threads []trace.Thread, catalog []skill.Skill, opts Options, reda
 	estimate.Selected = len(selected)
 	if known != nil {
 		// A reviewed checkpoint already names the clusters and the threads they quote;
-		// the trace source does not have to be reachable to price the resume.
+		// the trace source does not have to be reachable to price the resume. The
+		// lock is applied here for the same reason the run applies it before Stage 2:
+		// a confirmed-local project's clusters are not part of any bill, and pricing
+		// them would quote a transmission that will never happen.
+		// Assignment, not :=, which would shadow the parameter inside this block and
+		// leave the bill priced from the unfiltered checkpoint.
+		var withheld map[string]int
+		known, withheld = SendableClusters(known, opts.WithheldProjects)
+		if len(withheld) > 0 {
+			total := 0
+			for _, count := range withheld {
+				total += count
+			}
+			estimate.Notes = append(estimate.Notes, fmt.Sprintf(
+				"privacy: %d cluster(s) of confirmed-local projects are not part of this estimate and never reach Stage 2", total))
+		}
 		clusterBudget := encodedTokens(known)
 		estimate.Stage1 = StageEstimate{Gateway: stage1GW.Model, Model: stage1GW.Model, CostKnown: true, Local: stage1GW.IsLocal}
 		estimate.Stage2 = priceStage(stage2GW, largestTargets(catalog, opts.TopK, opts.MaxSkillTokens)+clusterBudget, true)

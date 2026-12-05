@@ -18,6 +18,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/friction"
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/patch"
+	"github.com/johnwangggg/memory-collider/internal/projects"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/trace"
@@ -488,6 +489,33 @@ func TestStage1CheckpointRoundTripsWithoutCallingStage1(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("the refusal to re-run Stage 1 must be visible: %v", report.Warnings)
+	}
+}
+
+// The sentinel is the only way a cluster with no project hint is ever gated: if
+// SendableClusters treated an empty hint as exempt, a cursor cluster could leave
+// the machine having never been confirmed.
+func TestSendableClustersSettlesHintlessClustersUnderTheSentinel(t *testing.T) {
+	clusters := []Cluster{
+		{ClusterID: "locked", ProjectHint: "/Users/dev/client-work"},
+		{ClusterID: "hintless"},
+		{ClusterID: "open", ProjectHint: "/Users/dev/oss-work/"},
+	}
+	kept, dropped := SendableClusters(clusters, map[string]bool{
+		"/Users/dev/client-work": true,
+		projects.Unattributed:    true,
+	})
+	if len(kept) != 1 || kept[0].ClusterID != "open" {
+		t.Fatalf("only the unlocked, attributed cluster may survive: %+v", kept)
+	}
+	if dropped["/Users/dev/client-work"] != 1 || dropped[projects.Unattributed] != 1 {
+		t.Fatalf("the hintless cluster must be counted under the sentinel: %+v", dropped)
+	}
+	// A run with nothing locked must not copy the slice it was handed: the caller
+	// owns that memory and a shallow rewrite here would be invisible to it.
+	same, none := SendableClusters(clusters, nil)
+	if len(none) != 0 || len(same) != len(clusters) {
+		t.Fatalf("no lock means no filtering: %+v %+v", same, none)
 	}
 }
 
