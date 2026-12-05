@@ -370,6 +370,11 @@ type Options struct {
 	// system prompts because they measure plumbing, not wording.
 	Stage1Prompt *string
 	Stage2Prompt *string
+	// FixedStage1 answers extraction with the case's pre-baked Stage 1 reply while
+	// Stage 2 stays live. A stage-2 prompt ablation otherwise confounds the prompt
+	// change with extractor variance, and negative cases can end up never reaching
+	// the stage whose wording is being measured.
+	FixedStage1 bool
 	// Progress, when set, is called before each case. A live run takes tens of
 	// minutes; without this a user cannot tell a slow gateway from a hang.
 	Progress func(done, total int, caseID string)
@@ -398,6 +403,8 @@ func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, erro
 		if opts.UseMock {
 			stage1 = mockStage(stage1, c.MockStage1)
 			stage2 = mockStage(stage2, c.MockStage2)
+		} else if opts.FixedStage1 {
+			stage1 = mockStage(stage1, c.MockStage1)
 		}
 		if stage1 == nil || stage2 == nil {
 			return report, fmt.Errorf("%s: no stage configured", c.CaseID)

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider eval --live` 新增 `--fixed-stage1`：重放 case 自带的 stage 1 extraction、只让后续 stage 走 live 网关。stage 2 prompt ablation 因此不再把 extractor 方差混入结果，negative case 的干扰簇也会确定性地进入被测 stage。
+
 ## 0.5.5
 
 - `collider eval --live` 现在与真实碰撞运行共享同一份跨 stage token/成本预算；JSON 报告新增顶层与逐 case `usage`（calls、输入/输出 tokens、成本、retries/repairs、`cost_known`），live prompt ablation 因而可以同时比较质量与实际消耗。
