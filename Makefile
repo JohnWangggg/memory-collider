@@ -1,4 +1,6 @@
-# The four commands CI runs, in the same order. `make check` is the whole gate.
+# The local release gate. CI spells the same core checks out as shell steps instead of
+# invoking make (make is not native on every Windows runner); the overlap is enforced by
+# TestCIAndMakefileRunTheSameGates.
 GO ?= go
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
