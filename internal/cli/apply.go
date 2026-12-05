@@ -551,7 +551,7 @@ func installApplied(home string, cfg *config.Config, applied []collide.Accepted,
 			Body:        body,
 			Assets:      skillsAssets(filepath.Dir(path), tx),
 			HasLocal:    true,
-		})
+		}.WithFrontmatter(meta))
 	}
 	return installSkills(cfg, skills, tx)
 }

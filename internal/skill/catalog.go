@@ -34,10 +34,15 @@ type Skill struct {
 	LocalPath    string   `json:"local_path,omitempty"`
 	Description  string   `json:"description,omitempty"`
 	Tags         []string `json:"tags,omitempty"`
-	Base         string   `json:"-"`
-	UpstreamBody string   `json:"-"`
-	Local        string   `json:"-"`
-	Body         string   `json:"-"` // markdown without frontmatter, used by the compiler
+	// Compatibility and Metadata mirror the specification's optional frontmatter so
+	// the compiler can enforce their bounds. They are read only: compilation copies
+	// the source bytes verbatim.
+	Compatibility string            `json:"compatibility,omitempty"`
+	Metadata      map[string]string `json:"metadata,omitempty"`
+	Base          string            `json:"-"`
+	UpstreamBody  string            `json:"-"`
+	Local         string            `json:"-"`
+	Body          string            `json:"-"` // markdown without frontmatter, used by the compiler
 	// Assets are the skill's companion files (references/, scripts/, …) keyed by
 	// their slash path relative to SKILL.md. A skill that cites
 	// references/checklist.md is broken if only SKILL.md reaches the target.
@@ -70,6 +75,25 @@ type Frontmatter struct {
 	// the description when it is present, so it counts against the same shared
 	// activation budget. Parsed (and preserved on rewrite) for that reason.
 	WhenToUse string `yaml:"when_to_use,omitempty"`
+	// Compatibility and Metadata are the Agent Skills specification's optional
+	// fields, read here only so their bounds can be enforced before a skill is
+	// compiled into someone else's tree. Compilation copies the file verbatim, so
+	// parsing them never changes what lands on disk.
+	Compatibility string            `yaml:"compatibility,omitempty"`
+	Metadata      map[string]string `yaml:"metadata,omitempty"`
+}
+
+// WithFrontmatter copies the optional specification fields a compiler validates onto
+// a hand-built Skill. Three call sites construct a Skill from parsed frontmatter
+// (adopt, apply's rule target, the review screen) besides the two catalog loaders;
+// a new specification field has to reach every one of them or its bound silently
+// stops applying. The first attempt at this shipped the field on Skill and forgot
+// the three hand-built sites, so `adopt` compiled a 501-character compatibility
+// note the loader would have refused.
+func (s Skill) WithFrontmatter(meta Frontmatter) Skill {
+	s.Compatibility = meta.Compatibility
+	s.Metadata = meta.Metadata
+	return s
 }
 
 // Parse splits a SKILL.md into frontmatter and body.
@@ -87,6 +111,27 @@ func Parse(markdown string) (Frontmatter, string, error) {
 	body := strings.TrimPrefix(rest[end+4:], "\n")
 	if err := yaml.Unmarshal([]byte(header), &meta); err != nil {
 		return meta, markdown, fmt.Errorf("frontmatter: %w", err)
+	}
+	// The specification types metadata as "a map from string keys to string
+	// values". Decoding it a second time into map[string]any is what lets the
+	// refusal name the offending key: yaml's own message says "cannot unmarshal
+	// !!int into string" without ever naming the field, which tells an author
+	// nothing they can act on.
+	var raw struct {
+		Metadata map[string]any `yaml:"metadata"`
+	}
+	if err := yaml.Unmarshal([]byte(header), &raw); err != nil {
+		return meta, markdown, fmt.Errorf("frontmatter: %w", err)
+	}
+	for key, value := range raw.Metadata {
+		text, ok := value.(string)
+		if !ok {
+			return meta, markdown, fmt.Errorf("frontmatter metadata.%s must be a string (the specification types metadata as a map of string to string)", key)
+		}
+		if meta.Metadata == nil {
+			meta.Metadata = map[string]string{}
+		}
+		meta.Metadata[key] = text
 	}
 	return meta, body, nil
 }

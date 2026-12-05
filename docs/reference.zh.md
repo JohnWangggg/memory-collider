@@ -241,12 +241,14 @@ collider team status                                             # 已拉取版�
 
 | 目标端 | 写入位置 | 规则 |
 |---|---|---|
-| `claude_code` / `agents_standard` | `<path>/<name>/SKILL.md` + `references/` | 校验 kebab-case ≤64、`description` ≤1024；外部软链接默认跳过，绝不写别人的包缓存 |
+| `claude_code` / `agents_standard` | `<path>/<name>/SKILL.md` + `references/` | 按 [Agent Skills 规范](https://agentskills.io/specification) 校验 frontmatter：`name` 只允许小写字母/数字/连字符且首尾不得是连字符、≤64 字符；`description` 必填且 ≤1024；`compatibility` ≤500；`metadata` 必须是 string → string。外部软链接默认跳过，绝不写别人的包缓存 |
 | `agents_md` / `CLAUDE.md` | `<path>` | 只改 `<!-- memory-collider:begin id="..." hash="..." -->` 围栏内；默认 `guardrails_summary` ≤300 tokens，超预算按行截断并注明全量在 `canonical/` |
 | `cursor` | `<path>/<name>.mdc` | 强制 `description` / `globs` / `alwaysApply: false` / `managed_by: memory-collider`；无该标记的文件不动 |
 | `nowledge_mem_mcp` | `http://127.0.0.1:14242/mcp` | 已绑 `skill_id` → `propose_skill_improvement` + `suggest_skill_check`；新 skill → `create_skill`。全部交 Mem 审批 |
 
 围栏外的手写内容永远原样保留；同一个围栏重复编译是幂等的（内容相同即 `skip`）。
+
+校验只拒规范的越界：规范允许的 `my--skill` 这类连续连字符是合法的，而规范未定义的可选字段（`license`、`allowed-tools`）在编译时逐字节保留、不被解析或改写——`metadata` / `compatibility` 会解析，但只为校验边界，产出文件仍是原文。
 
 
 ## 关键不变量

@@ -275,7 +275,7 @@ func targetPreview(item collide.Accepted, cfg *config.Config) []string {
 		Local:       item.Patched,
 		Body:        body,
 		HasLocal:    true,
-	}
+	}.WithFrontmatter(meta)
 	var lines []string
 	for _, target := range scopeTargets(cfg, scope) {
 		plans, err := compile.Plan(entry, target)

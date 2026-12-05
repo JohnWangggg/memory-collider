@@ -264,7 +264,7 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		Body:        body,
 		Assets:      assets,
 		HasLocal:    true,
-	}
+	}.WithFrontmatter(meta)
 	if name != "" {
 		entry.Name = name
 	}
