@@ -2,7 +2,7 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
-## Unreleased
+## 0.5.3
 
 - 写入可靠性修正：状态文件、试用规则文件、UI 偏好、巡逻旋转状态、上游快照、贡献产物与 shadow rulestore 现在都统一经过同一个原子写入助手；新增 AST 级测试门禁，生产代码绕过 `paths.WriteFile` / `WriteSecretFile` 直接使用 `os.WriteFile` 会在测试中失败。仓库根部的过期 `AGENTS.md` 规则已移除，避免 agent 继续复制与实际代码无关的旧锚点约定。
 
