@@ -2,7 +2,7 @@
 
 用户可见的行为变化。提交历史在 `git log`。
 
-## Unreleased
+## 0.5.2
 
 - dry-run 成本透明度修正：`collider collide --dry-run` 的分阶段估算新增 `cost_known`。缺少 `pricing_per_1m` 的 remote stage 不再把美元估算显示成 `$0.0000`，而是在文本表中标为 `unknown` 并在 notes 中点名；本地网关与“不会发送任何请求”的运行仍是明确的已知零成本。
 
