@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.6
+
 - `collider eval --live` 新增 `--fixed-stage1`：重放 case 自带的 stage 1 extraction、只让后续 stage 走 live 网关。stage 2 prompt ablation 因此不再把 extractor 方差混入结果，negative case 的干扰簇也会确定性地进入被测 stage。
 
 ## 0.5.5
