@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 写入可靠性补强：`bindings.yaml` 与项目隐私注册表不再手写 temp/sync/chmod/rename 副本，而是统一走原子写入助手；AST 门禁现在还会拦截生产代码直接使用 `os.CreateTemp` / `os.Rename` 绕过助手。append-only 证据账本仍是明确例外。
+
 - `collider eval` 新增 prompt ablation 入口：`--stage1-prompt <file>` 与 `--stage2-prompt <file>` 可在 `--live` 运行时替换嵌入系统提示词，用于测量某段提示词是否真的影响结果。空文件是合法的“无提示词”对照组。两个 flag 在 mock 模式下会被拒绝（退出码 2），因为 mock 回复本来就不读 system prompt；JSON 报告记录每个覆盖提示词的 SHA-256 与字节数，避免消融实验结果无法回溯。
 
 ## 0.5.3
