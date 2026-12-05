@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.16
+
 - `--json` 契约测试补上六个此前完全没覆盖的命令：`adopt`、`audit`、`collide`、`contribute`、`projects confirm`、`team pull` 都声明了 `--json`，但契约用例是手写列表，它们一个都没在里面——列表就这样静默烂掉，正是注释里担心的失败。新增的 `TestEveryCommandWithAJSONFlagHasAContractCase` 反过来用 cobra 树枚举真实注册了 `--json` 的命令，任何一个没有用例就失败；用例本身带 `prepare` 钩子（会话、报告、team 仓库、Stage 1/2 stub），复用各命令已有测试的夹具，保证契约用例和行为测试对「一次运行」的理解不会分叉。
 
 ## 0.5.15
