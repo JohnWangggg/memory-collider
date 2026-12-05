@@ -253,6 +253,69 @@ func TestEvalLiveSendsPromptOverridesAndRecordsTheirHashes(t *testing.T) {
 	}
 }
 
+func TestEvalFixedStage1KeepsExtractionOffTheGateway(t *testing.T) {
+	casesRaw, _, err := golden.EmbeddedSet()
+	if err != nil {
+		t.Fatalf("EmbeddedSet: %v", err)
+	}
+	cases, err := golden.ParseCases(casesRaw)
+	if err != nil {
+		t.Fatalf("ParseCases: %v", err)
+	}
+	var positive golden.Case
+	for _, c := range cases {
+		if c.CaseID == "pos_01" {
+			positive = c
+			break
+		}
+	}
+	if positive.CaseID == "" {
+		t.Fatal("pos_01 missing from embedded golden set")
+	}
+
+	var mu sync.Mutex
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		reply := map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"content": string(positive.MockStage2)}}},
+			"usage":   map[string]int{"prompt_tokens": 10, "completion_tokens": 5},
+		}
+		if err := json.NewEncoder(w).Encode(reply); err != nil {
+			t.Errorf("encode reply: %v", err)
+		}
+	}))
+	defer server.Close()
+
+	home := setupHome(t)
+	pointGateways(t, home, server.URL+"/v1")
+	out, errOut, err := runCLI(t, "eval", "--live", "--fixed-stage1", "--case", "pos_01", "--json")
+	if err != nil {
+		t.Fatalf("fixed-stage1 live eval: %v\n%s%s", err, out, errOut)
+	}
+	mu.Lock()
+	gotCalls := calls
+	mu.Unlock()
+	if gotCalls != 1 {
+		t.Fatalf("completion calls = %d, want only the live stage 2 call", gotCalls)
+	}
+	var report golden.Report
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("decode report: %v\n%s", err, out)
+	}
+	if report.Usage.Calls != 1 || len(report.Results) != 1 || !report.Results[0].Passed {
+		t.Fatalf("fixed-stage1 report = usage %+v results %+v", report.Usage, report.Results)
+	}
+
+	_, _, err = runCLI(t, "eval", "--fixed-stage1", "--case", "pos_01")
+	if err == nil || !strings.Contains(err.Error(), "--fixed-stage1") {
+		t.Fatalf("fixed-stage1 without --live was not rejected: %v", err)
+	}
+}
+
 func TestEvalLiveObeysTheConfiguredTokenBudget(t *testing.T) {
 	home := setupHome(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

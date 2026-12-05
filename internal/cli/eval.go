@@ -26,6 +26,7 @@ func newEvalCmd() *cobra.Command {
 		live             bool
 		asJSON           bool
 		bloat            bool
+		fixedStage1      bool
 		stage1PromptPath string
 		stage2PromptPath string
 	)
@@ -49,6 +50,9 @@ func newEvalCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if (stage1PromptPath != "" || stage2PromptPath != "") && !live {
 				return withCode(2, "--stage1-prompt/--stage2-prompt only affect live model calls; mock replies ignore system prompts, so pass --live")
+			}
+			if fixedStage1 && !live {
+				return withCode(2, "--fixed-stage1 keeps the case extraction reply fixed while a live stage answers; without --live both stages are already fixed")
 			}
 			stage1Override, stage1Provenance, err := promptOverride(stage1PromptPath, "stage1")
 			if err != nil {
@@ -112,6 +116,7 @@ func newEvalCmd() *cobra.Command {
 				options = golden.Options{Mode: "live", Stage1: stage1, Stage2: stage2}
 			}
 			options.Repeat = repeat
+			options.FixedStage1 = fixedStage1
 			options.Stage1Prompt = stage1Override
 			options.Stage2Prompt = stage2Override
 			options.Progress = evalProgress(cmd, len(cases), asJSON)
@@ -149,6 +154,7 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 0, "only the first N cases")
 	cmd.Flags().IntVar(&repeat, "repeat", 1, "run each case N times and count it only when every run passes")
 	cmd.Flags().BoolVar(&live, "live", false, "let the configured gateways answer instead of the case's mock replies")
+	cmd.Flags().BoolVar(&fixedStage1, "fixed-stage1", false, "use each case's fixed extraction reply and keep later stages live (requires --live)")
 	cmd.Flags().StringVar(&stage1PromptPath, "stage1-prompt", "", "override the embedded stage 1 prompt from a file (requires --live)")
 	cmd.Flags().StringVar(&stage2PromptPath, "stage2-prompt", "", "override the embedded stage 2 prompt from a file (requires --live)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable report")
