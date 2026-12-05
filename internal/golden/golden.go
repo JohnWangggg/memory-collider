@@ -347,6 +347,7 @@ type Report struct {
 	Thresholds      map[string]float64          `json:"thresholds"`
 	GatePassed      bool                        `json:"phase0_exit_gate_passed"`
 	Usage           llm.Usage                   `json:"usage"`
+	MaxSkillTokens  int                         `json:"max_skill_tokens"`
 	PromptOverrides map[string]PromptProvenance `json:"prompt_overrides,omitempty"`
 	Results         []CaseResult                `json:"results"`
 }
@@ -386,7 +387,11 @@ type Options struct {
 
 // Run replays the cases through the shipping pipeline.
 func Run(cases []Case, base map[string]CatalogEntry, opts Options) (Report, error) {
-	report := Report{Mode: opts.Mode, Metrics: map[string]float64{}, Thresholds: Thresholds}
+	skillTokenBudget := opts.MaxSkillTokens
+	if skillTokenBudget <= 0 {
+		skillTokenBudget = collide.Defaults().MaxSkillTokens
+	}
+	report := Report{Mode: opts.Mode, Metrics: map[string]float64{}, Thresholds: Thresholds, MaxSkillTokens: skillTokenBudget}
 	posTotal, posHit := 0, 0
 	negTotal, negSilent := 0, 0
 	presTotal, presKept := 0, 0

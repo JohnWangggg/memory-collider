@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- `collider eval` 新增 `--max-skill-tokens <n>`：可临时压低 eval 门禁与 stage 2 payload 的每技能 token 预算（0 保持管线默认），用于激活并测量 token-budget prompt 段落的真实作用。
+- `collider eval` 新增 `--max-skill-tokens <n>`：可临时压低 eval 门禁与 stage 2 payload 的每技能 token 预算（0 保持管线默认），用于激活并测量 token-budget prompt 段落的真实作用；JSON 报告同时记录本次生效预算，避免不同实验条件的报告互相混淆。
 
 ## 0.5.6
 

@@ -387,6 +387,13 @@ func TestEvalMaxSkillTokensReachesLiveStage2Payload(t *testing.T) {
 	if !strings.Contains(out, "over_budget_growth") {
 		t.Fatalf("report does not show the tightened budget rejection:\n%s", out)
 	}
+	var report golden.Report
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("decode report: %v\n%s", err, out)
+	}
+	if report.MaxSkillTokens != 123 {
+		t.Fatalf("report max_skill_tokens = %d, want 123", report.MaxSkillTokens)
+	}
 	mu.Lock()
 	gotBudgets := append([]float64(nil), budgets...)
 	mu.Unlock()
