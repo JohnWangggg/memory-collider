@@ -240,7 +240,7 @@ This index spells out the command surface completely; the detailed behavior stil
 
 | Target | Write location | Rules |
 |---|---|---|
-| `claude_code` / `agents_standard` | `<path>/<name>/SKILL.md` + `references/` | validate kebab-case ≤64, `description` ≤1024; external symlinks skipped by default, never write into someone else's package cache |
+| `claude_code` / `agents_standard` | `<path>/<name>/SKILL.md` + `references/` | validate frontmatter against the [Agent Skills specification](https://agentskills.io/specification): `name` lowercase letters/digits/hyphens with no leading or trailing hyphen, ≤64; `description` required, ≤1024; `compatibility` ≤500; `metadata` a map of string to string. External symlinks skipped by default, never write into someone else's package cache |
 | `agents_md` / `CLAUDE.md` | `<path>` | only modify inside `<!-- memory-collider:begin id="..." hash="..." -->` fences; default `guardrails_summary` ≤300 tokens, over-budget truncated by line with a note that the full text is in `canonical/` |
 | `cursor` | `<path>/<name>.mdc` | enforce `description` / `globs` / `alwaysApply: false` / `managed_by: memory-collider`; files without that marker are never touched |
 | `nowledge_mem_mcp` | `http://127.0.0.1:14242/mcp` | bound `skill_id` → `propose_skill_improvement` + `suggest_skill_check`; new skill → `create_skill`. Everything goes through Mem approval |

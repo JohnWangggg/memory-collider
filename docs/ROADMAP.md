@@ -54,7 +54,7 @@ version it supports and the client decides whether to continue.
   actually served, and that an unknown future request falls back rather than
   failing the handshake.
 
-## P1 — the specification's other frontmatter bounds are unenforced
+## P1 — the specification's other frontmatter bounds are unenforced  ✅ shipped 0.5.23
 
 **Finding.** The spec caps `compatibility` at 500 characters and types `metadata`
 as a map of string to string. Collider validates only `name` and `description`,
@@ -81,6 +81,19 @@ author why.
 - `cli` package coverage sits at ~66%. The untested remainder is mostly error
   paths in `schedule`, `team` and `mcp` — worth a pass only where a failure would
   be user-visible.
+
+## P2 — catalog loaders drop an unparseable skill without a word
+
+**Finding.** `skill.LoadBases` and the canonical loader `continue` on any `Parse`
+error. A skill with a broken frontmatter (unclosed fence, non-string metadata)
+therefore disappears from the catalog instead of being named, and the run reports
+"skill recall returned nothing" — which reads as "no upstream skills" rather than
+"one skill is malformed". Distinguishable errors must be distinguished.
+
+**Acceptance.** A load error carries the path and the parse message into
+`collider status` / `doctor`, or the loader returns the error and the caller
+decides; whichever is chosen, a test shows the bad skill is named rather than
+silently absent.
 
 ## Research notes (2026-12-06)
 

@@ -255,3 +255,27 @@ func TestNameRuleMatchesTheSpecificationExactly(t *testing.T) {
 		}
 	}
 }
+
+// The specification caps compatibility at 500 characters. A skill that exceeds it
+// is dropped by conforming clients, so compiling one would move a broken file into
+// someone else's tree and tell nobody why it stopped loading.
+func TestCompatibilityBoundIsEnforced(t *testing.T) {
+	fits := skillFixture("x")
+	fits.Compatibility = strings.Repeat("a", 500)
+	if err := ValidateFrontmatter(fits); err != nil {
+		t.Fatalf("500 characters is the limit, not over it: %v", err)
+	}
+	over := skillFixture("x")
+	over.Compatibility = strings.Repeat("a", 501)
+	err := ValidateFrontmatter(over)
+	if err == nil {
+		t.Fatal("501 characters must be refused")
+	}
+	if !strings.Contains(err.Error(), "500") || !strings.Contains(err.Error(), "agentskills.io/specification") {
+		t.Fatalf("the refusal must name the bound and its source: %v", err)
+	}
+	// Optional means optional: an absent note compiles.
+	if err := ValidateFrontmatter(skillFixture("x")); err != nil {
+		t.Fatalf("a skill without compatibility must compile: %v", err)
+	}
+}

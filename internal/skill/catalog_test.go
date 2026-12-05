@@ -161,3 +161,24 @@ func TestLoadBasesCarriesBothSnapshots(t *testing.T) {
 		t.Fatalf("upstream path points at %s", entry.UpstreamPath)
 	}
 }
+
+// The specification types metadata as "a map from string keys to string values".
+// yaml's own complaint ("cannot unmarshal !!int into string") never names the
+// field, so an author reading it cannot tell what to fix.
+func TestParseNamesTheMetadataKeyWithANonStringValue(t *testing.T) {
+	_, _, err := Parse("---\nname: demo\ndescription: d\nmetadata:\n  owner: john\n  tier: 3\n---\nbody\n")
+	if err == nil {
+		t.Fatal("a non-string metadata value must be refused")
+	}
+	if !strings.Contains(err.Error(), "metadata.tier") || !strings.Contains(err.Error(), "string") {
+		t.Fatalf("the refusal must name the key and the rule: %v", err)
+	}
+
+	meta, _, err := Parse("---\nname: demo\ndescription: d\nmetadata:\n  owner: john\n---\nbody\n")
+	if err != nil {
+		t.Fatalf("string metadata must parse: %v", err)
+	}
+	if meta.Metadata["owner"] != "john" {
+		t.Fatalf("metadata was not read: %+v", meta.Metadata)
+	}
+}

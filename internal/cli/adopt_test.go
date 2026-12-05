@@ -292,3 +292,48 @@ func TestRollbackStampRestoresEveryTargetAndRemovesCreated(t *testing.T) {
 		t.Fatalf("the created .mdc must be removed, got %v", err)
 	}
 }
+
+// The compiler validates what it is handed, and `adopt` builds that struct by hand
+// from parsed frontmatter. The first cut of the compatibility bound put the field on
+// Skill and left this constructor alone, so adopt compiled a 501-character note the
+// catalog loader would have refused — the bound was enforced on one path and not the
+// other. This test drives the adopt path itself.
+func TestAdoptRefusesASkillTheSpecificationWouldReject(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		wantErr string
+	}{
+		{
+			name:    "compatibility over 500",
+			body:    "---\nname: long-compat\ndescription: d\ncompatibility: " + strings.Repeat("a", 501) + "\n---\n## Rules\n- x\n",
+			wantErr: "over the 500 limit",
+		},
+		{
+			name:    "metadata with a non-string value",
+			body:    "---\nname: bad-meta\ndescription: d\nmetadata:\n  tier: 3\n---\n## Rules\n- x\n",
+			wantErr: "metadata.tier",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := setupHome(t)
+			source := filepath.Join(home, "staging", "SKILL.md")
+			if err := os.MkdirAll(filepath.Dir(source), 0o700); err != nil {
+				t.Fatalf("mkdir: %v", err)
+			}
+			if err := os.WriteFile(source, []byte(tc.body), 0o600); err != nil {
+				t.Fatalf("write source: %v", err)
+			}
+			_, _, err := runCLI(t, "adopt", source)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("adopt must refuse with %q, got %v", tc.wantErr, err)
+			}
+			for _, dir := range []string{filepath.Join(home, "canonical", "global"), filepath.Join(home, "out")} {
+				if entries, statErr := os.ReadDir(dir); statErr == nil && len(entries) > 0 {
+					t.Fatalf("a refused adopt wrote into %s", dir)
+				}
+			}
+		})
+	}
+}

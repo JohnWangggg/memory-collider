@@ -126,10 +126,10 @@ func PlanAll(skills []skill.Skill, targets []config.ResolvedTarget) ([]File, err
 	return plans, nil
 }
 
-// ValidateFrontmatter enforces what a harness will accept: a name the Agent Skills
-// specification allows (lowercase, digits and hyphens, no leading or trailing
-// hyphen, at most 64 characters), and a description present and at most 1024
-// characters.
+// ValidateFrontmatter enforces what a harness will accept, quoting the Agent Skills
+// specification: a name of lowercase letters, digits and hyphens with no leading or
+// trailing hyphen and at most 64 characters, a description present and at most 1024
+// characters, and a compatibility note of at most 500 characters.
 func ValidateFrontmatter(sk skill.Skill) error {
 	if !namePattern.MatchString(sk.Name) || len(sk.Name) > 64 {
 		return fmt.Errorf("name %q must be lowercase letters, digits and hyphens with no leading or trailing hyphen, at most 64 chars", sk.Name)
@@ -140,6 +140,12 @@ func ValidateFrontmatter(sk skill.Skill) error {
 	}
 	if len([]rune(desc)) > 1024 {
 		return fmt.Errorf("description of %s is %d chars, over the 1024 limit", sk.Name, len([]rune(desc)))
+	}
+	// The specification caps compatibility at 500 characters. Enforcing it here is
+	// what keeps this binary from compiling a skill that other clients silently
+	// drop — the author would never learn why their skill stopped loading.
+	if len([]rune(sk.Compatibility)) > 500 {
+		return fmt.Errorf("compatibility of %s is %d chars, over the 500 limit (agentskills.io/specification)", sk.Name, len([]rune(sk.Compatibility)))
 	}
 	return nil
 }
