@@ -58,6 +58,12 @@ darwin/arm64, windows/amd64 — platform-specific code must compile everywhere.
 - Errors that can be distinguished must be distinguished: a read permission
   error is not "file missing"; "nothing matched the filter" is not "success, no
   changes". Silent fallbacks that flip a security decision are bugs.
+- **A privacy decision is its return value.** `filterWithheldThreads`,
+  `settleProjects`, `settleCheckpointProjects` and `SendableClusters` answer
+  whether conversation text may leave the machine; calling one as a bare
+  statement, or assigning the whole result to blanks, disables the gate while
+  still looking like it ran. `TestProductionNeverDiscardsAPrivacyDecision`
+  fails the build on both spellings — add any new predicate to its list.
 - Keep it simple. No new abstraction layers or dependencies without a clear need —
   check `go.mod` before assuming a dependency is acceptable.
 
