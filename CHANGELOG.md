@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.18
+
 - 五处「正常空跑」原来都打成 `ERROR:` 却返回退出码 0（`nothing new`、`nothing to audit after privacy withholding`、`--project` 一条都没剩等）：读 stderr 的人以为失败，看退出码的脚本以为成功。现在零退出码统一走 `NOTE:` 前缀，`ERROR:` 只配非零状态；`exitStatus` 抽成可测函数，五种组合（干净、安静、拒绝、普通失败、包装后的安静结果）都有断言。
 
 ## 0.5.17
