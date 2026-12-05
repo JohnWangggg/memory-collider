@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider status` 一直提示 `N file(s) to compile; run `collider apply``，但照做只会得到 `no reports yet`：canonical 改过之后的待编译没有任何命令能收尾，唯一出口是重新 `adopt`（把 canonical 的改动丢掉）。现在报告为空或干脆没有报告、而 canonical 领先于目标端时，`apply` 会完成这份待编译：一个事务、一个 stamp、可 `rollback`，`--dry-run` 只预览不写入；带 `--filter` / `--only` / `--id` 时不顺带编译——显式选择不该静默放大成整棵树。真机复验：本机 `user-preferences` 的两处 `create` 现在由 `apply --dry-run` 正确预览。
+
 ## 0.5.18
 
 - 五处「正常空跑」原来都打成 `ERROR:` 却返回退出码 0（`nothing new`、`nothing to audit after privacy withholding`、`--project` 一条都没剩等）：读 stderr 的人以为失败，看退出码的脚本以为成功。现在零退出码统一走 `NOTE:` 前缀，`ERROR:` 只配非零状态；`exitStatus` 抽成可测函数，五种组合（干净、安静、拒绝、普通失败、包装后的安静结果）都有断言。
