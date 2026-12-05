@@ -171,8 +171,8 @@ func TestAdoptRejectsUnusableFrontmatter(t *testing.T) {
 	home := compiledHome(t)
 	source := writeAdoptSource(t, home, "---\nname: My_Debug\ndescription: bad name\n---\n\n# x\n")
 	_, _, err := runCLI(t, "adopt", source)
-	if err == nil || !strings.Contains(err.Error(), "kebab-case") {
-		t.Fatalf("a non-kebab name must be refused, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "lowercase letters, digits and hyphens") {
+		t.Fatalf("a name the specification forbids must be refused with the rule, got %v", err)
 	}
 	if _, statErr := os.Stat(filepath.Join(home, "canonical", "global")); statErr != nil && !os.IsNotExist(statErr) {
 		t.Fatalf("refused adopt must not write anything: %v", statErr)

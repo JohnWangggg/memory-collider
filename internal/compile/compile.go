@@ -26,7 +26,15 @@ const (
 	ActionRefuse = "refuse"
 )
 
-var namePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+// namePattern is the Agent Skills specification's constraint on a skill name,
+// quoted: "Max 64 characters. Lowercase letters, numbers, and hyphens only. Must
+// not start or end with a hyphen." (agentskills.io/specification)
+//
+// The previous pattern required single hyphens between alphanumeric runs, which
+// also forbade `my--skill` — a name the ecosystem publishes and every conforming
+// client loads. Snapshotting such a skill worked; compiling it was refused with
+// "must be kebab-case", so the tool rejected a name the standard accepts.
+var namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
 // File is one file the compiler intends to touch, with the bytes it would write.
 type File struct {
@@ -118,11 +126,13 @@ func PlanAll(skills []skill.Skill, targets []config.ResolvedTarget) ([]File, err
 	return plans, nil
 }
 
-// ValidateFrontmatter enforces what a harness will accept: kebab-case name up to
-// 64 characters, description present and at most 1024 characters.
+// ValidateFrontmatter enforces what a harness will accept: a name the Agent Skills
+// specification allows (lowercase, digits and hyphens, no leading or trailing
+// hyphen, at most 64 characters), and a description present and at most 1024
+// characters.
 func ValidateFrontmatter(sk skill.Skill) error {
 	if !namePattern.MatchString(sk.Name) || len(sk.Name) > 64 {
-		return fmt.Errorf("name %q must be kebab-case and at most 64 chars", sk.Name)
+		return fmt.Errorf("name %q must be lowercase letters, digits and hyphens with no leading or trailing hyphen, at most 64 chars", sk.Name)
 	}
 	desc := strings.TrimSpace(sk.Description)
 	if desc == "" {
