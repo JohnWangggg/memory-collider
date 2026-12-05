@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -47,17 +48,33 @@ func Execute() int {
 	root := NewRootCmd()
 	ctx, stop := CancelOnInterrupt(context.Background())
 	defer stop()
-	if err := root.ExecuteContext(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %v\n", err)
-		// errors.As, not a type assertion: a command that wraps an exit code in
-		// a message must keep the code, or a scriptable failure reads as a crash.
-		var coded *exitError
-		if errors.As(err, &coded) {
-			return coded.code
-		}
-		return 1
+	return exitStatus(os.Stderr, root.ExecuteContext(ctx))
+}
+
+// exitStatus prints how the run ended and maps it to a process status.
+//
+// A zero exit code is not a failure. Five commands end a run that way — "nothing
+// new: every candidate thread is already consumed", "nothing to audit after
+// privacy withholding" — precisely so an unattended patrol does not page. Printing
+// ERROR: for those told the reader the opposite of what the exit status says, and
+// a scheduler that greps stderr for ERROR would page on a quiet week.
+func exitStatus(w io.Writer, err error) int {
+	if err == nil {
+		return 0
 	}
-	return 0
+	// errors.As, not a type assertion: a command that wraps an exit code in a
+	// message must keep the code, or a scriptable failure reads as a crash.
+	var coded *exitError
+	isCoded := errors.As(err, &coded)
+	if isCoded && coded.code == 0 {
+		fmt.Fprintf(w, "NOTE: %v\n", err)
+		return 0
+	}
+	fmt.Fprintf(w, "ERROR: %v\n", err)
+	if isCoded {
+		return coded.code
+	}
+	return 1
 }
 
 // exitError carries an explicit process exit code.
