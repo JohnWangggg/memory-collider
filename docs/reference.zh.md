@@ -137,7 +137,7 @@ collider audit --skill systematic-debugging --days 30
 collider audit --project ~/code/go-crawler --json > audit.json
 ```
 
-13. `collider export [--target rulesync] [--dir .rulesync]` — 把 canonical 技能导出成 `rulesync` 的源目录（`skills/<name>/SKILL.md` + 伴生文件，前置 `targets: ["*"]`），长尾格式交给 `rulesync generate` 分发。实测：导出后 `rulesync generate` 写出了 `.claude/skills/`、`.agents/skills/`、`.opencode/skills/` 三端，`references/` 一起带过去，`rulesync doctor` 零告警。导出文件是 0644 的项目文件，不是密钥，所以不走 0600。导出读的是全部 canonical 作用域，因为平面布局下同名的两个技能会互相覆盖，所以同名会被拒绝并点名两侧作用域。
+13. `collider export [--target rulesync] [--dir .rulesync]` — 把 canonical 技能导出成 `rulesync` 的源目录（`skills/<name>/SKILL.md` + 伴生文件，前置 `targets: ["*"]`），长尾格式交给 `rulesync generate` 分发。导出前逐个过一遍与编译器同一个校验（`compile.ValidateFrontmatter`）：名字不合规范、`description` 缺失或超 1024、`compatibility` 超 500 的技能一律拒绝并指向 `collider status`——导出的是**别人的输入**，把一个规范不接受的文件写进去，等于把这个错误交给一个无法回报的读者。实测：导出后 `rulesync generate` 写出了 `.claude/skills/`、`.agents/skills/`、`.opencode/skills/` 三端，`references/` 一起带过去，`rulesync doctor` 零告警。导出文件是 0644 的项目文件，不是密钥，所以不走 0600。导出读的是全部 canonical 作用域，因为平面布局下同名的两个技能会互相覆盖，所以同名会被拒绝并点名两侧作用域。
 
 14. `collider ignore [skill:collision_type]` — 让复核结论生效。复核屏按 `s`（本次跳过，14 天冷却）/ `i`（以后别再提）写进 `state/review.jsonl`；`collider collide` 现在会读这份账本，把已被否决的同一处摩擦压下去，同时仍列在报告 `suppressed_by_review` 里并在 stderr 提示——沉默的缺席会被误读成"干净的一轮"。`--all` 只重读轨迹，不推翻人的决定；撤销只能显式 `--remove`。
 

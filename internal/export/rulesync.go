@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/johnwangggg/memory-collider/internal/compile"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/patch"
 	"github.com/johnwangggg/memory-collider/internal/paths"
@@ -147,12 +148,23 @@ func hasFrontmatterKey(content, key string) bool {
 	return false
 }
 
+// validate is the same gate the compiler applies, not a weaker one.
+//
+// export used to check only that the name was a safe directory name, so a skill with
+// a non-conforming name (or an over-long compatibility note) was written out happily
+// while `collider status` called it `invalid` and `apply` refused to compile it. The
+// exported tree is somebody else's input — rulesync, then whatever harness reads its
+// output — so shipping a file the specification rejects hands that reader a broken
+// skill and this command a clean exit code.
 func validate(entry skill.Skill) error {
 	if strings.TrimSpace(entry.Name) == "" {
 		return fmt.Errorf("skill with no name cannot be exported")
 	}
 	if strings.ContainsAny(entry.Name, `/\`) || strings.HasPrefix(entry.Name, ".") {
 		return fmt.Errorf("skill name %q is not a safe directory name", entry.Name)
+	}
+	if err := compile.ValidateFrontmatter(entry); err != nil {
+		return fmt.Errorf("%s: %w (run `collider status` to see every invalid skill)", entry.Name, err)
 	}
 	return nil
 }

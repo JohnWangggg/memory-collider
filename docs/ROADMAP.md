@@ -148,6 +148,23 @@ hand, which is how a fifth happens.
 - ✅ shipped 0.5.31 — which also found a fifth real defect while wiring it: a corrupt
   team manifest reported the same "run `collider team pull`" warn as an absent one
 
+## P0 — export shipped skills the compiler refused
+
+**Finding.** `collider status` printed `invalid: name "Bad_Name" ...` and `apply`
+refused to compile it, but `collider export` wrote that skill into the rulesync tree
+and exited 0. `export` validated only that the name was a safe **directory** name.
+
+The exported tree is somebody else's input — `rulesync`, then whatever harness reads
+its output — so a file the specification rejects is an error delivered to a reader
+that cannot report back. Second instance of the same shape as `adopt` bypassing the
+`compatibility` bound: *a write path with its own weaker gate*.
+
+**Acceptance.**
+- `export` calls `compile.ValidateFrontmatter`, the gate the compiler uses
+- non-conforming name, missing description, `compatibility > 500` are all refused,
+  the message points at `collider status`, and nothing is written
+- ✅ shipped 0.5.32
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
