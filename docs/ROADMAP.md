@@ -407,6 +407,19 @@ state is reached most often.
 - the cluster-with-no-recall case keeps its original warning
 - ✅ shipped 0.5.44
 
+## P2 — the evidence window showed "nothing" for "unreadable"  ⏳ open
+
+**Finding.** `appui.LoadSnapshot` skipped unparseable lines in silence, so a corrupt
+`trials.jsonl` or `audit_verdicts.jsonl` rendered as an empty panel — the same output as
+a machine where nothing had ever run. The CLI already names these files (`doctor`, and
+`outcome` exits 2); the window did not.
+
+**Acceptance.**
+- a ledger line that cannot be read is counted and named in `Snapshot.Warnings`
+- the overview renders those warnings instead of showing a shorter list silently
+- a fresh home warns about nothing
+- ✅ shipped 0.5.45
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
