@@ -101,6 +101,22 @@ to warn on. On this machine it immediately named a real one: the upstream
 over the 1024 limit — a skill `apply` would have refused with no explanation of
 why it was never compiled.
 
+## P0 — doctor never loaded the files every command depends on
+
+**Finding.** `doctor` reported `0 fail` on a home whose `redaction.yaml` contained a
+regex that does not compile and whose `bindings.yaml` was corrupt. Both stop real
+work: an uncompilable dictionary halts every masking command (the loader's own rule:
+a dictionary that cannot be compiled is not a reason to mask less), and a corrupt
+bindings table stops `adopt`. The diagnostic command passed while nothing could run.
+
+**Acceptance.**
+- an invalid dictionary is a `fail` row naming the pattern, and "no dictionary
+  configured" stays `ok`
+- a corrupt bindings table is a `fail` row naming the file
+- doctor's summary stops saying `0 fail` on such a home, and a test asserts the
+  loader itself fails on the same fixture (so the check cannot pass by accident)
+- ✅ shipped 0.5.29
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent

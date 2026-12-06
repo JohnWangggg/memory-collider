@@ -16,6 +16,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/binding"
 	"github.com/johnwangggg/memory-collider/internal/compile"
 	"github.com/johnwangggg/memory-collider/internal/config"
+	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 )
 
@@ -186,9 +187,9 @@ func nowStamp() string {
 }
 
 // bindingPath is where the provenance table lives.
-func bindingPath(home string) string {
-	return filepath.Join(home, "bindings.yaml")
-}
+// bindingPath is paths.BindingsFile, kept as a name because adopt reads better with
+// it. Two spellings of one path is how a file ends up written in two places.
+func bindingPath(home string) string { return paths.BindingsFile(home) }
 
 func bindingTable(home string) (*binding.Table, error) {
 	return binding.Load(bindingPath(home))

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider doctor` 补上两个它从来没读过的运行期依赖：`redaction.yaml` 与 `bindings.yaml`。此前在一个 `redaction.yaml` 正则编不过、`bindings.yaml` 已损坏的 home 上，doctor 依然报 `0 fail`——而这两样坏掉都真的会停摆：字典编不过会让所有要脱敏的命令直接失败（加载器自己的原则是「编不过的字典不是少脱敏一点的理由」），bindings 损坏会挡住 `adopt` 记账。现在两者各是一行检查，坏掉是 `fail` 并点名；「没配自定义字典」仍是 `ok`。顺带把 `cli.bindingPath` 与 `paths.BindingsFile` 两份同义路径合成一份。
+
 ## 0.5.28
 
 - 文档写明「上游技能自己越界」这条路的答案：实测 `anthropic-skills` 的 `claude-api` 解析后 `description` 1068 字符（规范上限 1024；YAML 折叠标量，按行量不出来），编译会被拒绝、`doctor` 会点名。工具不改写上游字节——剪短上游正文再编译等于本地悄悄发布了与上游不同的副本，下次 `sync` 还会推翻它。所以修复属于上游：订阅修好的版本，或者 `collider adopt` 一份本地副本从此自己维护。两份手册都写清这两条路与理由。
