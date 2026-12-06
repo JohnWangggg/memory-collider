@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.38
+
 - `collider schedule install` 现在校验 `--days`：此前 `--hour` 与 `--interval` 都有边界检查，只有它没有，`--days 0` / `--days -3` 会把 `0` 写进 launchd/cron 配置。那是个无人值守的定时任务，而「窗口」没人定义过——一个什么都不读的调度比没有调度更糟，它会永远报告安静的一周。
 
 ## 0.5.37
