@@ -355,7 +355,7 @@ versions earlier. A progress report read off this file was wrong.
 - every `## P<n>` heading carries exactly one of `✅ shipped x.y.z` or `⏳ open`
 - a test fails on a bare heading, so the record cannot drift from the releases again
 
-## P0 — the MCP surface spoke one protocol era, and the wrong one  ⏳ open
+## P0 — the MCP surface spoke one protocol era, and the wrong one  ✅ shipped 0.5.42
 
 **Finding (2026-12-06 research round).** MCP is now **dual-era**. The current revision
 is `2026-07-28`, a *modern* one: there is no negotiation handshake, every request
