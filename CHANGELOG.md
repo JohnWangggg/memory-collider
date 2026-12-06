@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.32
+
 - `collider export` 不再把编译器会拒绝的技能写出去。此前 `status` 明确标 `invalid`、`apply` 拒绝编译的 `Bad_Name`，`export` 照样写进 rulesync 树并返回 0——它只校验了名字是不是安全的**目录**名。导出的是别人的输入（rulesync，以及读它输出的 harness），把一个规范不接受的文件交出去，等于把一个无法回报的错误递出去。现在导出前走与编译器同一道校验（`compile.ValidateFrontmatter`）：名字不合规范、`description` 缺失或超 1024、`compatibility` 超 500 全部拒绝，提示指向 `collider status`，且不写任何文件。这是「写入路径自带一份更弱的闸门」的第二例（第一例是 `adopt` 绕过 `compatibility`）。
 
 ## 0.5.31
