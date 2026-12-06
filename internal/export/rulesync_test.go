@@ -163,3 +163,40 @@ func TestWriteRulesyncRefusesACompanionThatEscapes(t *testing.T) {
 		}
 	}
 }
+
+// The exported tree is somebody else's input — rulesync, then whatever harness reads
+// its output — so a skill the specification rejects must not be written there. This
+// validates only the directory-safety of the name, so a skill `collider status` called
+// `invalid` and `apply` refused to compile was exported happily: a broken skill
+// delivered to a reader that cannot report back.
+func TestWriteRulesyncRefusesASkillTheCompilerWouldRefuse(t *testing.T) {
+	cases := map[string]skill.Skill{
+		"non-conforming name": {
+			Name: "Bad_Name",
+			Base: "---\nname: Bad_Name\ndescription: d\n---\n## Rules\n- x\n",
+		},
+		"compatibility over 500": {
+			Name: "long-compat",
+			Base: "---\nname: long-compat\ndescription: d\ncompatibility: " + strings.Repeat("a", 501) + "\n---\n## Rules\n- x\n",
+		},
+		"no description": {
+			Name: "no-desc",
+			Base: "---\nname: no-desc\n---\n## Rules\n- x\n",
+		},
+	}
+	for label, entry := range cases {
+		t.Run(label, func(t *testing.T) {
+			dir := t.TempDir()
+			_, err := WriteRulesync(dir, []skill.Skill{entry}, false)
+			if err == nil {
+				t.Fatalf("export accepted a skill the compiler refuses: %+v", entry)
+			}
+			if !strings.Contains(err.Error(), "collider status") {
+				t.Fatalf("the refusal should point at the command that lists them all: %v", err)
+			}
+			if entries, statErr := os.ReadDir(filepath.Join(dir, "skills")); statErr == nil && len(entries) > 0 {
+				t.Fatalf("a refused export wrote %d skill(s)", len(entries))
+			}
+		})
+	}
+}

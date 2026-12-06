@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider export` 不再把编译器会拒绝的技能写出去。此前 `status` 明确标 `invalid`、`apply` 拒绝编译的 `Bad_Name`，`export` 照样写进 rulesync 树并返回 0——它只校验了名字是不是安全的**目录**名。导出的是别人的输入（rulesync，以及读它输出的 harness），把一个规范不接受的文件交出去，等于把一个无法回报的错误递出去。现在导出前走与编译器同一道校验（`compile.ValidateFrontmatter`）：名字不合规范、`description` 缺失或超 1024、`compatibility` 超 500 全部拒绝，提示指向 `collider status`，且不写任何文件。这是「写入路径自带一份更弱的闸门」的第二例（第一例是 `adopt` 绕过 `compatibility`）。
+
 ## 0.5.31
 
 - doctor 的同类漏洞已出现四起（技能被静默丢弃、警告重复、redaction/bindings 未加载、账本未解析），所以这一版把它变成**结构约束**：`TestDoctorCoversEveryHomeLoader` 遍历 `cli` 之外的每个包，枚举所有 `func X(home string) (T, error)` 形状的存储加载器，任何一个没有被 doctor 的检查表覆盖就失败。反向验证：临时加一个 `watermark.LoadExtra`，测试立刻点名它。
