@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.36
+
 - `collider trigger install` 不再覆盖被手改过（或旧版本写入）的触发技能。此前 `trigger status` 说 `stale … install --force`，而 `--force` 这个 flag **根本不存在**——直接 `install` 会把文件换掉，里面属于人的那几行悄悄消失。现在默认拒绝并退出 2，`--force` 才替换；内容一致时仍然是幂等空操作。
 
 ## 0.5.35
