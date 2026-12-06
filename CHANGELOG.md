@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **`collider apply` 不再写到报告指定的任意路径**。报告的 `path` 此前被逐字采信：一份 `path` 指向 `/tmp/victim.txt`、`base_hash` 与之匹配的报告，会把那个文件换成报告里的 `patched` 文本。报告是文件，可以被手改或转手，而 `apply` 走的正是本工具唯一承诺「已验证补丁」的写入路径。现在非 `new_rule` 补丁必须落在 `<home>/canonical/` 之内，越界一律拒绝并点名目标、原文件不动、退出码 2。边界本身有测试：`canonical-evil` 这种前缀陷阱、`../` 穿越、绝对路径都算越界。
+
 ## 0.5.39
 
 - `collider rollback` 区分「回滚点不存在」与「技能没有备份」：形如 `20261206T090000Z` 但没有 manifest 的参数，此前会掉进技能分支，报成 `no backup for skill "20261206T090000Z"`——让读者去备份列表里找一个叫这个名字的技能。现在报「没有这个回滚点」并指向 `collider history`；真的技能名仍走原来那句，因为那是另一种错误。

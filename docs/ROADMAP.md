@@ -265,6 +265,21 @@ belongs.
 - a real skill name keeps its older answer (a different mistake, a different sentence)
 - ✅ shipped 0.5.39
 
+## P0 — apply wrote wherever the report said
+
+**Finding.** `apply` took `item.Path` from the report verbatim. A report whose accepted
+collision named `/tmp/victim.txt`, with a matching `base_hash`, was written — the file
+was replaced with the report's `patched` text. Reports are files: they can be edited or
+handed to a colleague, and `apply` is the one write path whose promise is "a verified
+patch you can trust".
+
+**Acceptance.**
+- a non-`new_rule` patch must resolve inside `<home>/canonical/`; anything else is
+  refused by name, the file is untouched, and the run exits 2
+- the boundary itself is tested: sibling prefix (`canonical-evil`), traversal and an
+  absolute path outside are all rejected
+- ✅ shipped 0.5.40
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
