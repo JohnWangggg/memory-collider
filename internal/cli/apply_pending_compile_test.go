@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -143,4 +145,50 @@ func TestStatusCompileAdviceNamesOnlyApplyAndWorks(t *testing.T) {
 	if home == "" {
 		t.Fatal("unreachable")
 	}
+}
+
+// status prints a number and tells the reader to run apply; apply then decides
+// whether it has work by counting the same thing. Two copies of that count drift
+// apart the moment one changes its mind about a plan action — the shape behind five
+// other defects in this repo — so the two surfaces are now compared directly.
+func TestStatusAndApplyAgreeOnHowMuchIsPending(t *testing.T) {
+	pendingCompileFixture(t)
+
+	status, _, err := runCLI(t, "status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	reported := pendingCountInStatus(t, status)
+
+	preview, errOut, err := runCLI(t, "apply", "--dry-run")
+	if err != nil {
+		t.Fatalf("dry run: %v", errOut)
+	}
+	rows := 0
+	for _, line := range strings.Split(preview, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "create ") || strings.HasPrefix(trimmed, "update ") {
+			rows++
+		}
+	}
+	if rows != reported {
+		t.Fatalf("status says %d file(s) to compile, apply would write %d:\n%s", reported, rows, preview)
+	}
+}
+
+// pendingCountInStatus reads the "N file(s) to compile" line. Parsing the printed
+// number (rather than recomputing it) is the point: the test is about what the user
+// is told, not about the number the code believes.
+func pendingCountInStatus(t *testing.T, body string) int {
+	t.Helper()
+	pattern := regexp.MustCompile(`(\d+) file\(s\) to compile`)
+	match := pattern.FindStringSubmatch(body)
+	if match == nil {
+		t.Fatalf("status printed no pending count:\n%s", body)
+	}
+	count, err := strconv.Atoi(match[1])
+	if err != nil {
+		t.Fatalf("count %q: %v", match[1], err)
+	}
+	return count
 }

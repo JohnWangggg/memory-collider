@@ -730,19 +730,13 @@ func pendingCompile(cfg *config.Config, home string) ([]skill.Skill, int, error)
 	}
 	drift := 0
 	for _, entry := range skills {
-		for _, target := range scopeTargets(cfg, entry.Scope) {
-			plans, planErr := compile.Plan(entry, target)
-			if planErr != nil {
-				// An invalid skill is a refusal `apply` will name when it compiles;
-				// counting it as drift here would also make this a silent failure.
-				return skills, 0, planErr
-			}
-			for _, plan := range plans {
-				if plan.Action != compile.ActionSkip && plan.Action != compile.ActionRefuse {
-					drift++
-				}
-			}
+		count, planErr := compile.PendingDrift(entry, scopeTargets(cfg, entry.Scope))
+		if planErr != nil {
+			// An invalid skill is a refusal `apply` will name when it compiles;
+			// counting it as drift here would also make this a silent failure.
+			return skills, 0, planErr
 		}
+		drift += count
 	}
 	return skills, drift, nil
 }
