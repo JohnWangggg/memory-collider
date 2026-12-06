@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -351,7 +352,14 @@ func checkTeamManifest(cfg *config.Config, home string) []checkResult {
 	}
 	manifest, err := team.LoadState(home)
 	if err != nil {
-		return []checkResult{{"team", "warn", "no pulled manifest; run `collider team pull`"}}
+		// "No manifest yet" and "the manifest is unreadable" used to share one line,
+		// and the shared line said the friendlier of the two. A corrupt pinned
+		// manifest is the state an enforced team cannot start from, so it is a fail
+		// that names the file; only a genuinely absent one is a warn.
+		if errors.Is(err, os.ErrNotExist) {
+			return []checkResult{{"team", "warn", "no pulled manifest; run `collider team pull`"}}
+		}
+		return []checkResult{{"team", "fail", err.Error()}}
 	}
 	drift := team.Compare(cfg.Upstreams, manifest.Upstreams)
 	detail := fmt.Sprintf("%s @ %s, %d upstream(s), enforce %s",
