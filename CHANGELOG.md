@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider schedule install` 现在校验 `--days`：此前 `--hour` 与 `--interval` 都有边界检查，只有它没有，`--days 0` / `--days -3` 会把 `0` 写进 launchd/cron 配置。那是个无人值守的定时任务，而「窗口」没人定义过——一个什么都不读的调度比没有调度更糟，它会永远报告安静的一周。
+
 ## 0.5.37
 
 - `collider schedule install --days` 的 `--help` 不再把一个命令印在参数位上。pflag 会把 usage 字符串的第一个词当作参数名，于是「trace window handed to `collider patrol`」被渲染成 `--days collider patrol …`——读者被告知要跑一条命令，而那里该是个数字。新增一个包级测试：任何 flag usage 里出现反引号就失败（本 CLI 每条 usage 描述的都是值，反引号正是把其中一段变成占位符的语法）。
