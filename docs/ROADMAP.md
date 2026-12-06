@@ -101,6 +101,44 @@ to warn on. On this machine it immediately named a real one: the upstream
 over the 1024 limit — a skill `apply` would have refused with no explanation of
 why it was never compiled.
 
+## P1 — doctor could not be consumed by a script
+
+**Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
+or a scheduler asking "is this install healthy" had to scrape padded columns, and
+the padded columns move when a check name grows.
+
+**Acceptance.**
+- `doctor --json` emits one document `{home, checks:[{name,status,detail}], summary:{ok,warn,fail}}`
+- a failing check still emits the document and still exits 2 (the broken day is the day a consumer must not get prose)
+- the case is registered in the JSON contract test, which the cobra audit now enforces
+- ✅ shipped 0.5.26
+
+## P2 — an agent cannot ask for install health over MCP
+
+**Finding.** The MCP surface exposes patrol, trials, verdicts and the two write
+tools, but not the diagnosis. An agent that just wrote a rule cannot ask whether
+the install is healthy — it would have to shell out, which is exactly what the MCP
+endpoint exists to avoid.
+
+**Acceptance.**
+- a read-only `install_health` tool returns the same checks `doctor` reports, with
+  the same statuses
+- `TestMCPAdvertisedToolsAreExactlyTheDispatchedOnes` still holds (both lists move)
+- the schema marks it `readOnlyHint: true`
+
+## P2 — an upstream skill that breaks the spec has no route home
+
+**Finding.** `doctor` now names upstream skills that break the specification (this
+machine's `anthropic-skills/claude-api` has a 1068-character description against a
+1024 limit), and `apply` refuses to compile them. Refusing is right — the file is
+not portable — but the user is left with a skill they cannot use and no way to say
+so upstream. `collider contribute` is the existing route for a patch; a
+specification violation is a different kind of report (a trim, not a rule).
+
+**Acceptance.** Either a documented one-liner that fixes the copy in `canonical/`
+without hand-editing (and records it as a local override), or an explicit note in
+the reference that the answer is upstream. Decide from evidence, not preference.
+
 ## Research notes (2026-12-06)
 
 - **Agent Skills is a standard now.** Anthropic published the format on

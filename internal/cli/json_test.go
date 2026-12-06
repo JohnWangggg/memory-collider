@@ -50,6 +50,7 @@ func jsonContractCases() []jsonContractCase {
 		{"sync", []string{"sync", "--json"}, []string{"upstreams"}, nil},
 		{"patrol-dry", []string{"patrol", "--json", "--dry-run"}, []string{"dry_run"}, nil},
 		{"projects-confirm", []string{"projects", "confirm", "--json", "/Users/dev/confirmed", "--privacy", "remote"}, []string{"project", "privacy"}, nil},
+		{"doctor", []string{"doctor", "--json"}, []string{"home", "checks", "summary"}, nil},
 		{"adopt", []string{"adopt", "--json"}, []string{"skill", "canonical"}, prepareAdoptCase},
 		{"collide", []string{"collide", "--json"}, []string{"threads_screened", "clusters"}, prepareCollideCase},
 		{"audit", []string{"audit", "--json"}, []string{"judge", "rules"}, prepareAuditCase},

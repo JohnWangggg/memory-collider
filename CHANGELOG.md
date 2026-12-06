@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider doctor --json`：诊断结果现在也是一份可消费的文档 `{home, checks:[{name,status,detail}], summary:{ok,warn,fail}}`。其余每个面都讲 `--json`，只有 doctor 打表格——agent 或调度要问「这台机器健康吗」只能去刮对齐的列，而列宽会随检查名变长而移动。检查失败时文档照常输出、退出码仍是 2：坏掉的那天正是消费者最不该拿到散文的时候。这条用例已登记进 JSON 契约表，而 cobra 审计（`TestEveryCommandWithAJSONFlagHasAContractCase`）现在会自动要求它——加了 flag 忘了用例，构建立刻失败。
+
 ## 0.5.25
 
 - `collider doctor` 新增技能文件检查：catalog 加载器遇到解析失败会静默 `continue`，于是一个 frontmatter 坏掉的技能直接从目录里消失，运行结果只报「skill recall returned nothing」——读起来像「没有上游技能」，而不是「有一个技能格式坏了」。doctor 现在逐个读 `canonical/` 与 `cache/bases/` 下的 SKILL.md，把路径、解析错误或越界字段点名报出来（warn，不影响退出码）。真机第一次跑就抓到上游 `anthropic-skills` 的 `claude-api`：description 1068 字符，超过规范 1024 上限——这正是 `apply` 会拒绝编译却从不解释原因的那种。

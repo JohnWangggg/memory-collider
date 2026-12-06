@@ -29,7 +29,7 @@ type checkResult struct {
 }
 
 func newDoctorCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Diagnose permissions, gateways, privacy routing, git/nmem and target paths",
 		Long: "Diagnose the install: directory permissions, config validity, gateway and\n" +
@@ -37,6 +37,8 @@ func newDoctorCmd() *cobra.Command {
 			"path exists. Exits 2 when a check fails.",
 		RunE: runDoctor,
 	}
+	cmd.Flags().Bool("json", false, "emit the checks and their summary as one JSON document")
+	return cmd
 }
 
 func runDoctor(cmd *cobra.Command, _ []string) error {
@@ -44,6 +46,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	asJSON, _ := cmd.Flags().GetBool("json")
 
 	checks := []checkResult{checkHome(home)}
 
@@ -51,7 +54,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	cfg, loadErr := config.Load(cfgPath)
 	if loadErr != nil {
 		checks = append(checks, checkResult{"config", "fail", loadErr.Error()})
-		return reportChecks(cmd, checks)
+		return reportChecks(cmd, home, checks, asJSON)
 	}
 	checks = append(checks, checkResult{"config", "ok", cfgPath + " parses (strict)"})
 
@@ -70,7 +73,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	checks = append(checks, checkTargets(cfg)...)
 	checks = append(checks, checkTeamManifest(cfg, home)...)
 
-	return reportChecks(cmd, checks)
+	return reportChecks(cmd, home, checks, asJSON)
 }
 
 func checkHome(home string) checkResult {
@@ -411,7 +414,22 @@ func checkTargets(cfg *config.Config) []checkResult {
 	return out
 }
 
-func reportChecks(cmd *cobra.Command, checks []checkResult) error {
+// doctorCheck and doctorSummary are the JSON shapes. checkResult keeps its fields
+// unexported so nothing outside this file can invent a status, and the document
+// spells them out for a consumer.
+type doctorCheck struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Detail string `json:"detail"`
+}
+
+type doctorSummary struct {
+	OK   int `json:"ok"`
+	Warn int `json:"warn"`
+	Fail int `json:"fail"`
+}
+
+func reportChecks(cmd *cobra.Command, home string, checks []checkResult, asJSON bool) error {
 	out := cmd.OutOrStdout()
 	fails, warns := 0, 0
 	width := 0
@@ -419,6 +437,33 @@ func reportChecks(cmd *cobra.Command, checks []checkResult) error {
 		if len(c.name) > width {
 			width = len(c.name)
 		}
+	}
+	if asJSON {
+		// The document comes first: a failing run still owes its consumer one, and a
+		// parser that gets prose on the broken day is a parser nobody trusts.
+		document := struct {
+			Home    string        `json:"home"`
+			Checks  []doctorCheck `json:"checks"`
+			Summary doctorSummary `json:"summary"`
+		}{Home: home}
+		for _, c := range checks {
+			document.Checks = append(document.Checks, doctorCheck{Name: c.name, Status: c.status, Detail: c.detail})
+			switch c.status {
+			case "ok":
+				document.Summary.OK++
+			case "warn":
+				document.Summary.Warn++
+			case "fail":
+				document.Summary.Fail++
+			}
+		}
+		if err := writeJSON(out, document); err != nil {
+			return err
+		}
+		if document.Summary.Fail > 0 {
+			return withCode(2, "%d check(s) failed", document.Summary.Fail)
+		}
+		return nil
 	}
 	for _, c := range checks {
 		mark := map[string]string{"ok": "OK  ", "warn": "WARN", "fail": "FAIL"}[c.status]

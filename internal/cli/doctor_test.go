@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -159,5 +161,75 @@ func TestDoctorNamesASkillTheLoaderWouldDrop(t *testing.T) {
 	}
 	if !strings.Contains(out, "broken-skill") || !strings.Contains(out, "metadata.tier") {
 		t.Fatalf("doctor must name the skill and the reason it would be dropped:\n%s", out)
+	}
+}
+
+// A failing doctor still owes its consumer a document: the day something is
+// broken is exactly the day a script must not receive prose.
+func TestDoctorJSONEmitsTheDocumentEvenWhenACheckFails(t *testing.T) {
+	home := setupHome(t)
+	cfg, err := config.Load(paths.ConfigFile(home))
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	// A literal key on a gateway that is not on this machine is a FAIL, not a warn.
+	cfg.Gateways["remote"] = config.Gateway{
+		Provider: "openai_compatible",
+		BaseURL:  "https://api.example.com/v1",
+		Model:    "m",
+		APIKey:   "sk-literal",
+	}
+	saved, err := cfg.Marshal()
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := os.WriteFile(paths.ConfigFile(home), saved, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	out, _, runErr := runCLI(t, "doctor", "--json")
+	var coded *exitError
+	if !errors.As(runErr, &coded) || coded.code != 2 {
+		t.Fatalf("a failing check must exit 2, got %v", runErr)
+	}
+	var document struct {
+		Home   string `json:"home"`
+		Checks []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			Detail string `json:"detail"`
+		} `json:"checks"`
+		Summary struct {
+			OK   int `json:"ok"`
+			Warn int `json:"warn"`
+			Fail int `json:"fail"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(out), &document); err != nil {
+		t.Fatalf("stdout is not one JSON document: %v\n%s", err, out)
+	}
+	if document.Home != home {
+		t.Fatalf("document must name the home it diagnosed: %q vs %q", document.Home, home)
+	}
+	if document.Summary.Fail == 0 {
+		t.Fatalf("summary must count the failure: %+v", document.Summary)
+	}
+	counted := 0
+	for _, check := range document.Checks {
+		if check.Status == "fail" {
+			counted++
+		}
+	}
+	if counted != document.Summary.Fail {
+		t.Fatalf("summary (%d) disagrees with the rows (%d)", document.Summary.Fail, counted)
+	}
+	found := false
+	for _, check := range document.Checks {
+		if check.Status == "fail" && strings.Contains(check.Name, "api_key") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the failing check must be named in the document: %+v", document.Checks)
 	}
 }
