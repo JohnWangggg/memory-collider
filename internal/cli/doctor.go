@@ -48,13 +48,23 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	}
 	asJSON, _ := cmd.Flags().GetBool("json")
 
+	checks, _ := collectChecks(home)
+	return reportChecks(cmd, home, checks, asJSON)
+}
+
+// collectChecks runs every diagnosis and returns the rows with the loaded config.
+//
+// It is separate from the printing because the MCP endpoint answers the same
+// question an agent would otherwise shell out for: "is this install healthy". Two
+// implementations of a diagnosis would drift, and the one an agent reads would be
+// the one nobody fixed.
+func collectChecks(home string) ([]checkResult, *config.Config) {
 	checks := []checkResult{checkHome(home)}
 
 	cfgPath := paths.ConfigFile(home)
 	cfg, loadErr := config.Load(cfgPath)
 	if loadErr != nil {
-		checks = append(checks, checkResult{"config", "fail", loadErr.Error()})
-		return reportChecks(cmd, home, checks, asJSON)
+		return append(checks, checkResult{"config", "fail", loadErr.Error()}), nil
 	}
 	checks = append(checks, checkResult{"config", "ok", cfgPath + " parses (strict)"})
 
@@ -72,8 +82,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	checks = append(checks, checkSkillFiles(cfg, home)...)
 	checks = append(checks, checkTargets(cfg)...)
 	checks = append(checks, checkTeamManifest(cfg, home)...)
-
-	return reportChecks(cmd, home, checks, asJSON)
+	return checks, cfg
 }
 
 func checkHome(home string) checkResult {

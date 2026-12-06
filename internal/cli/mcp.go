@@ -173,6 +173,12 @@ func mcpTools() []map[string]any {
 	}
 	return []map[string]any{
 		{
+			"name":        "install_health",
+			"description": "Read the same diagnosis `collider doctor` prints: permissions, config validity, gateways, trace sources, unparseable skills and target paths, with a summary.",
+			"inputSchema": object(nil, map[string]any{}),
+			"annotations": map[string]any{"readOnlyHint": true},
+		},
+		{
 			"name":        "patrol_status",
 			"description": "Read patrol bookkeeping, report inventory and the newest collision report summary.",
 			"inputSchema": object(nil, map[string]any{}),
@@ -224,6 +230,8 @@ func (s *mcpServer) callTool(name string, args map[string]any) (any, error) {
 		args = map[string]any{}
 	}
 	switch name {
+	case "install_health":
+		return s.installHealth()
 	case "patrol_status":
 		return s.patrolStatus()
 	case "trial_rules":
@@ -275,6 +283,30 @@ func intArg(args map[string]any, key string, fallback int) int {
 	default:
 		return fallback
 	}
+}
+
+// installHealth answers the question an agent would otherwise shell out for. It
+// runs the same collection `collider doctor` prints — one implementation, so the
+// diagnosis an agent reads is the diagnosis a human reads.
+func (s *mcpServer) installHealth() (any, error) {
+	checks, _ := collectChecks(s.home)
+	document := struct {
+		Home    string        `json:"home"`
+		Checks  []doctorCheck `json:"checks"`
+		Summary doctorSummary `json:"summary"`
+	}{Home: s.home}
+	for _, c := range checks {
+		document.Checks = append(document.Checks, doctorCheck{Name: c.name, Status: c.status, Detail: c.detail})
+		switch c.status {
+		case "ok":
+			document.Summary.OK++
+		case "warn":
+			document.Summary.Warn++
+		case "fail":
+			document.Summary.Fail++
+		}
+	}
+	return mcpToolResult(document)
 }
 
 func (s *mcpServer) patrolStatus() (any, error) {

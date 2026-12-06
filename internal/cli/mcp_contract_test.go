@@ -206,3 +206,69 @@ func TestMCPNegotiatesTheProtocolVersion(t *testing.T) {
 		}
 	}
 }
+
+// An agent that just wrote a rule cannot ask whether the install is healthy: it
+// would have to shell out, which is the round trip the MCP endpoint exists to
+// avoid. The tool returns the same collection `collider doctor` prints, so the
+// diagnosis an agent reads is the one a human reads.
+func TestMCPInstallHealthMatchesDoctor(t *testing.T) {
+	home := setupHome(t)
+
+	doctorOut, _, err := runCLI(t, "doctor", "--json")
+	if err != nil {
+		t.Fatalf("doctor: %v", err)
+	}
+	var doctor struct {
+		Checks  []doctorCheck `json:"checks"`
+		Summary doctorSummary `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(doctorOut), &doctor); err != nil {
+		t.Fatalf("doctor json: %v", err)
+	}
+
+	responses, _ := mcpSession(t, home,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"install_health","arguments":{}}}`,
+	)
+	result, ok := responses[1]["result"].(map[string]any)
+	if !ok || result["isError"] == true {
+		t.Fatalf("install_health failed: %+v", responses[1])
+	}
+	content, _ := result["content"].([]any)
+	if len(content) == 0 {
+		t.Fatalf("install_health returned no content: %+v", result)
+	}
+	text, _ := content[0].(map[string]any)["text"].(string)
+	var health struct {
+		Home    string        `json:"home"`
+		Checks  []doctorCheck `json:"checks"`
+		Summary doctorSummary `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(text), &health); err != nil {
+		t.Fatalf("install_health payload is not the doctor document: %v\n%s", err, text)
+	}
+	if health.Home != home {
+		t.Fatalf("tool must report the home it checked: %q vs %q", health.Home, home)
+	}
+	if len(health.Checks) != len(doctor.Checks) {
+		t.Fatalf("the tool and doctor disagree on the check count: %d vs %d", len(health.Checks), len(doctor.Checks))
+	}
+	if health.Summary != doctor.Summary {
+		t.Fatalf("the tool and doctor disagree on the summary: %+v vs %+v", health.Summary, doctor.Summary)
+	}
+}
+
+// install_health must be advertised as read-only: an agent deciding whether it may
+// call something reads the annotation, and a diagnosis never writes.
+func TestMCPInstallHealthIsAdvertisedReadOnly(t *testing.T) {
+	for _, tool := range mcpTools() {
+		if tool["name"] != "install_health" {
+			continue
+		}
+		annotations, _ := tool["annotations"].(map[string]any)
+		if annotations["readOnlyHint"] != true {
+			t.Fatalf("install_health must be readOnlyHint: true, got %+v", annotations)
+		}
+		return
+	}
+	t.Fatal("install_health is not advertised")
+}
