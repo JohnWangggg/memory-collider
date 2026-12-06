@@ -128,7 +128,7 @@ endpoint exists to avoid.
 - `TestMCPAdvertisedToolsAreExactlyTheDispatchedOnes` still holds (both lists move)
 - the schema marks it `readOnlyHint: true`
 
-## P2 — an upstream skill that breaks the spec has no route home
+## P2 — an upstream skill that breaks the spec has no route home  ✅ shipped 0.5.28
 
 **Finding.** `doctor` now names upstream skills that break the specification (this
 machine's `anthropic-skills/claude-api` has a 1068-character description against a
@@ -140,6 +140,12 @@ specification violation is a different kind of report (a trim, not a rule).
 **Acceptance.** Either a documented one-liner that fixes the copy in `canonical/`
 without hand-editing (and records it as a local override), or an explicit note in
 the reference that the answer is upstream. Decide from evidence, not preference.
+
+**Decision: the answer is upstream, and the reason is structural.** Trimming the
+upstream body so it compiles would publish a local copy that differs from upstream,
+and the next `sync` overturns it — the same argument the ledger makes against
+editing a target by hand. Both manuals now say so, and name the two real routes
+(subscribe to a repaired version, or `adopt` a local copy you then own).
 
 ## Research notes (2026-12-06)
 

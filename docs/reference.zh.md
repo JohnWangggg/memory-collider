@@ -250,6 +250,8 @@ collider team status                                             # 已拉取版�
 
 校验只拒规范的越界：规范允许的 `my--skill` 这类连续连字符是合法的，而规范未定义的可选字段（`license`、`allowed-tools`）在编译时逐字节保留、不被解析或改写——`metadata` / `compatibility` 会解析，但只为校验边界，产出文件仍是原文。
 
+上游技能自己也可能越界——实测 `anthropic-skills` 的 `claude-api` 解析后 `description` 是 1068 字符（上限 1024，YAML 折叠标量，按行量不出来）。这种情况下编译会被拒绝，`collider doctor` 会点名是哪个文件、超了多少。本工具不改写上游字节：把上游正文剪短再编译，等于本地悄悄发布了一份与上游不同的副本，下次 `sync` 还会推翻它。所以修复属于上游——订阅修好的版本；或者你确实要这份技能，就 `collider adopt` 一份本地副本，从此它归你维护（`doctor` 会转而在 canonical 里检查它）。
+
 `agents_md` / `CLAUDE.md` 是围栏块而不是 skill 目录：只有 `name` 与 `description` 能进围栏，`allowed-tools`、`license`、`metadata`、`compatibility` 在围栏里没有位置。需要它们随文件走，就用 `claude_code` / `agents_standard` 目标——这是目标端形状决定的，不是字段丢了。
 
 

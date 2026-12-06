@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 文档写明「上游技能自己越界」这条路的答案：实测 `anthropic-skills` 的 `claude-api` 解析后 `description` 1068 字符（规范上限 1024；YAML 折叠标量，按行量不出来），编译会被拒绝、`doctor` 会点名。工具不改写上游字节——剪短上游正文再编译等于本地悄悄发布了与上游不同的副本，下次 `sync` 还会推翻它。所以修复属于上游：订阅修好的版本，或者 `collider adopt` 一份本地副本从此自己维护。两份手册都写清这两条路与理由。
+
 ## 0.5.27
 
 - MCP 新增只读工具 `install_health`：返回与 `collider doctor --json` **完全相同**的诊断文档。此前 agent 刚写完规则想问「这台机器健康吗」，只能去 shell 里跑 doctor，而这正是 MCP 端点要避免的往返。诊断逻辑抽成 `collectChecks`，doctor 与 MCP 共用一份——两份实现必然漂移，而 agent 读到的那份恰好是没人修的那份；测试逐条比对两份文档的 checks 与 summary。工具面仍是 5 读 2 写，计数断言同步更新。
