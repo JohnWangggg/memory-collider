@@ -393,7 +393,7 @@ the same fragility with a friendlier name.
 - `doctor` prints the revisions this binary speaks, so a connection refusal has an answer
 - ✅ shipped 0.5.43
 
-## P2 — an empty cluster set was blamed on the catalog  ⏳ open
+## P2 — an empty cluster set was blamed on the catalog  ✅ shipped 0.5.44
 
 **Finding.** Two states reached one branch: a run whose clusters recalled no skill, and
 a run with **no clusters at all**. Both printed "skill recall returned nothing; check
