@@ -9,10 +9,12 @@ import (
 	"testing"
 
 	"github.com/johnwangggg/memory-collider/internal/audit"
+	"github.com/johnwangggg/memory-collider/internal/compile"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/outcome"
 	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/redact"
+	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/team"
 	"github.com/johnwangggg/memory-collider/internal/watermark"
 )
@@ -58,7 +60,7 @@ func TestCheckTargetsReportsSymlinkWithItsPath(t *testing.T) {
 	}
 
 	var found *checkResult
-	for _, check := range checkTargets(cfg) {
+	for _, check := range checkTargets(cfg, home) {
 		if strings.Contains(check.detail, "symlink") {
 			c := check
 			found = &c
@@ -66,7 +68,7 @@ func TestCheckTargetsReportsSymlinkWithItsPath(t *testing.T) {
 		}
 	}
 	if found == nil {
-		t.Fatalf("a symlinked target was not diagnosed as a symlink: %+v", checkTargets(cfg))
+		t.Fatalf("a symlinked target was not diagnosed as a symlink: %+v", checkTargets(cfg, home))
 	}
 	if found.status != "warn" {
 		t.Fatalf("status = %q, want warn", found.status)
@@ -376,5 +378,58 @@ func TestDoctorSeparatesAMissingTeamManifestFromACorruptOne(t *testing.T) {
 	}
 	if !strings.Contains(corrupt[0].detail, "state") && !strings.Contains(corrupt[0].detail, "yaml") {
 		t.Fatalf("the failure must name what could not be read: %+v", corrupt[0])
+	}
+}
+
+// doctor checked the target DIRECTORY and reported ok, while the compile it is
+// diagnosing skips a per-skill symlink inside that directory. The link case could
+// never fire for the thing that actually stops a write.
+func TestDoctorSeesASymlinkedSkillNotJustASymlinkedDirectory(t *testing.T) {
+	home := setupHome(t)
+	cfg, err := config.Load(paths.ConfigFile(home))
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+
+	// A skill that exists only in canonical/, and a target directory holding a
+	// symlink where that skill would be written.
+	writeSkill(t, filepath.Join(home, "canonical", "global"), "systematic-debugging")
+	external := filepath.Join(home, "external-pkg")
+	if err := os.MkdirAll(external, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	var claude config.ResolvedTarget
+	for _, target := range activeTargets(cfg) {
+		if target.Type == "claude_code" {
+			claude = target
+		}
+	}
+	linkDir := filepath.Join(claude.Resolved().Path, "systematic-debugging")
+	if err := os.MkdirAll(filepath.Dir(linkDir), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.Symlink(external, linkDir); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	// The cause: the compile really does skip this file, so a doctor row that says
+	// the target is fine is describing the wrong question.
+	entry := skill.Skill{Name: "systematic-debugging", Scope: "global", Description: "Debug by evidence"}
+	plans, err := compile.Plan(entry, claude)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if len(plans) == 0 || plans[0].Action != compile.ActionSkip {
+		t.Fatalf("the fixture must actually make the compile skip: %+v", plans)
+	}
+
+	var sawSymlink bool
+	for _, result := range checkTargets(cfg, home) {
+		if strings.Contains(result.detail, "symlink") {
+			sawSymlink = true
+		}
+	}
+	if !sawSymlink {
+		t.Fatalf("doctor reported the target as usable while a compile skips its per-skill link: %+v", checkTargets(cfg, home))
 	}
 }

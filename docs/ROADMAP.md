@@ -181,6 +181,21 @@ implementations.
   rows `apply --dry-run` would write, so the user-facing claim is the one compared
 - ✅ shipped 0.5.33
 
+## P1 — doctor checked the target directory, not the skill in it
+
+**Finding.** With a target directory that is an ordinary directory holding
+`<dir>/<skill>` as a symlink into another package, `doctor` printed the target as
+`ok` while `compile.Plan` skipped that skill. The diagnosis answered a different
+question from the one the compile asks.
+
+**Acceptance.**
+- doctor lints the per-skill path for the two directory layouts
+  (`claude_code`, `agents_standard`) and names the skill, the link target and the
+  policy
+- the test asserts the compile really does skip the fixture, then that doctor's rows
+  contain a symlink row
+- ✅ shipped 0.5.34
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
