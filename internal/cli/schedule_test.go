@@ -321,3 +321,27 @@ func TestScheduleFlagUsageReadsAsAFlagNotACommand(t *testing.T) {
 		t.Fatalf("--days default = %q, want 7", days.DefValue)
 	}
 }
+
+// --hour and --interval were validated; --days was not, so `--days 0` installed a
+// plist carrying "0" — an unattended timer whose window nobody defined. A scheduler
+// that reads nothing is worse than no scheduler: it reports a quiet week forever.
+func TestScheduleRejectsATraceWindowThatCannotWork(t *testing.T) {
+	home := setupHome(t)
+	for _, days := range []string{"0", "-3"} {
+		_, _, err := runCLI(t, "schedule", "install", "--dry-run", "--days", days)
+		if err == nil {
+			t.Fatalf("--days %s must be refused", days)
+		}
+		var coded *exitError
+		if !errors.As(err, &coded) || coded.code != 2 {
+			t.Fatalf("--days %s: exit = %v, want 2", days, err)
+		}
+		if !strings.Contains(err.Error(), "at least 1") {
+			t.Fatalf("--days %s: the refusal must state the bound: %v", days, err)
+		}
+	}
+	// The flag's own default has to keep working.
+	if out, errOut, err := runCLI(t, "schedule", "install", "--dry-run", "--home", home); err != nil {
+		t.Fatalf("the default window must install: %v\n%s", err, errOut+out)
+	}
+}

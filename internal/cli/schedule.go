@@ -79,6 +79,13 @@ func buildSpec(cmd *cobra.Command, home string) (schedule.Spec, error) {
 		return schedule.Spec{}, withCode(2, "hour must be 0-23, got %d", hour)
 	}
 	days, _ := cmd.Flags().GetInt("days")
+	if days < 1 {
+		// The hour and the interval are validated; the trace window was not, so
+		// `--days 0` installed a plist carrying "0" — an unattended timer whose
+		// window nobody defined. A scheduler that reads nothing is worse than no
+		// scheduler: it reports a quiet week forever.
+		return schedule.Spec{}, withCode(2, "days must be at least 1, got %d", days)
+	}
 	binary, err := os.Executable()
 	if err != nil {
 		return schedule.Spec{}, withCode(2, "cannot resolve this binary's path: %v", err)

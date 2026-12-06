@@ -241,6 +241,17 @@ copied from a flag that legitimately named the subcommand.
   every usage in this CLI describes a value
 - ✅ shipped 0.5.37
 
+## P2 — schedule accepted a trace window that cannot work
+
+**Finding.** `schedule install` validated `--hour` and `--interval` and not `--days`,
+so `--days 0` and `--days -3` installed a plist carrying `"0"`. The timer runs
+unattended; a window nobody defined is a scheduler that reports a quiet week forever.
+
+**Acceptance.**
+- `--days` below 1 is refused with the bound in the message, like its neighbours
+- the default window still installs
+- ✅ shipped 0.5.38
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
