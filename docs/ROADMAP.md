@@ -196,6 +196,20 @@ question from the one the compile asks.
   contain a symlink row
 - ✅ shipped 0.5.34
 
+## P0 — a partial rollback exited 0
+
+**Finding.** `collider rollback` preserves a file edited after the apply (correct — it
+holds a hand edit) and then exited **0** with `0 restored, 2 removed`. The apply path
+already refuses partial success for exactly this reason, in its own words: a partial
+run reporting ok lets scripts treat "didn't get written" as "already in effect".
+Rollback had the softer half of the same rule.
+
+**Acceptance.**
+- skipped files are counted, still preserved, still named
+- any skip makes the rollback exit 2 with a message naming what was left behind
+- a complete rollback still exits 0 (tested both ways)
+- ✅ shipped 0.5.35
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent

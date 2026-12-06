@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider rollback` 部分回滚不再退出 0：被手改过的文件依然**原样保留**并逐条打出 `skipped`（这是对的，里面有人的改动），但只要有任何文件没被回滚，退出码就是 2 并说明留下了什么。apply 路径早就以同样的理由拒绝部分成功——「部分成功的 run 报 ok 会让脚本把没写进去当成已经生效」——而 rollback 只执行了这条规则的一半。
+
 ## 0.5.34
 
 - `collider doctor` 现在检查**每个托管技能真正的落点**，而不只是目标目录本身。此前目标目录是个普通目录、而目录里 `<name>` 是指向别人包缓存的符号链接时，doctor 报 `ok`，而 `compile.Plan` 对这个技能是 `skip`——诊断回答的是另一个问题。现在对两种按技能建目录的目标端（`claude_code` / `agents_standard`）逐个 Lstat 落点，点名技能、链接目标与 `symlink_policy`。

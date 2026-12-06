@@ -202,7 +202,7 @@ func rollbackStamp(out io.Writer, home, stamp string, dryRun bool) error {
 	if err != nil {
 		return withCode(1, "read %s: %v", writtenStatePath(home), err)
 	}
-	restored, removed := 0, 0
+	restored, removed, skipped := 0, 0, 0
 	// Reverse order: the last write to a shared file was planned against the
 	// earlier ones, so restoring backwards puts each file back to the bytes the
 	// next step up expects to find.
@@ -212,6 +212,7 @@ func rollbackStamp(out io.Writer, home, stamp string, dryRun bool) error {
 		case "create":
 			if current, err := os.ReadFile(file.Path); err == nil && hashText(string(current)) != file.HashTo {
 				fmt.Fprintf(out, "  skipped  %s (edited after the apply; delete it by hand)\n", file.Path)
+				skipped++
 				continue
 			}
 			if dryRun {
@@ -241,6 +242,7 @@ func rollbackStamp(out io.Writer, home, stamp string, dryRun bool) error {
 			}
 			if current, err := os.ReadFile(file.Path); err == nil && hashText(string(current)) != file.HashTo {
 				fmt.Fprintf(out, "  skipped  %s (changed since the apply; merge by hand)\n", file.Path)
+				skipped++
 				continue
 			}
 			if dryRun {
@@ -272,6 +274,14 @@ func rollbackStamp(out io.Writer, home, stamp string, dryRun bool) error {
 		return withCode(1, "record the rollback: %v", err)
 	}
 	fmt.Fprintf(out, "rolled back %s: %d restored, %d removed\n", stamp, restored, removed)
+	if skipped > 0 {
+		// A partial rollback that exits 0 is the same lie the apply path already
+		// refuses: a script reads the code, not the sentence above it, and "some of
+		// the stamp is still on disk" is exactly what it must not mistake for done.
+		// The skipped files are preserved on purpose — they hold hand edits — so the
+		// answer is a non-zero code and a pointer at them, not a silent success.
+		return withCode(2, "%d file(s) not rolled back; they were edited after the apply, so their content was preserved — see the skipped lines above", skipped)
+	}
 	return nil
 }
 

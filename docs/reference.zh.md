@@ -276,6 +276,7 @@ collider team status                                             # 已拉取版�
 - 读错误不是"文件不存在"：`EACCES` 之类必须变成 `refuse`，否则一条读不了的 `AGENTS.md` 会被当成空文件、用围栏块整个覆盖掉。
 - `--dry-run` 是同一份计划的预览：走同一条 `stage` 路径但不落盘、不分配 stamp、不写 `state/written.json`；被拒的目标也照样出现在计划里，否则"这一次不行"要等真跑一次才知道。
 - 一次运行里任何一个目标被拒，退出码就是 2：部分成功的 run 报 ok 会让脚本把"没写进去"当成"已经生效"。
+- `collider rollback` 同理：被手改过的文件会**保留原样**并逐条打出 `skipped`，只要有任何一个没被回滚，退出码就是 2。留在盘上的那些正是有人动过的东西，静默退出 0 会让脚本把「回滚了一半」当成「回滚完了」。
 - 以退出码 0 结束但什么都没做的那些安静结果用另一种前缀写出来：`NOTE:` 只标 `nothing new`、`nothing to audit after privacy withholding`、`--project` 一条都没剩这类正常空跑，`ERROR:` 只配非零退出码。否则按 stderr 里的 `ERROR` 分页的巡检，会在安静的一周里误报。
 - Stage 2 之前先问账本：`Options.Suppressed` 让被全局 ignore 的技能连请求都不发。只有全局决定能在预过滤里说话——项目决定要等验证之后、项目已知时才应用，否则一次误 mute 会同时盖住所有仓库。
 - 引用必须出现在它声称的那条线程里：`citation_not_in_thread:<id>` 不是形式检查，Stage 2 只拿得到本 Space 桶的线程文本，quoting 邻桶的对话就是越界。
