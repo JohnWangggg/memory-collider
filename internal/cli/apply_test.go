@@ -440,15 +440,18 @@ func TestApplyRefusesAReportThatTargetsAFileOutsideCanonical(t *testing.T) {
 // The containment rule itself: a sibling directory whose name merely starts with the
 // canonical prefix is outside it, and so is a traversal.
 func TestInsideCanonicalBoundary(t *testing.T) {
-	home := "/tmp/home"
+	// Built with filepath.Join so the same table means the same thing on Windows,
+	// where a hand-written "/tmp/..." is not the path this function sees.
+	home := filepath.Join(string(filepath.Separator), "home")
+	inside := filepath.Join(home, "canonical")
 	cases := map[string]bool{
-		"/tmp/home/canonical/global/x/SKILL.md":     true,
-		"/tmp/home/canonical/projects/p/x/SKILL.md": true,
-		"/tmp/home/canonical":                       true,
-		"/tmp/home/canonical-evil/x/SKILL.md":       false,
-		"/tmp/home/other/x/SKILL.md":                false,
-		"/tmp/home/canonical/../../etc/passwd":      false,
-		"/etc/passwd":                               false,
+		filepath.Join(inside, "global", "x", "SKILL.md"):        true,
+		filepath.Join(inside, "projects", "p", "x", "SKILL.md"): true,
+		inside: true,
+		filepath.Join(home, "canonical-evil", "x", "SKILL.md"):     false,
+		filepath.Join(home, "other", "x", "SKILL.md"):              false,
+		filepath.Join(inside, "..", "..", "etc", "passwd"):         false,
+		filepath.Join(string(filepath.Separator), "etc", "passwd"): false,
 	}
 	for path, want := range cases {
 		if got := insideCanonical(home, path); got != want {

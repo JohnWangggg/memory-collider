@@ -619,11 +619,18 @@ func destination(home string, item collide.Accepted) (path string, inPlace bool,
 // not resolved: the check is about where the report points, and a link that later
 // moves is the writer's business, not this guard's.
 func insideCanonical(home, path string) bool {
+	// Both sides go through Abs: on Windows a root built by Join carries no volume
+	// while Abs(path) does, and Rel then fails with "can't make … relative to …", so
+	// the check answered false for every path on that platform.
+	root, err := filepath.Abs(filepath.Join(home, "canonical"))
+	if err != nil {
+		return false
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(filepath.Join(home, "canonical"), abs)
+	rel, err := filepath.Rel(root, abs)
 	if err != nil {
 		return false
 	}
