@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.27
+
 - MCP 新增只读工具 `install_health`：返回与 `collider doctor --json` **完全相同**的诊断文档。此前 agent 刚写完规则想问「这台机器健康吗」，只能去 shell 里跑 doctor，而这正是 MCP 端点要避免的往返。诊断逻辑抽成 `collectChecks`，doctor 与 MCP 共用一份——两份实现必然漂移，而 agent 读到的那份恰好是没人修的那份；测试逐条比对两份文档的 checks 与 summary。工具面仍是 5 读 2 写，计数断言同步更新。
 
 ## 0.5.26
