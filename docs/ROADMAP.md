@@ -345,7 +345,7 @@ editing a target by hand. Both manuals now say so, and name the two real routes
   compile to many targets → collide with real friction → gate → roll back. That
   is this project's claim, and the eval harness is what makes it auditable.
 
-## P2 — the record lagged the releases  ⏳ open
+## P2 — the record lagged the releases  ✅ shipped 0.5.41
 
 **Finding.** Twelve shipped blocks sat unticked: the version mark lived only in the PR
 body, so the roadmap claimed work was outstanding that had shipped up to eleven
