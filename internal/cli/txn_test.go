@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -323,8 +324,12 @@ func TestTheWholeChainKeepsOneStampAndRefusesAHandEditedTarget(t *testing.T) {
 	}
 
 	rollbackOut, rollbackErr, err := runCLI(t, "rollback", stamps[0])
-	if err != nil {
-		t.Fatalf("rollback: %v\n%s%s", err, rollbackOut, rollbackErr)
+	// A rollback that leaves a hand-edited file behind is not a success: the exit
+	// code is what a script reads, and "part of the stamp is still on disk" must not
+	// look like "rolled back".
+	var rollbackCoded *exitError
+	if !errors.As(err, &rollbackCoded) || rollbackCoded.code != 2 {
+		t.Fatalf("a rollback that preserved a hand edit must exit 2, got %v\n%s%s", err, rollbackOut, rollbackErr)
 	}
 	// The hand-edited shared file is the one thing rollback must not touch: it
 	// holds the user's line, so the run says so and leaves it alone.
@@ -346,5 +351,73 @@ func TestTheWholeChainKeepsOneStampAndRefusesAHandEditedTarget(t *testing.T) {
 	}
 	if string(restored) != base {
 		t.Fatalf("rollback did not restore the canonical body:\n%s", restored)
+	}
+}
+
+// A partial rollback used to exit 0. The skipped files are preserved on purpose —
+// they hold hand edits — but a script reads the exit code, not the sentence above it,
+// and "part of the stamp is still on disk" is exactly what it must not read as done.
+// The apply path already refuses partial success for the same reason.
+func TestAPartialRollbackIsNotASuccess(t *testing.T) {
+	home := setupHome(t)
+	external := filepath.Join(home, "outside")
+	entry := writeSecondSkill(t, home, "systematic-debugging")
+	if err := os.MkdirAll(external, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	_ = entry
+
+	base := canonicalBody("systematic-debugging")
+	patched := strings.Replace(base, "- Reproduce the failure.", "- Reproduce the failure.\n- Partial rollback.", 1)
+	report := writeReport(t, home, collide.Accepted{
+		Candidate: collide.Candidate{SkillName: "systematic-debugging", CollisionType: "missing_guardrail", Confidence: 0.9},
+		Path:      filepath.Join(home, "canonical", "global", "systematic-debugging", "SKILL.md"),
+		BaseHash:  hashText(base),
+		Patched:   patched,
+	})
+	if _, errOut, err := runCLI(t, "apply", "--report", report); err != nil {
+		t.Fatalf("apply: %v\n%s", err, errOut)
+	}
+
+	// Hand-edit one compiled target: rolling back must preserve it, and must say so
+	// through the exit code.
+	target := filepath.Join(home, "out", "claude", "skills", "systematic-debugging", "SKILL.md")
+	if err := os.WriteFile(target, []byte("hand edited\n"), 0o600); err != nil {
+		t.Fatalf("hand edit: %v", err)
+	}
+	stamps := listBackupStamps(home)
+	if len(stamps) != 1 {
+		t.Fatalf("stamps = %v", stamps)
+	}
+	out, _, rollbackErr := runCLI(t, "rollback", stamps[0])
+	var coded *exitError
+	if !errors.As(rollbackErr, &coded) || coded.code != 2 {
+		t.Fatalf("a partial rollback must exit 2, got %v\n%s", rollbackErr, out)
+	}
+	raw, readErr := os.ReadFile(target)
+	if readErr != nil || string(raw) != "hand edited\n" {
+		t.Fatalf("the hand edit must be preserved: %v %q", readErr, raw)
+	}
+}
+
+// A complete rollback stays a success: the non-zero code above is about files left
+// behind, not about refusing to roll back.
+func TestACompleteRollbackStillExitsZero(t *testing.T) {
+	home := setupHome(t)
+	writeSecondSkill(t, home, "systematic-debugging")
+	base := canonicalBody("systematic-debugging")
+	patched := strings.Replace(base, "- Reproduce the failure.", "- Reproduce the failure.\n- Complete rollback.", 1)
+	report := writeReport(t, home, collide.Accepted{
+		Candidate: collide.Candidate{SkillName: "systematic-debugging", CollisionType: "missing_guardrail", Confidence: 0.9},
+		Path:      filepath.Join(home, "canonical", "global", "systematic-debugging", "SKILL.md"),
+		BaseHash:  hashText(base),
+		Patched:   patched,
+	})
+	if _, errOut, err := runCLI(t, "apply", "--report", report); err != nil {
+		t.Fatalf("apply: %v\n%s", err, errOut)
+	}
+	stamps := listBackupStamps(home)
+	if _, errOut, err := runCLI(t, "rollback", stamps[0]); err != nil {
+		t.Fatalf("a clean rollback must succeed: %v\n%s", err, errOut)
 	}
 }
