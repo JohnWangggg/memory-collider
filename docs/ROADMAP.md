@@ -376,7 +376,7 @@ client believes it is talking `2026-07-28` while the server behaves as `2025-06-
 - both directions tested; reverse-verified by disabling the check
 - ✅ shipped 0.5.42
 
-## P1 — nothing forced a re-read of the external specifications  ⏳ open
+## P1 — nothing forced a re-read of the external specifications  ✅ shipped 0.5.43
 
 **Finding.** Two protocol revisions landed inside one working day: the Agent Skills spec
 was read and implemented (0.5.21–0.5.23), then MCP turned out to have moved to a
