@@ -19,7 +19,7 @@ import (
 )
 
 // Version is the build version, overridable with -ldflags.
-var Version = "0.5.27"
+var Version = "0.5.28"
 
 // NewRootCmd builds the root command with every v0.1 subcommand attached.
 func NewRootCmd() *cobra.Command {
