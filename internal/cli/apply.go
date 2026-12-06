@@ -235,7 +235,14 @@ func runApply(cmd *cobra.Command, args []string) error {
 			item.Path = resolved
 			item.RuleTarget = "reviewer_selected"
 		}
-		dest, inPlace := destination(home, item)
+		dest, inPlace, destErr := destination(home, item)
+		if destErr != nil {
+			refused++
+			outcomes = append(outcomes, applyOutcome{
+				Skill: item.SkillName, Action: "refused", Detail: destErr.Error(),
+			})
+			continue
+		}
 		if isNewRule && dest == "" {
 			refused++
 			outcomes = append(outcomes, applyOutcome{
@@ -586,18 +593,41 @@ func sortedCompanionPaths(files map[string]string) []string {
 // destination is the canonical skill file. inPlace is true when the report was
 // generated against a local canonical file (so drift must be re-checked); false
 // means the skill had no local copy and one is created — the adopt_upstream case.
-func destination(home string, item collide.Accepted) (path string, inPlace bool) {
+func destination(home string, item collide.Accepted) (path string, inPlace bool, err error) {
 	if item.CollisionType == "new_rule" {
 		// A resolved rules-file target is not a skill path and must never fall
 		// through to canonical/<scope>/project-rules/SKILL.md. RuleTargetExists
 		// records whether the report verified existing bytes (drift-checkable) or
 		// chose to create AGENTS.md.
-		return item.Path, item.RuleTargetExists
+		return item.Path, item.RuleTargetExists, nil
 	}
 	if item.Path != "" && !strings.Contains(filepath.ToSlash(item.Path), "/cache/") {
-		return item.Path, true
+		// Every non-rule patch lands on a skill file, and every skill file lives under
+		// canonical/. The path comes out of the report, which is a file: it can be
+		// edited or handed around. Without this check a crafted report overwrites any
+		// file this user can write, through the one code path whose whole promise is
+		// "a verified patch you can trust".
+		if !insideCanonical(home, item.Path) {
+			return "", false, fmt.Errorf("%s: the report targets %s, outside canonical/", item.SkillName, item.Path)
+		}
+		return item.Path, true, nil
 	}
-	return filepath.Join(skill.CanonicalDir(home, item.TargetScope), slug(item.SkillName), "SKILL.md"), false
+	return filepath.Join(skill.CanonicalDir(home, item.TargetScope), slug(item.SkillName), "SKILL.md"), false, nil
+}
+
+// insideCanonical reports whether path is a file under <home>/canonical. Symlinks are
+// not resolved: the check is about where the report points, and a link that later
+// moves is the writer's business, not this guard's.
+func insideCanonical(home, path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Join(home, "canonical"), abs)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func slug(name string) string {

@@ -323,7 +323,12 @@ func memPreview(table *binding.Table, item collide.Accepted, mode string) []stri
 // baseText is what the patch is about to replace: the file as it is on disk now.
 // The edit key needs it to re-render the diff after a hand edit.
 func baseText(home string, item collide.Accepted) string {
-	path, _ := destination(home, item)
+	path, _, destErr := destination(home, item)
+	if destErr != nil {
+		// A report pointing outside canonical/ has no base to diff against; the review
+		// screen shows it refused rather than pretending it read something.
+		return ""
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return ""

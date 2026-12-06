@@ -406,3 +406,53 @@ func TestReportNameWithADotResolvesInsideReports(t *testing.T) {
 		t.Fatalf("an absolute path must be used verbatim, got %q", got)
 	}
 }
+
+// A report is a file: it can be edited or handed around, and item.Path is taken
+// verbatim from it. Without a containment check a crafted report overwrites any file
+// this user can write, through the one code path whose whole promise is "a verified
+// patch you can trust".
+func TestApplyRefusesAReportThatTargetsAFileOutsideCanonical(t *testing.T) {
+	home := setupHome(t)
+	victim := filepath.Join(t.TempDir(), "victim.txt")
+	if err := os.WriteFile(victim, []byte("ORIGINAL\n"), 0o600); err != nil {
+		t.Fatalf("seed victim: %v", err)
+	}
+	report := writeReport(t, home, collide.Accepted{
+		Candidate: collide.Candidate{SkillName: "victim", CollisionType: "missing_guardrail", Confidence: 0.95},
+		Path:      victim,
+		BaseHash:  hashText("ORIGINAL\n"),
+		Patched:   "OVERWRITTEN\n",
+	})
+
+	out, _, runErr := runCLI(t, "apply", "--report", report, "--yes")
+	if runErr == nil {
+		t.Fatalf("a report pointing outside canonical/ must not be applied:\n%s", out)
+	}
+	raw, err := os.ReadFile(victim)
+	if err != nil || string(raw) != "ORIGINAL\n" {
+		t.Fatalf("the file outside canonical/ was written: %v %q", err, raw)
+	}
+	if !strings.Contains(out, "outside canonical/") {
+		t.Fatalf("the refusal must say why:\n%s", out)
+	}
+}
+
+// The containment rule itself: a sibling directory whose name merely starts with the
+// canonical prefix is outside it, and so is a traversal.
+func TestInsideCanonicalBoundary(t *testing.T) {
+	home := "/tmp/home"
+	cases := map[string]bool{
+		"/tmp/home/canonical/global/x/SKILL.md":     true,
+		"/tmp/home/canonical/projects/p/x/SKILL.md": true,
+		"/tmp/home/canonical":                       true,
+		"/tmp/home/canonical-evil/x/SKILL.md":       false,
+		"/tmp/home/other/x/SKILL.md":                false,
+		"/tmp/home/canonical/../../etc/passwd":      false,
+		"/etc/passwd":                               false,
+	}
+	for path, want := range cases {
+		if got := insideCanonical(home, path); got != want {
+			t.Fatalf("insideCanonical(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
