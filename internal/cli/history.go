@@ -134,6 +134,13 @@ func runRollback(cmd *cobra.Command, args []string) error {
 	if stamp == "" && target != "" && isStamp(home, target) {
 		stamp, target = target, ""
 	}
+	// A value shaped like a stamp but with no manifest behind it is a mistyped or
+	// expired stamp, not a skill name. Falling through searched the backup list for a
+	// skill called "20260101T000000Z" and answered "no backup for skill ...", which
+	// points the reader at the wrong half of the command.
+	if stamp == "" && target != "" && stampShaped(target) {
+		return withCode(2, "no rollback point %q; run `collider history` to list them", target)
+	}
 	if stamp == "" && target == "" {
 		return withCode(2, "rollback needs a skill name or a history stamp")
 	}
@@ -295,6 +302,24 @@ func pruneEmptyDir(dir, home string) {
 		}
 		clean = filepath.Dir(clean)
 	}
+}
+
+// stampShaped reports whether a value looks like a history stamp (20261206T090000Z).
+// A stamp that does not exist is a different mistake from a skill that has no backup,
+// and the two deserve different sentences.
+func stampShaped(name string) bool {
+	if len(name) != 16 || name[8] != 'T' || name[15] != 'Z' {
+		return false
+	}
+	for i, r := range name {
+		if i == 8 || i == 15 {
+			continue
+		}
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func isStamp(home, name string) bool {

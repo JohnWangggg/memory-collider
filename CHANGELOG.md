@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider rollback` 区分「回滚点不存在」与「技能没有备份」：形如 `20261206T090000Z` 但没有 manifest 的参数，此前会掉进技能分支，报成 `no backup for skill "20261206T090000Z"`——让读者去备份列表里找一个叫这个名字的技能。现在报「没有这个回滚点」并指向 `collider history`；真的技能名仍走原来那句，因为那是另一种错误。
+
 ## 0.5.38
 
 - `collider schedule install` 现在校验 `--days`：此前 `--hour` 与 `--interval` 都有边界检查，只有它没有，`--days 0` / `--days -3` 会把 `0` 写进 launchd/cron 配置。那是个无人值守的定时任务，而「窗口」没人定义过——一个什么都不读的调度比没有调度更糟，它会永远报告安静的一周。

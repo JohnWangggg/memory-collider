@@ -227,7 +227,7 @@ collider team status                                             # 已拉取版�
 - `collider collide` / `collider patrol`：`--limit` 限制每个源读入的线程数；`--max-traces` 限制真正送进模型的精选线程数；`--replay` 控制每条精选线程重放给模型的消息数。`collider collide --thread` 只审计一个 thread id，并只读能持有该 id 的适配器。
 - `collider apply`：`--report` 指定报告 JSON（默认最新报告）；`--format` 是 `text` / `json` 输出格式兼容入口（新脚本应优先用 `--json`）；`--rule-target` 在 `new_rule` 提案无法推断目标时显式指定 AGENTS.md / CLAUDE.md 类规则文件。
 - `collider mem push`：`--report` 指定要推送的碰撞报告 JSON（默认最新报告）。
-- `collider rollback`：`--stamp` 指定恢复某个历史 stamp，而不是该 skill 的最新备份。
+- `collider rollback`：`--stamp` 指定恢复某个历史 stamp，而不是该 skill 的最新备份。参数既可以是历史 stamp 也可以是技能名：形如 `20261206T090000Z` 但不存在时，报的是「没有这个回滚点」并指向 `collider history`，而不是去备份列表里找一个同名技能。
 - `collider ignore`：`--category` 记录封闭拒绝类别（wrong-evidence / already-covered / too-narrow / too-broad / disagree）。
 - `collider eval`：`--bloat` 改跑内嵌 rule_bloat_prune 三例（与 `--cases` 互斥）；`--catalog` 指定 skill catalog；`--limit` 只跑前 N 个 case。
 - `collider audit`：`--judge` 改用指定网关裁决并记录 provenance；`--limit` 限制裁决线程数（每线程一次调用）；`--no-relevance-filter` 跳过词法相关性预过滤，裁决所有线程；`--projects` 扫描所有带 memory-collider 规则块的项目。
