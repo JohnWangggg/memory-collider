@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- doctor 的同类漏洞已出现四起（技能被静默丢弃、警告重复、redaction/bindings 未加载、账本未解析），所以这一版把它变成**结构约束**：`TestDoctorCoversEveryHomeLoader` 遍历 `cli` 之外的每个包，枚举所有 `func X(home string) (T, error)` 形状的存储加载器，任何一个没有被 doctor 的检查表覆盖就失败。反向验证：临时加一个 `watermark.LoadExtra`，测试立刻点名它。
+- 接线时又抓到第五个真缺陷：team manifest **损坏**与**尚未拉取**原本共用一行提示，而那一行说的是较温和的那个——一个被强制的团队配置无法启动的状态，读起来只是「跑一下 team pull 就好」。现在缺失是 warn、损坏是 fail 并点名读不出来的位置。
+
 ## 0.5.30
 
 - `collider doctor` 再补一层：账本与状态文件现在**逐个解析**，而不只是检查文件存在。`outcome` 在 `outcomes.jsonl` 损坏时退出 2、`trial status` 在裁决账本损坏时退出 1，而 doctor 在同一个 home 上报 `0 fail`。检查做成表格驱动（`outcomes` / `audit-verdicts` / `audit-violations` / `trial-ledger` / `watermarks` / `decision-ledger` / `project-registry` + 复发记录），坏掉是 `fail` 并点名存储，健康时只打印一行。这是同一形状的第四个缺陷（技能被静默丢弃、警告重复、redaction/bindings 从未加载），所以这一版把清单写成一个可增长的表格，而不是又加一处补丁。

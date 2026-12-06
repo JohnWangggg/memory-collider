@@ -13,6 +13,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/outcome"
 	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/redact"
+	"github.com/johnwangggg/memory-collider/internal/team"
 	"github.com/johnwangggg/memory-collider/internal/watermark"
 )
 
@@ -336,5 +337,44 @@ func TestDoctorParsesEveryLedgerACommandReads(t *testing.T) {
 	}
 	if strings.Contains(out, "0 fail") {
 		t.Fatalf("doctor must not summarize a broken install as clean:\n%s", out)
+	}
+}
+
+// "No manifest yet" and "the manifest is unreadable" used to share one line, and the
+// shared line said the friendlier of the two — so a corrupt pinned manifest, which is
+// the state an enforced team cannot start from, read as "just run team pull".
+func TestDoctorSeparatesAMissingTeamManifestFromACorruptOne(t *testing.T) {
+	home := setupHome(t)
+	cfg, err := config.Load(paths.ConfigFile(home))
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	cfg.Team = &config.Team{Repository: "https://example.invalid/org.git"}
+	saved, err := cfg.Marshal()
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := os.WriteFile(paths.ConfigFile(home), saved, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	absent := checkTeamManifest(cfg, home)
+	if len(absent) != 1 || absent[0].status != "warn" {
+		t.Fatalf("an absent manifest is a warn: %+v", absent)
+	}
+
+	statePath := team.StatePath(home)
+	if err := os.MkdirAll(filepath.Dir(statePath), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(statePath, []byte("version: [oops\n"), 0o600); err != nil {
+		t.Fatalf("write state: %v", err)
+	}
+	corrupt := checkTeamManifest(cfg, home)
+	if len(corrupt) != 1 || corrupt[0].status != "fail" {
+		t.Fatalf("a corrupt manifest is a fail, got %+v", corrupt)
+	}
+	if !strings.Contains(corrupt[0].detail, "state") && !strings.Contains(corrupt[0].detail, "yaml") {
+		t.Fatalf("the failure must name what could not be read: %+v", corrupt[0])
 	}
 }

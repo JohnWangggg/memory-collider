@@ -132,6 +132,22 @@ separate defects.
   exits 2
 - ✅ shipped 0.5.30
 
+## P1 — the doctor gaps were a habit, not four accidents
+
+**Finding.** Four defects shipped of one shape: a state file grew a reader and the
+diagnosis did not follow (skills dropped silently, warnings printed twice,
+`redaction.yaml`/`bindings.yaml` unloaded, ledgers unparsed). Each was fixed by
+hand, which is how a fifth happens.
+
+**Acceptance.**
+- an enumerator walks every package outside `cli` and lists every
+  `func X(home string) (T, error)` — the shape of a store loader — and the test
+  fails when one is not covered by doctor's tables
+- the enumerator is proven to see the tree (a floor on how many it finds) and to
+  catch a new one: adding `watermark.LoadExtra` fails the test naming it
+- ✅ shipped 0.5.31 — which also found a fifth real defect while wiring it: a corrupt
+  team manifest reported the same "run `collider team pull`" warn as an absent one
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
