@@ -279,3 +279,33 @@ func TestCompatibilityBoundIsEnforced(t *testing.T) {
 		t.Fatalf("a skill without compatibility must compile: %v", err)
 	}
 }
+
+// PendingDrift is the number `collider status` prints and `collider apply` acts on,
+// so its rule has to be pinned rather than inferred from two call sites agreeing: a
+// refusal is not pending work (apply names it when it tries), and a skip is not
+// either (the file is already right or the link is not ours to follow).
+func TestPendingDriftCountsOnlyWhatACompileWouldWrite(t *testing.T) {
+	root := t.TempDir()
+	target := config.ResolvedTarget{Target: config.Target{Type: "claude_code", Path: root}}
+	entry := skillFixture("## Core Rules\n\n- Read the failing output.\n")
+
+	drift, err := PendingDrift(entry, []config.ResolvedTarget{target})
+	if err != nil {
+		t.Fatalf("pending drift: %v", err)
+	}
+	if drift != 1 {
+		t.Fatalf("a missing target is one file to write, got %d", drift)
+	}
+
+	// An unsafe companion comes from a fetched upstream and cannot be written; it is
+	// a refusal, not pending work — counting it would print a number no run can fix.
+	unsafe := skillFixture("## Core Rules\n\n- Read the failing output.\n")
+	unsafe.Assets = skill.AssetSet{"../escape.md": {Body: "x", Mode: 0o644}}
+	drift, err = PendingDrift(unsafe, []config.ResolvedTarget{target})
+	if err != nil {
+		t.Fatalf("pending drift: %v", err)
+	}
+	if drift != 0 {
+		t.Fatalf("a refusal is not pending work, counted %d", drift)
+	}
+}

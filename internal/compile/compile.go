@@ -467,3 +467,30 @@ func hashOf(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:8])
 }
+
+// PendingDrift counts the files a compile would actually write for one skill.
+//
+// `collider status` prints this number and tells the reader to run `collider apply`;
+// apply then decides whether it has anything to do by counting the same thing. Two
+// copies of that count drift apart the moment one of them changes its mind about a
+// plan action — which is exactly how five other defects in this repo were born — so
+// both now ask this one function.
+func PendingDrift(entry skill.Skill, targets []config.ResolvedTarget) (int, error) {
+	drift := 0
+	for _, target := range targets {
+		plans, err := Plan(entry, target)
+		if err != nil {
+			return 0, err
+		}
+		for _, plan := range plans {
+			switch plan.Action {
+			case ActionSkip, ActionRefuse:
+				// A refusal is not pending work: apply names it when it tries, and
+				// counting it here would report a fixable number that no run can fix.
+			default:
+				drift++
+			}
+		}
+	}
+	return drift, nil
+}

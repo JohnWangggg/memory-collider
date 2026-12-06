@@ -165,6 +165,22 @@ that cannot report back. Second instance of the same shape as `adopt` bypassing 
   the message points at `collider status`, and nothing is written
 - ✅ shipped 0.5.32
 
+## P1 — "how much is pending" was computed twice
+
+**Finding.** `collider status` counts the files a compile would write and tells the
+reader to run `apply`; `apply` decides whether it has work by counting the same
+thing — with a different rule (one counted a `refuse` row, the other did not). They
+happened to agree today, and would part company the moment either changed its mind
+about a plan action. Same shape as the five defects above: one decision, two
+implementations.
+
+**Acceptance.**
+- `compile.PendingDrift` is the single predicate; `status` and `apply` both call it
+- the rule is pinned by a unit test (a refusal and a skip are not pending work)
+- an end-to-end test parses the number `status` **prints** and compares it with the
+  rows `apply --dry-run` would write, so the user-facing claim is the one compared
+- ✅ shipped 0.5.33
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent

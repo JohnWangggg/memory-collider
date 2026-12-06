@@ -461,18 +461,9 @@ func skillStatus(cfg *config.Config, entry skill.Skill) string {
 		return "no targets"
 	}
 	status := "in sync"
-	drift := 0
-	for _, target := range targets {
-		plans, err := compile.Plan(entry, target)
-		if err != nil {
-			return "invalid: " + err.Error()
-		}
-		for _, plan := range plans {
-			if plan.Action == compile.ActionSkip {
-				continue
-			}
-			drift++
-		}
+	drift, err := compile.PendingDrift(entry, targets)
+	if err != nil {
+		return "invalid: " + err.Error()
 	}
 	if drift > 0 {
 		// Not adopt: adopting a skill copies its source over canonical/, which is
