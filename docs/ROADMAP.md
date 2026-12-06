@@ -355,6 +355,27 @@ versions earlier. A progress report read off this file was wrong.
 - every `## P<n>` heading carries exactly one of `✅ shipped x.y.z` or `⏳ open`
 - a test fails on a bare heading, so the record cannot drift from the releases again
 
+## P0 — the MCP surface spoke one protocol era, and the wrong one  ⏳ open
+
+**Finding (2026-12-06 research round).** MCP is now **dual-era**. The current revision
+is `2026-07-28`, a *modern* one: there is no negotiation handshake, every request
+declares its revision in `_meta["io.modelcontextprotocol/protocolVersion"]`, and a
+server that cannot speak it **MUST** answer `UnsupportedProtocolVersionError`
+(`-32022`, `data: {supported, requested}`). Legacy is the `initialize` handshake,
+`2025-11-25` and earlier.
+
+`collider mcp` was legacy-only and **ignored `_meta`**: a modern request was answered in
+an older revision, which is exactly the silent downgrade the specification forbids — the
+client believes it is talking `2026-07-28` while the server behaves as `2025-06-18`.
+
+**Acceptance.**
+- a request declaring `2026-07-28` is served with no handshake
+- a request declaring an unknown revision gets `-32022` with `supported` and
+  `requested`, and no result
+- a legacy client with no `_meta` keeps the handshake path unchanged
+- both directions tested; reverse-verified by disabling the check
+- ✅ shipped 0.5.42
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never

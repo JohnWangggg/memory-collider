@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **`collider mcp` 支持 MCP 的现代协议（双时代）**。规范已经在 `2026-07-28` 换成「没有握手」的形态：每个请求在 `_meta["io.modelcontextprotocol/protocolVersion"]` 里声明版本，服务器不支持的版本**必须**回 `UnsupportedProtocolVersionError`（`-32022`，`data: {supported, requested}`）。此前服务器是纯 legacy 且**忽略 `_meta`**——现代客户端会被用旧版本静默应答，这是规范明令禁止的降级。现在：声明 `2026-07-28` 的请求直接服务（无需握手），未知版本回 `-32022` 并列出支持的版本，`_meta` 缺失时仍走原来的 `initialize` 握手。两个方向都有测试，反向验证过。
+
 ## 0.5.41
 
 - 路线图与发版记录对齐：十二个已发版的条目此前没有打勾（版本号只写进了 PR 描述），于是 `docs/ROADMAP.md` 把已经发布过的活儿显示成待办——按它做进度汇报会得到错误结论。现在每条 `## P` 标题都带 `✅ shipped x.y.z`，并加了一个测试：任何一条没标版本就构建失败。

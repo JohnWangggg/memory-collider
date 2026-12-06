@@ -272,3 +272,60 @@ func TestMCPInstallHealthIsAdvertisedReadOnly(t *testing.T) {
 	}
 	t.Fatal("install_health is not advertised")
 }
+
+// The specification's modern era has no handshake: every request declares its revision
+// in _meta, and a server that cannot speak it MUST answer -32022 with the list it does
+// support. Answering anyway — in an older revision — is the silent downgrade the spec
+// forbids: the client believes it is talking 2026-07-28 while the server behaves as
+// 2025-06-18.
+func TestMCPModernRequestsDeclareTheirVersion(t *testing.T) {
+	home := setupHome(t)
+
+	// A modern client needs no initialize: tools/list carries its own version.
+	responses, _ := mcpSession(t, home,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1999-01-01"}}}`,
+	)
+	if result, ok := responses[1]["result"].(map[string]any); !ok || result["tools"] == nil {
+		t.Fatalf("a supported modern version must be served without a handshake: %+v", responses[1])
+	}
+
+	failure, ok := responses[2]["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("an unsupported modern version must be refused: %+v", responses[2])
+	}
+	if code, _ := failure["code"].(float64); code != -32022 {
+		t.Fatalf("code = %v, want -32022", failure["code"])
+	}
+	data, _ := failure["data"].(map[string]any)
+	if data["requested"] != "1999-01-01" {
+		t.Fatalf("the refusal must echo the requested version: %+v", data)
+	}
+	supported, _ := data["supported"].([]any)
+	found := false
+	for _, entry := range supported {
+		if entry == "2026-07-28" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the refusal must list the modern revision it does speak: %+v", data)
+	}
+}
+
+// A legacy client has no _meta and must keep working exactly as before: that is what
+// "dual-era" means, and the older tests would catch a regression here.
+func TestMCPLegacyClientsStillUseTheHandshake(t *testing.T) {
+	home := setupHome(t)
+	responses, _ := mcpSession(t, home,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+	)
+	init, _ := responses[1]["result"].(map[string]any)
+	if init["protocolVersion"] != "2025-06-18" {
+		t.Fatalf("a legacy initialize must still be echoed: %+v", init)
+	}
+	if result, ok := responses[2]["result"].(map[string]any); !ok || result["tools"] == nil {
+		t.Fatalf("a legacy tools/list must still work: %+v", responses[2])
+	}
+}
