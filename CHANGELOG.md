@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider doctor` 现在检查**每个托管技能真正的落点**，而不只是目标目录本身。此前目标目录是个普通目录、而目录里 `<name>` 是指向别人包缓存的符号链接时，doctor 报 `ok`，而 `compile.Plan` 对这个技能是 `skip`——诊断回答的是另一个问题。现在对两种按技能建目录的目标端（`claude_code` / `agents_standard`）逐个 Lstat 落点，点名技能、链接目标与 `symlink_policy`。
+
 ## 0.5.33
 
 - 「还有多少待编译」原本被算了两遍：`collider status` 数一遍并把用户指向 `apply`，`apply` 自己再数一遍——而且规则不同（一个把 `refuse` 行算进去，一个不算）。今天它们恰好一致，但只要任何一边改变了对某个 plan action 的看法就会分叉，这正是这轮修掉的五个缺陷的共同形状。现在统一走 `compile.PendingDrift`：规则由单测钉住（`refuse` 与 `skip` 都不算待办），并有一个端到端测试**解析 status 打印出来的那个数字**、和 `apply --dry-run` 实际会写的行数比对——比的是用户看到的承诺，不是代码自以为的数字。

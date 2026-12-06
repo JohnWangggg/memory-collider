@@ -92,7 +92,7 @@ func collectChecks(home string) ([]checkResult, *config.Config) {
 	checks = append(checks, checkTools()...)
 	checks = append(checks, checkTraceSources(cfg)...)
 	checks = append(checks, checkSkillFiles(cfg, home)...)
-	checks = append(checks, checkTargets(cfg)...)
+	checks = append(checks, checkTargets(cfg, home)...)
 	checks = append(checks, checkTeamManifest(cfg, home)...)
 	return checks, cfg
 }
@@ -475,7 +475,7 @@ func checkSkillFiles(cfg *config.Config, home string) []checkResult {
 	return out
 }
 
-func checkTargets(cfg *config.Config) []checkResult {
+func checkTargets(cfg *config.Config, home string) []checkResult {
 	var out []checkResult
 	record := func(scope string, targets []config.ResolvedTarget) {
 		for _, tgt := range targets {
@@ -500,6 +500,43 @@ func checkTargets(cfg *config.Config) []checkResult {
 	}
 	for _, target := range activeTargets(cfg) {
 		record("scopes."+target.Scope, []config.ResolvedTarget{target})
+	}
+	out = append(out, checkTargetLinks(cfg, home)...)
+	return out
+}
+
+// checkTargetLinks looks at where each managed skill would actually land, not only at
+// the directory holding them.
+//
+// The directory can be a perfectly ordinary directory while the skill inside it is a
+// symlink into someone else's package — which is exactly the case `compile.Plan`
+// skips. doctor reported that target as `ok` and the compile skipped it, so the
+// diagnosis described the wrong question.
+func checkTargetLinks(cfg *config.Config, home string) []checkResult {
+	skills, err := managedSkills(home)
+	if err != nil {
+		return nil
+	}
+	var out []checkResult
+	for _, entry := range skills {
+		for _, target := range scopeTargets(cfg, entry.Scope) {
+			// Only the skill-directory layouts place a per-skill path; a fenced-block
+			// target (agents_md) has one file for every skill.
+			if target.Type != "claude_code" && target.Type != "agents_standard" {
+				continue
+			}
+			dir := filepath.Join(filepath.Clean(target.Resolved().Path), entry.Name)
+			info, statErr := os.Lstat(dir)
+			if statErr != nil || info.Mode()&os.ModeSymlink == 0 {
+				continue
+			}
+			resolved, _ := os.Readlink(dir)
+			out = append(out, checkResult{
+				"scopes." + target.Scope + "." + target.Type + ":" + entry.Name,
+				"warn",
+				fmt.Sprintf("%s: symlink -> %s (%s); a compile skips this skill", dir, resolved, target.SymlinkPolicy),
+			})
+		}
 	}
 	return out
 }
