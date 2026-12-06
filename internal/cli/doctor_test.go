@@ -8,9 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/config"
+	"github.com/johnwangggg/memory-collider/internal/outcome"
 	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/redact"
+	"github.com/johnwangggg/memory-collider/internal/watermark"
 )
 
 // `${KEY}` is an env reference, not a literal. The old length floor (len > 7)
@@ -277,5 +280,61 @@ func TestDoctorLoadsTheFilesEveryCommandDependsOn(t *testing.T) {
 	}
 	if !strings.Contains(out, "bindings") || !strings.Contains(out, "redaction") {
 		t.Fatalf("doctor must name both broken files:\n%s", out)
+	}
+}
+
+// The fourth gap of this shape: a state file grew a reader and the diagnosis did not
+// follow. outcome exits 2 on a bad outcomes.jsonl and trial status exits 1 on a bad
+// verdict ledger, while doctor reported 0 fail on the same home.
+func TestDoctorParsesEveryLedgerACommandReads(t *testing.T) {
+	home := setupHome(t)
+	if out, _, err := runCLI(t, "doctor"); err != nil {
+		t.Fatalf("a fresh home must be clean: %v\n%s", err, out)
+	}
+
+	// Each fixture is the corruption a real run produces: a truncated append.
+	for path, content := range map[string]string{
+		"outcomes.jsonl":       "not json\n",
+		"audit_verdicts.jsonl": "{\"broken\n",
+		"watermarks.json":      "{\"consumed\": [",
+	} {
+		if err := os.WriteFile(filepath.Join(home, "state", path), []byte(content), 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	// The cause, asserted directly: the loaders the commands use really do fail, so a
+	// clean doctor summary would be the lie.
+	if _, err := outcome.Load(home); err == nil {
+		t.Fatal("the fixture must actually break outcome.Load")
+	}
+	if _, err := audit.LoadLedger(home); err == nil {
+		t.Fatal("the fixture must actually break audit.LoadLedger")
+	}
+	if _, err := watermark.Load(home); err == nil {
+		t.Fatal("the fixture must actually break watermark.Load")
+	}
+
+	results := checkStateFiles(home)
+	named := map[string]bool{}
+	for _, result := range results {
+		if result.status != "fail" {
+			t.Fatalf("every broken store is a fail, got %+v", result)
+		}
+		named[result.name] = true
+	}
+	for _, want := range []string{"state:outcomes", "state:audit-verdicts", "state:watermarks"} {
+		if !named[want] {
+			t.Fatalf("%s was not reported: %+v", want, results)
+		}
+	}
+
+	out, _, runErr := runCLI(t, "doctor")
+	var coded *exitError
+	if !errors.As(runErr, &coded) || coded.code != 2 {
+		t.Fatalf("doctor must exit 2 on a home where commands fail, got %v", runErr)
+	}
+	if strings.Contains(out, "0 fail") {
+		t.Fatalf("doctor must not summarize a broken install as clean:\n%s", out)
 	}
 }

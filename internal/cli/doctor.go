@@ -13,15 +13,21 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/johnwangggg/memory-collider/internal/audit"
 	"github.com/johnwangggg/memory-collider/internal/binding"
 	"github.com/johnwangggg/memory-collider/internal/compile"
 	"github.com/johnwangggg/memory-collider/internal/config"
+	"github.com/johnwangggg/memory-collider/internal/ledger"
 	"github.com/johnwangggg/memory-collider/internal/mem"
+	"github.com/johnwangggg/memory-collider/internal/outcome"
 	"github.com/johnwangggg/memory-collider/internal/paths"
+	"github.com/johnwangggg/memory-collider/internal/projects"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/team"
 	"github.com/johnwangggg/memory-collider/internal/trace"
+	"github.com/johnwangggg/memory-collider/internal/trial"
+	"github.com/johnwangggg/memory-collider/internal/watermark"
 )
 
 type checkResult struct {
@@ -78,6 +84,7 @@ func collectChecks(home string) ([]checkResult, *config.Config) {
 		checks = append(checks, checkResult{p.Field, "warn", p.Detail})
 	}
 
+	checks = append(checks, checkStateFiles(home)...)
 	checks = append(checks, checkRedaction(cfg))
 	checks = append(checks, checkBindings(home))
 	checks = append(checks, checkGateways(cfg)...)
@@ -353,6 +360,43 @@ func checkTeamManifest(cfg *config.Config, home string) []checkResult {
 		return []checkResult{{"team", "warn", fmt.Sprintf("%s; %d upstream difference(s), run `collider team pull`", detail, len(drift))}}
 	}
 	return []checkResult{{"team", "ok", detail + ", no drift"}}
+}
+
+// checkStateFiles parses every ledger and store this install keeps, because each one
+// is read by a command that fails when it is corrupt: outcome exits 2 on a bad
+// outcomes.jsonl, trial status exits 1 on a bad verdict ledger, and so on through
+// watermarks, the decision ledger, recurrences and the project registry.
+//
+// The list is table-driven on purpose. This is the fourth such gap found in doctor
+// (skills dropped silently, warnings printed twice, redaction and bindings never
+// loaded); the shape of the bug is always "a file grew a reader and the diagnosis
+// did not", so the diagnosis enumerates the readers a user can actually hit.
+func checkStateFiles(home string) []checkResult {
+	loaders := []struct {
+		name string
+		load func() error
+	}{
+		{"outcomes", func() error { _, err := outcome.Load(home); return err }},
+		{"outcome-recurrences", func() error { _, err := outcome.LoadRecurrences(home); return err }},
+		{"audit-verdicts", func() error { _, err := audit.LoadLedger(home); return err }},
+		{"audit-violations", func() error { _, err := audit.LoadViolations(home); return err }},
+		{"trial-ledger", func() error { _, err := trial.ReadLedger(home); return err }},
+		{"watermarks", func() error { _, err := watermark.Load(home); return err }},
+		{"decision-ledger", func() error { _, err := ledger.Load(home); return err }},
+		{"project-registry", func() error { _, err := projects.Load(home); return err }},
+	}
+	var out []checkResult
+	for _, entry := range loaders {
+		if err := entry.load(); err != nil {
+			// fail, not warn: a command that reads this file stops when it is corrupt,
+			// and "some evidence is unreadable" is the state a diagnosis exists for.
+			out = append(out, checkResult{"state:" + entry.name, "fail", err.Error()})
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, checkResult{"state", "ok", "every ledger and store parses"})
+	}
+	return out
 }
 
 // checkRedaction loads the custom dictionary. A pattern that does not compile stops

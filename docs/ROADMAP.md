@@ -117,6 +117,21 @@ bindings table stops `adopt`. The diagnostic command passed while nothing could 
   loader itself fails on the same fixture (so the check cannot pass by accident)
 - ✅ shipped 0.5.29
 
+## P1 — doctor never parsed the ledgers half the commands read
+
+**Finding.** Same shape as the previous doctor gap, one layer deeper: `outcome`
+exits 2 on a corrupt `outcomes.jsonl`, `trial status` exits 1 on a corrupt verdict
+ledger, and doctor reported `0 fail` on that same home. The bug class is "a state
+file grew a reader and the diagnosis did not", and it had now produced four
+separate defects.
+
+**Acceptance.**
+- one table-driven check parses every ledger and store a command reads; a corrupt
+  one is a `fail` naming the store, a healthy home prints one `ok` line
+- the test asserts the loaders themselves fail on the fixtures, then asserts doctor
+  exits 2
+- ✅ shipped 0.5.30
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent

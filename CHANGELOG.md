@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider doctor` 再补一层：账本与状态文件现在**逐个解析**，而不只是检查文件存在。`outcome` 在 `outcomes.jsonl` 损坏时退出 2、`trial status` 在裁决账本损坏时退出 1，而 doctor 在同一个 home 上报 `0 fail`。检查做成表格驱动（`outcomes` / `audit-verdicts` / `audit-violations` / `trial-ledger` / `watermarks` / `decision-ledger` / `project-registry` + 复发记录），坏掉是 `fail` 并点名存储，健康时只打印一行。这是同一形状的第四个缺陷（技能被静默丢弃、警告重复、redaction/bindings 从未加载），所以这一版把清单写成一个可增长的表格，而不是又加一处补丁。
+
 ## 0.5.29
 
 - `collider doctor` 补上两个它从来没读过的运行期依赖：`redaction.yaml` 与 `bindings.yaml`。此前在一个 `redaction.yaml` 正则编不过、`bindings.yaml` 已损坏的 home 上，doctor 依然报 `0 fail`——而这两样坏掉都真的会停摆：字典编不过会让所有要脱敏的命令直接失败（加载器自己的原则是「编不过的字典不是少脱敏一点的理由」），bindings 损坏会挡住 `adopt` 记账。现在两者各是一行检查，坏掉是 `fail` 并点名；「没配自定义字典」仍是 `ok`。顺带把 `cli.bindingPath` 与 `paths.BindingsFile` 两份同义路径合成一份。
