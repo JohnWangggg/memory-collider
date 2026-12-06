@@ -102,7 +102,7 @@ collider adopt ./crawler/rules/repo-conventions --scope project:crawler
 
 9. `collider mem probe` / `collider mem push [report]` — Nowledge Mem MCP 通道：`probe` 只做 `initialize`；`push` 把报告里的 `propose_skill_improvement` / `suggest_skill_check` 送进 Mem。**目标 skill_id 只取自 `bindings.yaml`，模型在报告里写的 id 一律不采信**；未绑定就跳过并告警。Mem 审批与 A/B 自行跑，本地不静默激活。
 
-10. `collider trigger status` / `collider trigger install [--dir]` — 薄触发 `SKILL.md`：只干一件事，`collider collide --session <本次会话>` 拉起一次确定性碰撞，然后把评审交回终端（宿主 Agent 评审自己产出的提案即"球员兼裁判"，因此触发 skill 明令禁止它执行 `collider apply` / `collider adopt` / `collider rollback`）。`init` 不会替你装，`trigger status` 区分 `missing / current / stale`。
+10. `collider trigger status` / `collider trigger install [--dir] [--force]` — 薄触发 `SKILL.md`：只干一件事，`collider collide --session <本次会话>` 拉起一次确定性碰撞，然后把评审交回终端（宿主 Agent 评审自己产出的提案即"球员兼裁判"，因此触发 skill 明令禁止它执行 `collider apply` / `collider adopt` / `collider rollback`）。`init` 不会替你装，`trigger status` 区分 `missing / current / stale`。 默认**不覆盖**被手改过或旧版本写入的文件：`trigger status` 报 `stale` 时，`install` 会拒绝并提示 `--force`（覆盖会丢掉文件里属于人的那几行——本工具其他写入路径都保留手改）。
 
 11. `collider outcome` — 已应用护栏到底有没有用。`collider apply` 把每条改动写进 `state/outcomes.jsonl`；之后每次 `collider collide` 若在**比补丁更新**的线程里再次验证出同一 `(skill, collision_type)`，就记一次复发（写进 `state/recurrences.jsonl`，同时出现在报告 `recurrences` 里）。判据只用 gatekeeper 已接受的碰撞，模型幻觉出来的摩擦不能把好护栏判成坏的；补丁来源线程本身不算复发。
 

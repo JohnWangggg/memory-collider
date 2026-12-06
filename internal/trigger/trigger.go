@@ -5,6 +5,7 @@ package trigger
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,7 +31,11 @@ func Path(skillsDir string) string {
 // Install writes the trigger skill under skillsDir. An existing external symlink is
 // never written through, and any other existing file is only replaced when its
 // content actually differs, so `collider init` stays idempotent.
-func Install(skillsDir string) (string, bool, error) {
+// ErrStale reports a trigger file that exists but is not the embedded copy: either an
+// older release wrote it or a human edited it.
+var ErrStale = errors.New("a trigger skill already exists and differs from this release")
+
+func Install(skillsDir string, force bool) (string, bool, error) {
 	if skillsDir == "" {
 		return "", false, fmt.Errorf("no Agent Skills directory configured")
 	}
@@ -38,8 +43,17 @@ func Install(skillsDir string) (string, bool, error) {
 	if info, err := os.Lstat(filepath.Dir(dest)); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return dest, false, fmt.Errorf("%s is an external symlink; run `collider adopt %s` first", filepath.Dir(dest), filepath.Dir(dest))
 	}
-	if existing, err := os.ReadFile(dest); err == nil && string(existing) == content {
-		return dest, false, nil
+	if existing, err := os.ReadFile(dest); err == nil {
+		if string(existing) == content {
+			return dest, false, nil
+		}
+		// `trigger status` tells the reader to reinstall with --force, which implies
+		// the plain call does not overwrite. It did: the file was replaced and any
+		// hand edit in it disappeared, which is the one thing every other write path
+		// in this tool preserves.
+		if !force {
+			return dest, false, ErrStale
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return dest, false, err

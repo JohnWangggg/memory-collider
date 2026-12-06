@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -76,7 +77,11 @@ func newTriggerInstallCmd() *cobra.Command {
 			if err := trigger.Verify(); err != nil {
 				return withCode(2, "embedded trigger skill is invalid: %v", err)
 			}
-			path, wrote, err := trigger.Install(config.ExpandPath(dir))
+			force, _ := cmd.Flags().GetBool("force")
+			path, wrote, err := trigger.Install(config.ExpandPath(dir), force)
+			if errors.Is(err, trigger.ErrStale) {
+				return withCode(2, "%s already exists and differs from this release; re-run with --force to replace it (any hand edit in it will be lost)", path)
+			}
 			if err != nil {
 				return withCode(2, "%v", err)
 			}
@@ -91,6 +96,7 @@ func newTriggerInstallCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().String("dir", "", "Agent Skills directory to install into (default: the configured claude_code target)")
+	cmd.Flags().Bool("force", false, "replace an existing trigger skill that was edited by hand or written by an older release")
 	return cmd
 }
 
