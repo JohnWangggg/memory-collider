@@ -101,7 +101,7 @@ to warn on. On this machine it immediately named a real one: the upstream
 over the 1024 limit — a skill `apply` would have refused with no explanation of
 why it was never compiled.
 
-## P0 — doctor never loaded the files every command depends on
+## P0 — doctor never loaded the files every command depends on  ✅ shipped 0.5.29
 
 **Finding.** `doctor` reported `0 fail` on a home whose `redaction.yaml` contained a
 regex that does not compile and whose `bindings.yaml` was corrupt. Both stop real
@@ -117,7 +117,7 @@ bindings table stops `adopt`. The diagnostic command passed while nothing could 
   loader itself fails on the same fixture (so the check cannot pass by accident)
 - ✅ shipped 0.5.29
 
-## P1 — doctor never parsed the ledgers half the commands read
+## P1 — doctor never parsed the ledgers half the commands read  ✅ shipped 0.5.30
 
 **Finding.** Same shape as the previous doctor gap, one layer deeper: `outcome`
 exits 2 on a corrupt `outcomes.jsonl`, `trial status` exits 1 on a corrupt verdict
@@ -132,7 +132,7 @@ separate defects.
   exits 2
 - ✅ shipped 0.5.30
 
-## P1 — the doctor gaps were a habit, not four accidents
+## P1 — the doctor gaps were a habit, not four accidents  ✅ shipped 0.5.31
 
 **Finding.** Four defects shipped of one shape: a state file grew a reader and the
 diagnosis did not follow (skills dropped silently, warnings printed twice,
@@ -148,7 +148,7 @@ hand, which is how a fifth happens.
 - ✅ shipped 0.5.31 — which also found a fifth real defect while wiring it: a corrupt
   team manifest reported the same "run `collider team pull`" warn as an absent one
 
-## P0 — export shipped skills the compiler refused
+## P0 — export shipped skills the compiler refused  ✅ shipped 0.5.32
 
 **Finding.** `collider status` printed `invalid: name "Bad_Name" ...` and `apply`
 refused to compile it, but `collider export` wrote that skill into the rulesync tree
@@ -165,7 +165,7 @@ that cannot report back. Second instance of the same shape as `adopt` bypassing 
   the message points at `collider status`, and nothing is written
 - ✅ shipped 0.5.32
 
-## P1 — "how much is pending" was computed twice
+## P1 — "how much is pending" was computed twice  ✅ shipped 0.5.33
 
 **Finding.** `collider status` counts the files a compile would write and tells the
 reader to run `apply`; `apply` decides whether it has work by counting the same
@@ -181,7 +181,7 @@ implementations.
   rows `apply --dry-run` would write, so the user-facing claim is the one compared
 - ✅ shipped 0.5.33
 
-## P1 — doctor checked the target directory, not the skill in it
+## P1 — doctor checked the target directory, not the skill in it  ✅ shipped 0.5.34
 
 **Finding.** With a target directory that is an ordinary directory holding
 `<dir>/<skill>` as a symlink into another package, `doctor` printed the target as
@@ -196,7 +196,7 @@ question from the one the compile asks.
   contain a symlink row
 - ✅ shipped 0.5.34
 
-## P0 — a partial rollback exited 0
+## P0 — a partial rollback exited 0  ✅ shipped 0.5.35
 
 **Finding.** `collider rollback` preserves a file edited after the apply (correct — it
 holds a hand edit) and then exited **0** with `0 restored, 2 removed`. The apply path
@@ -210,7 +210,7 @@ Rollback had the softer half of the same rule.
 - a complete rollback still exits 0 (tested both ways)
 - ✅ shipped 0.5.35
 
-## P0 — trigger install overwrote a hand-edited file
+## P0 — trigger install overwrote a hand-edited file  ✅ shipped 0.5.36
 
 **Finding.** `trigger status` said `stale … Install it with: collider trigger install
 --force`, and plain `trigger install` replaced the file anyway — there was no `--force`
@@ -223,7 +223,7 @@ silently, which is the one thing every other write path in this tool preserves.
 - `--force` replaces it; an identical file stays a no-op
 - ✅ shipped 0.5.36
 
-## P2 — `--help` printed a command where a value belongs
+## P2 — `--help` printed a command where a value belongs  ✅ shipped 0.5.37
 
 **Finding.** pflag treats the first word of a usage string as the flag's argument
 name, so `--days` "trace window handed to `collider patrol`" rendered as:
@@ -241,7 +241,7 @@ copied from a flag that legitimately named the subcommand.
   every usage in this CLI describes a value
 - ✅ shipped 0.5.37
 
-## P2 — schedule accepted a trace window that cannot work
+## P2 — schedule accepted a trace window that cannot work  ✅ shipped 0.5.38
 
 **Finding.** `schedule install` validated `--hour` and `--interval` and not `--days`,
 so `--days 0` and `--days -3` installed a plist carrying `"0"`. The timer runs
@@ -252,7 +252,7 @@ unattended; a window nobody defined is a scheduler that reports a quiet week for
 - the default window still installs
 - ✅ shipped 0.5.38
 
-## P2 — a missing stamp was answered as a missing skill
+## P2 — a missing stamp was answered as a missing skill  ✅ shipped 0.5.39
 
 **Finding.** `collider rollback 20260101T000000Z` answered `no backup for skill
 "20260101T000000Z" in <stamps>`: a value shaped like a stamp but with no manifest fell
@@ -265,7 +265,7 @@ belongs.
 - a real skill name keeps its older answer (a different mistake, a different sentence)
 - ✅ shipped 0.5.39
 
-## P0 — apply wrote wherever the report said
+## P0 — apply wrote wherever the report said  ✅ shipped 0.5.40
 
 **Finding.** `apply` took `item.Path` from the report verbatim. A report whose accepted
 collision named `/tmp/victim.txt`, with a matching `base_hash`, was written — the file
@@ -280,7 +280,7 @@ patch you can trust".
   absolute path outside are all rejected
 - ✅ shipped 0.5.40
 
-## P1 — doctor could not be consumed by a script
+## P1 — doctor could not be consumed by a script  ✅ shipped 0.5.26
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
 or a scheduler asking "is this install healthy" had to scrape padded columns, and
@@ -344,6 +344,16 @@ editing a target by hand. Both manuals now say so, and name the two real routes
   skills against prompts. None of them own the *lifecycle*: subscribe upstream →
   compile to many targets → collide with real friction → gate → roll back. That
   is this project's claim, and the eval harness is what makes it auditable.
+
+## P2 — the record lagged the releases  ⏳ open
+
+**Finding.** Twelve shipped blocks sat unticked: the version mark lived only in the PR
+body, so the roadmap claimed work was outstanding that had shipped up to eleven
+versions earlier. A progress report read off this file was wrong.
+
+**Acceptance.**
+- every `## P<n>` heading carries exactly one of `✅ shipped x.y.z` or `⏳ open`
+- a test fails on a bare heading, so the record cannot drift from the releases again
 
 ## How a loop turn works
 
