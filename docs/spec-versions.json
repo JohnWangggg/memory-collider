@@ -1,0 +1,20 @@
+{
+  "_comment": "The external specifications this tool speaks, and when they were last read. TestSpecVersionsMatchTheCodeAndAreFresh fails when a value here disagrees with the code, or when verified_at is older than the window — a stale record is the same failure as a wrong one, because it means nobody looked.",
+  "window_days": 90,
+  "mcp": {
+    "current": "2026-07-28",
+    "legacy_newest_reviewed": "2025-06-18",
+    "verified_at": "2026-12-06",
+    "source": "https://modelcontextprotocol.io/llms.txt",
+    "notes": "2026-07-28 is the modern era: no handshake, per-request _meta version, UnsupportedProtocolVersionError (-32022). Legacy = initialize, 2025-11-25 and earlier."
+  },
+  "agent_skills": {
+    "verified_at": "2026-12-06",
+    "source": "https://agentskills.io/specification.md",
+    "name": "Max 64 chars, lowercase letters/digits/hyphens, no leading or trailing hyphen",
+    "description": "Required, max 1024 chars",
+    "compatibility": "Optional, max 500 chars",
+    "metadata": "Optional, map of string to string",
+    "notes": "Unchanged since the conformance work in 0.5.21-0.5.23."
+  }
+}

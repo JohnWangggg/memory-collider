@@ -376,6 +376,23 @@ client believes it is talking `2026-07-28` while the server behaves as `2025-06-
 - both directions tested; reverse-verified by disabling the check
 - ✅ shipped 0.5.42
 
+## P1 — nothing forced a re-read of the external specifications  ⏳ open
+
+**Finding.** Two protocol revisions landed inside one working day: the Agent Skills spec
+was read and implemented (0.5.21–0.5.23), then MCP turned out to have moved to a
+`2026-07-28` "modern" era that the server did not speak (0.5.42). Both were found by
+remembering to go and look, which is not a mechanism — this repo has already shipped
+five defects of the shape "one decision, two implementations", and a research habit is
+the same fragility with a friendlier name.
+
+**Acceptance.**
+- `docs/spec-versions.json` records the revisions this tool speaks, the source URL, and
+  the date each was last read
+- a test fails when the record disagrees with the code, and also when `verified_at` is
+  older than the window — a stale record is the same failure as a wrong one
+- `doctor` prints the revisions this binary speaks, so a connection refusal has an answer
+- ✅ shipped 0.5.43
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
@@ -390,6 +407,9 @@ client believes it is talking `2026-07-28` while the server behaves as `2025-06-
    `git diff --check` (clear `TMPDIR` — a TMPDIR under `/Users` trips
    `TestProjectFilterDoesNotTreatATitleAsADirectory`).
 6. PR → CI → squash merge → release PR → `~/.config/alma/scripts/mc-release.sh x.y.z`.
+   Before the release PR, re-read the two external specifications and refresh
+   `docs/spec-versions.json` (see the block below): the record expires after 90 days
+   and `TestSpecVersionsAreFresh` fails the build when it does.
    Branch protection requires the ten checks **and** an up-to-date branch
    (`strict: true`), so after any other merge run `gh pr update-branch <n>` and wait
    for the fresh run — a merge that raced a green run fails with "10 of 10 required
