@@ -407,7 +407,7 @@ state is reached most often.
 - the cluster-with-no-recall case keeps its original warning
 - ✅ shipped 0.5.44
 
-## P2 — the evidence window showed "nothing" for "unreadable"  ⏳ open
+## P2 — the evidence window showed "nothing" for "unreadable"  ✅ shipped 0.5.45
 
 **Finding.** `appui.LoadSnapshot` skipped unparseable lines in silence, so a corrupt
 `trials.jsonl` or `audit_verdicts.jsonl` rendered as an empty panel — the same output as
