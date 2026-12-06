@@ -113,7 +113,7 @@ the padded columns move when a check name grows.
 - the case is registered in the JSON contract test, which the cobra audit now enforces
 - ✅ shipped 0.5.26
 
-## P2 — an agent cannot ask for install health over MCP
+## P2 — an agent cannot ask for install health over MCP  ✅ shipped 0.5.27
 
 **Finding.** The MCP surface exposes patrol, trials, verdicts and the two write
 tools, but not the diagnosis. An agent that just wrote a rule cannot ask whether
@@ -123,6 +123,8 @@ endpoint exists to avoid.
 **Acceptance.**
 - a read-only `install_health` tool returns the same checks `doctor` reports, with
   the same statuses
+  ✅ `collectChecks` is the one implementation; a test asserts the tool's document
+  matches `doctor --json` check-for-check and summary-for-summary
 - `TestMCPAdvertisedToolsAreExactlyTheDispatchedOnes` still holds (both lists move)
 - the schema marks it `readOnlyHint: true`
 

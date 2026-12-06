@@ -72,8 +72,12 @@ func TestMCPServerListsToolsAndReadsTrialRules(t *testing.T) {
 		t.Fatalf("bad initialize result: %#v", init)
 	}
 	tools := responses[1]["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 6 {
-		t.Fatalf("want four read tools and two guarded write tools, got %d", len(tools))
+	// Counted, not just "non-empty": the surface is a promise about what an agent may
+	// call, and a tool that arrives without anyone deciding it should is the failure
+	// this count catches. Five read tools (install_health, patrol_status, trial_rules,
+	// signal_summary, verdicts_query) and two guarded write tools.
+	if len(tools) != 7 {
+		t.Fatalf("want five read tools and two guarded write tools, got %d", len(tools))
 	}
 	payload := mcpTextPayload(t, responses[2])
 	if payload["count"].(float64) != 1 {
