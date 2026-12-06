@@ -85,6 +85,7 @@ func collectChecks(home string) ([]checkResult, *config.Config) {
 		checks = append(checks, checkResult{p.Field, "warn", p.Detail})
 	}
 
+	checks = append(checks, checkSpecVersions())
 	checks = append(checks, checkStateFiles(home)...)
 	checks = append(checks, checkRedaction(cfg))
 	checks = append(checks, checkBindings(home))
@@ -368,6 +369,18 @@ func checkTeamManifest(cfg *config.Config, home string) []checkResult {
 		return []checkResult{{"team", "warn", fmt.Sprintf("%s; %d upstream difference(s), run `collider team pull`", detail, len(drift))}}
 	}
 	return []checkResult{{"team", "ok", detail + ", no drift"}}
+}
+
+// checkSpecVersions reports which revisions this binary speaks. It is what a reader
+// needs when a client refuses to connect: the answer is a version string, and the
+// binary already knows it.
+func checkSpecVersions() checkResult {
+	return checkResult{
+		"spec",
+		"ok",
+		fmt.Sprintf("MCP %s (modern, per-request _meta) + legacy %s; Agent Skills frontmatter bounds enforced at compile",
+			mcpModernVersions[0], strings.Join(mcpProtocolVersions, "/")),
+	}
 }
 
 // checkStateFiles parses every ledger and store this install keeps, because each one

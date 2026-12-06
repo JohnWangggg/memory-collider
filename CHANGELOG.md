@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 外部规范核对从「记得去查」变成会过期的记录：`docs/spec-versions.json` 记下本工具所讲的协议版本、来源 URL 与**最后阅读日期**。`TestSpecVersionsMatchTheCode` 在记录与代码不一致时失败；`TestSpecVersionsAreFresh` 在记录超过 90 天未更新时失败——**过期的记录和错误的记录是同一种失败**，都意味着没人再看。失败的提示直接给出该重读的 URL 和该改的字段。`collider doctor` 同时新增一行，报告这个二进制讲哪些版本（连接被拒时能立刻回答「为什么」）。
+
 ## 0.5.42
 
 - **`collider mcp` 支持 MCP 的现代协议（双时代）**。规范已经在 `2026-07-28` 换成「没有握手」的形态：每个请求在 `_meta["io.modelcontextprotocol/protocolVersion"]` 里声明版本，服务器不支持的版本**必须**回 `UnsupportedProtocolVersionError`（`-32022`，`data: {supported, requested}`）。此前服务器是纯 legacy 且**忽略 `_meta`**——现代客户端会被用旧版本静默应答，这是规范明令禁止的降级。现在：声明 `2026-07-28` 的请求直接服务（无需握手），未知版本回 `-32022` 并列出支持的版本，`_meta` 缺失时仍走原来的 `initialize` 握手。两个方向都有测试，反向验证过。
