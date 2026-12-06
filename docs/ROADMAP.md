@@ -210,6 +210,19 @@ Rollback had the softer half of the same rule.
 - a complete rollback still exits 0 (tested both ways)
 - ✅ shipped 0.5.35
 
+## P0 — trigger install overwrote a hand-edited file
+
+**Finding.** `trigger status` said `stale … Install it with: collider trigger install
+--force`, and plain `trigger install` replaced the file anyway — there was no `--force`
+flag at all, and `Install` had no way to refuse. A hand edit in that file disappeared
+silently, which is the one thing every other write path in this tool preserves.
+
+**Acceptance.**
+- `trigger install` gains `--force`; without it, an existing file that differs from the
+  embedded copy is refused (exit 2) and left byte-identical
+- `--force` replaces it; an identical file stays a no-op
+- ✅ shipped 0.5.36
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent

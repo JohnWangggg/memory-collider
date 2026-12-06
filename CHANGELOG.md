@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider trigger install` 不再覆盖被手改过（或旧版本写入）的触发技能。此前 `trigger status` 说 `stale … install --force`，而 `--force` 这个 flag **根本不存在**——直接 `install` 会把文件换掉，里面属于人的那几行悄悄消失。现在默认拒绝并退出 2，`--force` 才替换；内容一致时仍然是幂等空操作。
+
 ## 0.5.35
 
 - `collider rollback` 部分回滚不再退出 0：被手改过的文件依然**原样保留**并逐条打出 `skipped`（这是对的，里面有人的改动），但只要有任何文件没被回滚，退出码就是 2 并说明留下了什么。apply 路径早就以同样的理由拒绝部分成功——「部分成功的 run 报 ok 会让脚本把没写进去当成已经生效」——而 rollback 只执行了这条规则的一半。

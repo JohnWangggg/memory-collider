@@ -1,6 +1,7 @@
 package trigger
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ func TestEmbeddedSkillIsUsableByAHarness(t *testing.T) {
 
 func TestInstallIsIdempotentAndKeepsPermissions(t *testing.T) {
 	dir := t.TempDir()
-	path, wrote, err := Install(dir)
+	path, wrote, err := Install(dir, false)
 	if err != nil {
 		t.Fatalf("Install: %v", err)
 	}
@@ -35,7 +36,7 @@ func TestInstallIsIdempotentAndKeepsPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	testutil.ExpectMode(t, info, 0o600)
-	if _, wrote, err := Install(dir); err != nil || wrote {
+	if _, wrote, err := Install(dir, false); err != nil || wrote {
 		t.Fatalf("second install wrote again: wrote=%v err=%v", wrote, err)
 	}
 	installed, current := Installed(dir)
@@ -46,7 +47,7 @@ func TestInstallIsIdempotentAndKeepsPermissions(t *testing.T) {
 
 func TestInstalledDetectsDrift(t *testing.T) {
 	dir := t.TempDir()
-	if _, _, err := Install(dir); err != nil {
+	if _, _, err := Install(dir, false); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
 	if err := os.WriteFile(Path(dir), []byte("---\nname: memory-collider\n---\nedited\n"), 0o600); err != nil {
@@ -71,7 +72,7 @@ func TestInstallRefusesToWriteThroughSymlink(t *testing.T) {
 	if err := os.Symlink(external, filepath.Join(skills, Name)); err != nil {
 		t.Skipf("symlink: %v", err)
 	}
-	if _, _, err := Install(skills); err == nil {
+	if _, _, err := Install(skills, false); err == nil {
 		t.Fatal("writing through an external symlink must be refused")
 	}
 	if _, err := os.ReadFile(filepath.Join(external, "SKILL.md")); err == nil {
@@ -82,5 +83,36 @@ func TestInstallRefusesToWriteThroughSymlink(t *testing.T) {
 func TestPathIsUnderTheSkillsDir(t *testing.T) {
 	if got, want := Path("/tmp/skills"), filepath.Join("/tmp/skills", "memory-collider", "SKILL.md"); got != want {
 		t.Fatalf("Path = %q", got)
+	}
+}
+
+// `trigger status` told the reader to reinstall with --force, which is only honest if
+// the plain call refuses to overwrite. It did not: the file was replaced and a hand
+// edit in it disappeared — the one thing every other write path in this tool
+// preserves.
+func TestInstallRefusesToOverwriteAHandEditWithoutForce(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, err := Install(dir, false); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	edited := Content() + "\n- a line the user added\n"
+	if err := os.WriteFile(Path(dir), []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := Install(dir, false); !errors.Is(err, ErrStale) {
+		t.Fatalf("a plain install must refuse a hand-edited trigger, got %v", err)
+	}
+	kept, err := os.ReadFile(Path(dir))
+	if err != nil || string(kept) != edited {
+		t.Fatalf("the hand edit must survive a refused install: %v %q", err, kept)
+	}
+
+	if _, wrote, err := Install(dir, true); err != nil || !wrote {
+		t.Fatalf("--force must replace it: wrote=%v err=%v", wrote, err)
+	}
+	now, err := os.ReadFile(Path(dir))
+	if err != nil || string(now) != Content() {
+		t.Fatalf("--force must write the embedded copy: %v", err)
 	}
 }
