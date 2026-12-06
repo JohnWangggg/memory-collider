@@ -223,6 +223,24 @@ silently, which is the one thing every other write path in this tool preserves.
 - `--force` replaces it; an identical file stays a no-op
 - ✅ shipped 0.5.36
 
+## P2 — `--help` printed a command where a value belongs
+
+**Finding.** pflag treats the first word of a usage string as the flag's argument
+name, so `--days` "trace window handed to `collider patrol`" rendered as:
+
+```
+--days collider patrol   trace window handed to …
+```
+
+A reader is shown a command to run where a number belongs. The usage string had been
+copied from a flag that legitimately named the subcommand.
+
+**Acceptance.**
+- the usage reads as a value and `--help` prints `--days int … (default 7)`
+- a package-wide test fails on any flag usage string containing a backtick, since
+  every usage in this CLI describes a value
+- ✅ shipped 0.5.37
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent

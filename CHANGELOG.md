@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider schedule install --days` 的 `--help` 不再把一个命令印在参数位上。pflag 会把 usage 字符串的第一个词当作参数名，于是「trace window handed to `collider patrol`」被渲染成 `--days collider patrol …`——读者被告知要跑一条命令，而那里该是个数字。新增一个包级测试：任何 flag usage 里出现反引号就失败（本 CLI 每条 usage 描述的都是值，反引号正是把其中一段变成占位符的语法）。
+
 ## 0.5.36
 
 - `collider trigger install` 不再覆盖被手改过（或旧版本写入）的触发技能。此前 `trigger status` 说 `stale … install --force`，而 `--force` 这个 flag **根本不存在**——直接 `install` 会把文件换掉，里面属于人的那几行悄悄消失。现在默认拒绝并退出 2，`--force` 才替换；内容一致时仍然是幂等空操作。
