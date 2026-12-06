@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collide` 不再把「没有簇」说成「技能召回为空，去检查 sync」。两个不同状态走过同一个分支：有簇但没召回任何技能（原提示正确），以及**根本没有簇**（recall 压根没跑，目录多半没问题）——后者最常见于恢复一份 0 簇的 checkpoint，而提示会把人送去查上游快照。现在 0 簇会如实说「checkpoint/Stage 1 没有簇，因此没有召回，Stage 2 无对象可碰」。
+
 ## 0.5.43
 
 - 外部规范核对从「记得去查」变成会过期的记录：`docs/spec-versions.json` 记下本工具所讲的协议版本、来源 URL 与**最后阅读日期**。`TestSpecVersionsMatchTheCode` 在记录与代码不一致时失败；`TestSpecVersionsAreFresh` 在记录超过 90 天未更新时失败——**过期的记录和错误的记录是同一种失败**，都意味着没人再看。失败的提示直接给出该重读的 URL 和该改的字段。`collider doctor` 同时新增一行，报告这个二进制讲哪些版本（连接被拒时能立刻回答「为什么」）。

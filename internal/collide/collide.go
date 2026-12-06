@@ -847,7 +847,20 @@ func (r *Runner) Run(ctx context.Context, threads []trace.Thread, catalog []skil
 	selection := selectCandidates(report.Clusters, catalog, opts.TopK)
 	forceViolationSkillSelection(selection, report.Clusters, catalog, opts.TopK)
 	if len(selection) == 0 && !hasViolationFeedback(report.Clusters) {
-		report.Warnings = append(report.Warnings, "skill recall returned nothing; check that `collider sync` has snapshotted upstreams")
+		// Two different states reached this branch and only one was named. With no
+		// clusters at all, recall never ran: telling the reader to check `collider
+		// sync` sends them to the catalog over a run that simply found no friction —
+		// and a resumed checkpoint that carried no clusters is the case that got here
+		// most often. Name what actually happened.
+		if len(report.Clusters) == 0 {
+			if opts.FromStage1 != "" {
+				report.Warnings = append(report.Warnings, "the checkpoint carried no clusters, so no skill was recalled and Stage 2 had nothing to collide")
+			} else {
+				report.Warnings = append(report.Warnings, "stage 1 returned no clusters, so no skill was recalled")
+			}
+		} else {
+			report.Warnings = append(report.Warnings, "skill recall returned nothing; check that `collider sync` has snapshotted upstreams")
+		}
 		return report, nil
 	}
 

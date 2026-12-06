@@ -1184,3 +1184,35 @@ func TestSelectionRanksByFrictionScoreNotLength(t *testing.T) {
 		t.Fatalf("MaxTraces=1 must drop the long quiet thread: %s", payload)
 	}
 }
+
+// "skill recall returned nothing" was said for two different states: a run whose
+// clusters recalled no skill, and a run that had no clusters to recall against. The
+// second state sent the reader to check `collider sync` over a catalog that was fine —
+// most often on a resumed checkpoint that carried no clusters.
+func TestAnEmptyClusterSetIsNotBlamedOnTheCatalog(t *testing.T) {
+	checkpoint := filepath.Join(t.TempDir(), "stage1.json")
+	body, err := json.Marshal(map[string]any{"clusters": []Cluster{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(checkpoint, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runner := &Runner{
+		Stage1:   StageFunc(func(_ context.Context, _, _, _ string) (json.RawMessage, error) { return nil, nil }),
+		Options:  Defaults(),
+		Redactor: testEngine(t),
+	}
+	runner.Options.FromStage1 = checkpoint
+	report, err := runner.Run(context.Background(), []trace.Thread{evidenceThread()}, skillCatalog(t), "default", "fake")
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	joined := strings.Join(report.Warnings, "\n")
+	if strings.Contains(joined, "collider sync") {
+		t.Fatalf("an empty checkpoint must not blame the catalog:\n%s", joined)
+	}
+	if !strings.Contains(joined, "carried no clusters") {
+		t.Fatalf("the warning must name the state that produced it:\n%s", joined)
+	}
+}

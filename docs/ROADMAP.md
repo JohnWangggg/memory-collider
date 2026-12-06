@@ -393,6 +393,20 @@ the same fragility with a friendlier name.
 - `doctor` prints the revisions this binary speaks, so a connection refusal has an answer
 - ✅ shipped 0.5.43
 
+## P2 — an empty cluster set was blamed on the catalog  ⏳ open
+
+**Finding.** Two states reached one branch: a run whose clusters recalled no skill, and
+a run with **no clusters at all**. Both printed "skill recall returned nothing; check
+that `collider sync` has snapshotted upstreams". In the second case recall never ran —
+the catalog was fine — and a resumed checkpoint that carried no clusters is how that
+state is reached most often.
+
+**Acceptance.**
+- zero clusters names that state, and does not mention `collider sync`
+- a resume says the checkpoint carried no clusters
+- the cluster-with-no-recall case keeps its original warning
+- ✅ shipped 0.5.44
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
