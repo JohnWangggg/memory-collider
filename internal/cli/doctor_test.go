@@ -10,6 +10,7 @@ import (
 
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/paths"
+	"github.com/johnwangggg/memory-collider/internal/redact"
 )
 
 // `${KEY}` is an env reference, not a literal. The old length floor (len > 7)
@@ -231,5 +232,50 @@ func TestDoctorJSONEmitsTheDocumentEvenWhenACheckFails(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("the failing check must be named in the document: %+v", document.Checks)
+	}
+}
+
+// doctor reported a healthy install on a machine where nothing could run: it never
+// loaded redaction.yaml or bindings.yaml, so an invalid regex (which stops every
+// masking command — a dictionary that cannot be compiled is not a reason to mask
+// less) and a corrupt bindings table (which stops adopt) both showed as "0 fail".
+func TestDoctorLoadsTheFilesEveryCommandDependsOn(t *testing.T) {
+	home := setupHome(t)
+
+	if err := os.WriteFile(filepath.Join(home, "redaction.yaml"), []byte("custom_regexes:\n  - name: broken\n    pattern: \"[unclosed\"\n"), 0o600); err != nil {
+		t.Fatalf("write redaction: %v", err)
+	}
+	// The cause, asserted directly: the loader the pipeline uses really does fail on
+	// this file, so doctor reporting ok would be the lie.
+	if _, err := redact.LoadSpaces(filepath.Join(home, "redaction.yaml")); err == nil {
+		t.Fatal("the fixture must actually break redact.LoadSpaces")
+	}
+	cfg, err := config.Load(paths.ConfigFile(home))
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	cfg.Redaction.CustomRulesFile = filepath.Join(home, "redaction.yaml")
+	if got := checkRedaction(cfg); got.status != "fail" {
+		t.Fatalf("an invalid dictionary must be a fail, got %+v", got)
+	}
+	cfg.Redaction.CustomRulesFile = ""
+	if got := checkRedaction(cfg); got.status != "ok" {
+		t.Fatalf("no configured dictionary is the default, not a problem: %+v", got)
+	}
+
+	if err := os.WriteFile(filepath.Join(home, "bindings.yaml"), []byte("bindings: [oops\n"), 0o600); err != nil {
+		t.Fatalf("write bindings: %v", err)
+	}
+	if got := checkBindings(home); got.status != "fail" || !strings.Contains(got.detail, "bindings.yaml") {
+		t.Fatalf("a corrupt bindings table must be a fail naming the file, got %+v", got)
+	}
+
+	out, _, runErr := runCLI(t, "doctor")
+	var coded *exitError
+	if !errors.As(runErr, &coded) || coded.code != 2 {
+		t.Fatalf("a broken install must exit 2, got %v", runErr)
+	}
+	if !strings.Contains(out, "bindings") || !strings.Contains(out, "redaction") {
+		t.Fatalf("doctor must name both broken files:\n%s", out)
 	}
 }

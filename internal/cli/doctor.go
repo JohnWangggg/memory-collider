@@ -13,10 +13,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/johnwangggg/memory-collider/internal/binding"
 	"github.com/johnwangggg/memory-collider/internal/compile"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/mem"
 	"github.com/johnwangggg/memory-collider/internal/paths"
+	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/team"
 	"github.com/johnwangggg/memory-collider/internal/trace"
@@ -76,6 +78,8 @@ func collectChecks(home string) ([]checkResult, *config.Config) {
 		checks = append(checks, checkResult{p.Field, "warn", p.Detail})
 	}
 
+	checks = append(checks, checkRedaction(cfg))
+	checks = append(checks, checkBindings(home))
 	checks = append(checks, checkGateways(cfg)...)
 	checks = append(checks, checkTools()...)
 	checks = append(checks, checkTraceSources(cfg)...)
@@ -349,6 +353,31 @@ func checkTeamManifest(cfg *config.Config, home string) []checkResult {
 		return []checkResult{{"team", "warn", fmt.Sprintf("%s; %d upstream difference(s), run `collider team pull`", detail, len(drift))}}
 	}
 	return []checkResult{{"team", "ok", detail + ", no drift"}}
+}
+
+// checkRedaction loads the custom dictionary. A pattern that does not compile stops
+// every command that masks — collide, audit, trial — because a dictionary that cannot
+// be compiled is not a reason to mask less. Returning `ok` here without loading it
+// made doctor report a healthy install on a machine where nothing could run.
+func checkRedaction(cfg *config.Config) checkResult {
+	_, err := redact.LoadSpaces(cfg.Redaction.CustomRulesFile)
+	if err != nil {
+		return checkResult{"redaction", "fail", err.Error()}
+	}
+	if cfg.Redaction.CustomRulesFile == "" {
+		return checkResult{"redaction", "ok", "built-in rules only (no custom dictionary configured)"}
+	}
+	return checkResult{"redaction", "ok", cfg.Redaction.CustomRulesFile + " loads"}
+}
+
+// checkBindings loads the canonical↔source table. A corrupt one stops `adopt` from
+// recording anything, and doctor never read it.
+func checkBindings(home string) checkResult {
+	table, err := binding.Load(paths.BindingsFile(home))
+	if err != nil {
+		return checkResult{"bindings", "fail", err.Error()}
+	}
+	return checkResult{"bindings", "ok", fmt.Sprintf("%s (%d binding(s))", paths.BindingsFile(home), len(table.Bindings))}
 }
 
 // checkSkillFiles reads every SKILL.md this install would compile and names the
