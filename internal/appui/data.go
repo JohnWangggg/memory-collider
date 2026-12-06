@@ -7,6 +7,7 @@ package appui
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -100,6 +101,11 @@ type Snapshot struct {
 	Skills   []SkillSignal       // highest-signal first, at most five
 	Patrol   PatrolSummary
 	Home     string
+	// Warnings name the files this snapshot could not read in full. The window is a
+	// read-only evidence view: showing zero trials because trials.jsonl is corrupt is
+	// the same lie as a quiet week on a machine where nothing ran, so the window has
+	// to be able to say which one it is looking at.
+	Warnings []string
 }
 
 func stateDir(home string) string {
@@ -138,15 +144,20 @@ func LoadSnapshot(home string) *Snapshot {
 		defer f.Close()
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 1<<20), 1<<20)
+		skippedLines := 0
 		for sc.Scan() {
 			var e event
 			if json.Unmarshal(sc.Bytes(), &e) != nil || e.RuleHash == "" {
+				skippedLines++
 				continue
 			}
 			if _, seen := latest[e.RuleHash]; !seen {
 				order = append(order, e.RuleHash)
 			}
 			latest[e.RuleHash] = e
+		}
+		if skippedLines > 0 {
+			s.Warnings = append(s.Warnings, fmt.Sprintf("trials.jsonl: %d line(s) could not be read and were skipped", skippedLines))
 		}
 	}
 
@@ -177,9 +188,11 @@ func LoadSnapshot(home string) *Snapshot {
 		defer f.Close()
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 1<<20), 1<<20)
+		skippedLines := 0
 		for sc.Scan() {
 			var v VerdictRow
 			if json.Unmarshal(sc.Bytes(), &v) != nil {
+				skippedLines++
 				continue
 			}
 			c := counts[v.RuleHash]
@@ -217,6 +230,9 @@ func LoadSnapshot(home string) *Snapshot {
 				}
 			}
 			s.Verdicts = append(s.Verdicts, v)
+		}
+		if skippedLines > 0 {
+			s.Warnings = append(s.Warnings, fmt.Sprintf("audit_verdicts.jsonl: %d line(s) could not be read and were skipped", skippedLines))
 		}
 	}
 	// Ledger is append-only chronological; the view wants newest first.

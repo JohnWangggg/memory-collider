@@ -157,3 +157,40 @@ func TestPatrolCostLabelDoesNotPresentUnknownCostAsZero(t *testing.T) {
 		t.Fatalf("empty label = %q", got)
 	}
 }
+
+// The window is a read-only evidence view. Showing zero trials because trials.jsonl is
+// corrupt is the same lie as a quiet week on a machine where nothing ran, so the
+// snapshot carries the files it could not read in full.
+func TestSnapshotNamesLedgersItCouldNotRead(t *testing.T) {
+	home := t.TempDir()
+	state := filepath.Join(home, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "trials.jsonl"), []byte("not json\n"), 0o600); err != nil {
+		t.Fatalf("write trials: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "audit_verdicts.jsonl"), []byte("{\"broken\n"), 0o600); err != nil {
+		t.Fatalf("write verdicts: %v", err)
+	}
+
+	snapshot := LoadSnapshot(home)
+	if len(snapshot.Warnings) != 2 {
+		t.Fatalf("warnings = %v, want one per unreadable ledger", snapshot.Warnings)
+	}
+	joined := strings.Join(snapshot.Warnings, "\n")
+	for _, want := range []string{"trials.jsonl", "audit_verdicts.jsonl", "could not be read"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("warnings must name %q: %v", want, snapshot.Warnings)
+		}
+	}
+
+	// A healthy home says nothing: the warning is for a state, not for decoration.
+	clean := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(clean, "state"), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if warnings := LoadSnapshot(clean).Warnings; len(warnings) != 0 {
+		t.Fatalf("a fresh home must not warn: %v", warnings)
+	}
+}

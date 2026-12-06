@@ -222,6 +222,11 @@ func (a *app) overviewView(c *ui.Context) {
 			ui.Text(c, "条规则在试用中").FontSize(15).TextColor(t.TextMuted).Padding(18, 0)
 		})
 		ui.Text(c, "巡逻自动测量它们是否被遵守；证据决定晋升还是回滚。").FontSize(12).TextColor(t.TextMuted).Padding(6, 0)
+		// A window that shows fewer rows than the ledgers hold must say so: "nothing
+		// recorded" and "nothing readable" look identical otherwise.
+		for _, warning := range a.snap.Warnings {
+			ui.Text(c, warning).FontSize(11).TextColor(colViolated).Padding(6, 0)
+		}
 
 		hairline(c)
 		ui.Row(c).Children(func() {
