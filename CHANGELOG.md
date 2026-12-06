@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.37
+
 - `collider schedule install --days` 的 `--help` 不再把一个命令印在参数位上。pflag 会把 usage 字符串的第一个词当作参数名，于是「trace window handed to `collider patrol`」被渲染成 `--days collider patrol …`——读者被告知要跑一条命令，而那里该是个数字。新增一个包级测试：任何 flag usage 里出现反引号就失败（本 CLI 每条 usage 描述的都是值，反引号正是把其中一段变成占位符的语法）。
 
 ## 0.5.36
