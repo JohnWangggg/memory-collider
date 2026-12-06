@@ -249,6 +249,8 @@ Handwritten content outside the fences is always preserved byte-for-byte; recomp
 
 Validation refuses only what the specification forbids: consecutive hyphens (`my--skill`) are legal, and optional fields the specification leaves open (`license`, `allowed-tools`) are copied byte for byte, never parsed or rewritten. `metadata` and `compatibility` are parsed solely to enforce their bounds; the compiled file is still the original bytes.
 
+An upstream skill can break the specification itself: `anthropic-skills` ships `claude-api` with a parsed `description` of 1068 characters against the 1024 cap (a folded YAML scalar, so measuring the line tells you nothing). Compilation is refused and `collider doctor` names the file and the overrun. This tool does not rewrite upstream bytes — trimming the upstream body to make it compile would publish a local copy that differs from upstream, and the next `sync` would overturn it. The fix belongs upstream: subscribe to a repaired version, or `collider adopt` a local copy if you want the skill anyway, after which it is yours to maintain (`doctor` then checks it under `canonical/`).
+
 `agents_md` / `CLAUDE.md` is a fenced block, not a skill directory: only `name` and `description` reach the fence, while `allowed-tools`, `license`, `metadata` and `compatibility` have nowhere to live in it. When those fields have to travel with the file, compile to `claude_code` / `agents_standard` — that is the shape of the target, not a lost field.
 
 
