@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.31
+
 - doctor 的同类漏洞已出现四起（技能被静默丢弃、警告重复、redaction/bindings 未加载、账本未解析），所以这一版把它变成**结构约束**：`TestDoctorCoversEveryHomeLoader` 遍历 `cli` 之外的每个包，枚举所有 `func X(home string) (T, error)` 形状的存储加载器，任何一个没有被 doctor 的检查表覆盖就失败。反向验证：临时加一个 `watermark.LoadExtra`，测试立刻点名它。
 - 接线时又抓到第五个真缺陷：team manifest **损坏**与**尚未拉取**原本共用一行提示，而那一行说的是较温和的那个——一个被强制的团队配置无法启动的状态，读起来只是「跑一下 team pull 就好」。现在缺失是 warn、损坏是 fail 并点名读不出来的位置。
 
