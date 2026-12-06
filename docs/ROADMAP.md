@@ -252,6 +252,19 @@ unattended; a window nobody defined is a scheduler that reports a quiet week for
 - the default window still installs
 - ✅ shipped 0.5.38
 
+## P2 — a missing stamp was answered as a missing skill
+
+**Finding.** `collider rollback 20260101T000000Z` answered `no backup for skill
+"20260101T000000Z" in <stamps>`: a value shaped like a stamp but with no manifest fell
+through to the skill path, so the reader was told to look for a skill where a stamp
+belongs.
+
+**Acceptance.**
+- a stamp-shaped argument with no manifest is answered as a missing rollback point and
+  points at `collider history`
+- a real skill name keeps its older answer (a different mistake, a different sentence)
+- ✅ shipped 0.5.39
+
 ## P1 — doctor could not be consumed by a script
 
 **Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent

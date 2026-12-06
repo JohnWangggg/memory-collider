@@ -421,3 +421,29 @@ func TestACompleteRollbackStillExitsZero(t *testing.T) {
 		t.Fatalf("a clean rollback must succeed: %v\n%s", err, errOut)
 	}
 }
+
+// A value shaped like a stamp but with no manifest behind it is a mistyped or expired
+// stamp, not a skill name. Falling through searched the backup list for a skill called
+// "20260101T000000Z" and answered "no backup for skill …", pointing the reader at the
+// wrong half of the command.
+func TestRollbackDistinguishesAMissingStampFromAMissingSkillBackup(t *testing.T) {
+	setupHome(t)
+
+	_, errOut, err := runCLI(t, "rollback", "20260101T000000Z")
+	var coded *exitError
+	if !errors.As(err, &coded) || coded.code != 2 {
+		t.Fatalf("exit = %v, want 2", err)
+	}
+	if !strings.Contains(err.Error(), "no rollback point") || strings.Contains(err.Error(), "no backup for skill") {
+		t.Fatalf("a missing stamp must be named as a stamp: %v", err)
+	}
+	if !strings.Contains(err.Error(), "collider history") {
+		t.Fatalf("the refusal should say where the stamps are listed: %v", err)
+	}
+	_ = errOut
+
+	// A real skill name keeps the older answer, because that is a different mistake.
+	if _, _, err := runCLI(t, "rollback", "no-such-skill"); err == nil || !strings.Contains(err.Error(), "no backup for skill") {
+		t.Fatalf("a skill without backups must still say so, got %v", err)
+	}
+}
