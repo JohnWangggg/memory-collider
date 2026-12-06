@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.34
+
 - `collider doctor` 现在检查**每个托管技能真正的落点**，而不只是目标目录本身。此前目标目录是个普通目录、而目录里 `<name>` 是指向别人包缓存的符号链接时，doctor 报 `ok`，而 `compile.Plan` 对这个技能是 `skip`——诊断回答的是另一个问题。现在对两种按技能建目录的目标端（`claude_code` / `agents_standard`）逐个 Lstat 落点，点名技能、链接目标与 `symlink_policy`。
 
 ## 0.5.33
