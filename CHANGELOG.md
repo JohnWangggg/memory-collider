@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.29
+
 - `collider doctor` 补上两个它从来没读过的运行期依赖：`redaction.yaml` 与 `bindings.yaml`。此前在一个 `redaction.yaml` 正则编不过、`bindings.yaml` 已损坏的 home 上，doctor 依然报 `0 fail`——而这两样坏掉都真的会停摆：字典编不过会让所有要脱敏的命令直接失败（加载器自己的原则是「编不过的字典不是少脱敏一点的理由」），bindings 损坏会挡住 `adopt` 记账。现在两者各是一行检查，坏掉是 `fail` 并点名；「没配自定义字典」仍是 `ok`。顺带把 `cli.bindingPath` 与 `paths.BindingsFile` 两份同义路径合成一份。
 
 ## 0.5.28
