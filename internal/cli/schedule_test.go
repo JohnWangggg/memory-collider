@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -293,4 +294,30 @@ func argvHas(argv []string, flag, value string) bool {
 		}
 	}
 	return false
+}
+
+// pflag treats the first word of a usage string as the flag's argument name, so a
+// backticked phrase in it is rendered as if it were the value placeholder. The days
+// flag read "trace window handed to `collider patrol`" and `--help` printed
+// `--days collider patrol` — the user is shown a command where a number belongs.
+func TestScheduleFlagUsageReadsAsAFlagNotACommand(t *testing.T) {
+	root := NewRootCmd()
+	root.SetOut(io.Discard)
+	for _, args := range [][]string{{"schedule", "install", "--help"}} {
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	install := newScheduleInstallCmd()
+	days := install.Flags().Lookup("days")
+	if days == nil {
+		t.Fatal("--days is gone")
+	}
+	if strings.Contains(days.Usage, "`") || strings.Contains(days.Usage, "collider ") {
+		t.Fatalf("--days usage must describe a value, not name a command: %q", days.Usage)
+	}
+	if days.DefValue != "7" {
+		t.Fatalf("--days default = %q, want 7", days.DefValue)
+	}
 }

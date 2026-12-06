@@ -46,7 +46,7 @@ func newScheduleInstallCmd() *cobra.Command {
 	}
 	cmd.Flags().String("interval", "weekly", "daily or weekly")
 	cmd.Flags().Int("hour", 9, "local hour (0-23) the patrol should start")
-	cmd.Flags().Int("days", 7, "trace window handed to `collider patrol`")
+	cmd.Flags().Int("days", 7, "trace window in days handed to the patrol")
 	cmd.Flags().Bool("dry-run", false, "print the artifact instead of writing it")
 	return cmd
 }
