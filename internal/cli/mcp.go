@@ -44,6 +44,10 @@ type rpcResponse struct {
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	// Data carries the structured payload a specific error code defines; the
+	// protocol-version rejection needs it (supported + requested), and a client
+	// retries on that list rather than on the message text.
+	Data any `json:"data,omitempty"`
 }
 
 func newMcpCmd() *cobra.Command {
@@ -104,6 +108,52 @@ func (s *mcpServer) serve() error {
 // first tool call that would have worked.
 var mcpProtocolVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
 
+// mcpModernVersions are the revisions that carry version, identity and capabilities as
+// per-request metadata instead of an `initialize` handshake. 2026-07-28 is the current
+// one; it is where the specification stopped describing a negotiation and started
+// describing a per-request declaration.
+var mcpModernVersions = []string{"2026-07-28"}
+
+// mcpRequestProtocolVersion reads the per-request declaration. A modern client puts it
+// in params._meta under the specification's reserved key; a legacy client has no such
+// field and gets the handshake path.
+func mcpRequestProtocolVersion(params json.RawMessage) string {
+	if len(params) == 0 {
+		return ""
+	}
+	var envelope struct {
+		Meta struct {
+			Version string `json:"io.modelcontextprotocol/protocolVersion"`
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(params, &envelope); err != nil {
+		return ""
+	}
+	return envelope.Meta.Version
+}
+
+// mcpSupportsVersion reports whether this server implements a revision, modern or
+// legacy. The two lists are separate because they are spoken differently.
+func mcpSupportsVersion(version string) bool {
+	for _, supported := range mcpModernVersions {
+		if version == supported {
+			return true
+		}
+	}
+	for _, supported := range mcpProtocolVersions {
+		if version == supported {
+			return true
+		}
+	}
+	return false
+}
+
+// mcpSupportedVersions is the list an error hands back, newest first.
+func mcpSupportedVersions() []string {
+	out := append([]string{}, mcpModernVersions...)
+	return append(out, mcpProtocolVersions...)
+}
+
 // negotiateProtocolVersion echoes the client's revision when this server
 // implements it, and otherwise answers the newest one it does. An absent or
 // unknown request never fails the handshake: the client still decides, and a
@@ -118,6 +168,20 @@ func negotiateProtocolVersion(requested string) string {
 }
 
 func (s *mcpServer) handle(method string, params json.RawMessage) (any, *rpcError) {
+	// A modern client declares its revision on every request. Answering anyway, in an
+	// older revision, is the silent downgrade the specification forbids: the client
+	// believes it is speaking 2026-07-28 while the server behaves as 2025-06-18. Say
+	// no instead, with the list it can retry on.
+	if requested := mcpRequestProtocolVersion(params); requested != "" && !mcpSupportsVersion(requested) {
+		return nil, &rpcError{
+			Code:    -32022,
+			Message: "Unsupported protocol version",
+			Data: map[string]any{
+				"supported": mcpSupportedVersions(),
+				"requested": requested,
+			},
+		}
+	}
 	switch method {
 	case "initialize":
 		var init struct {
