@@ -477,6 +477,17 @@ runs every weekly at 09:00, log: …
 `schedule install` and the task-scheduler path, with a test that fails on the doubled
 adverb. ✅ shipped 0.5.47
 
+## P1 — the timer recorded the symlink, not the binary  ⏳ open
+
+`os.Executable` reports the path the process was **invoked as**, not the file — measured
+through a link it printed the link while `EvalSymlinks` printed the target. A package
+manager points `bin/<name>` at a versioned directory and repoints that link on upgrade,
+so `schedule install` run through `brew`'s link writes a timer that dies at the next
+upgrade: launchd keeps the label loaded and fails to exec it forever.
+
+**Acceptance.** the installed timer names the resolved file; a plain path is left alone;
+a test asserts both, and fails when the resolution is removed. ✅ shipped 0.5.48
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never

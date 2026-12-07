@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `collider schedule install` 现在把**真实二进制路径**写进定时器，而不是符号链接。实测确认：`os.Executable` 返回进程被调用时的路径——通过链接调用它就报链接，只有 `EvalSymlinks` 才给出目标。包管理器把 `bin/<name>` 指向版本化目录，升级时重指该链接；若 plist 记的是链接路径，下次升级后 launchd 仍认为标签已加载、却永远 exec 失败。
+
 ## 0.5.47
 
 - 修掉 `schedule install` 的文案：「runs every weekly at 09:00」——`daily`/`weekly` 是键名不是句子成分，现在读作 `every day` / `every Monday`，两条安装路径（launchd 与 Windows 任务计划）都改。
