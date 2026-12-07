@@ -149,7 +149,7 @@ func runScheduleInstall(cmd *cobra.Command, _ []string) error {
 		return withCode(1, "launchctl load %s: %v", plistPath, err)
 	}
 	fmt.Fprintf(out, "installed %s\n", plistPath)
-	fmt.Fprintf(out, "runs every %s at %02d:00, log: %s\n", spec.Interval, spec.Hour, schedule.LogPath(home))
+	fmt.Fprintf(out, "runs %s at %02d:00, log: %s\n", schedule.Cadence(spec.Interval), spec.Hour, schedule.LogPath(home))
 	fmt.Fprintf(out, "next run: %s\n", spec.NextRun(time.Now()).Format(time.RFC3339))
 	return nil
 }

@@ -223,3 +223,19 @@ func TestProgramArgsAndFlagDiffReadAnInstalledPlist(t *testing.T) {
 		t.Fatalf("a plist with no ProgramArguments must return nothing, got %v", got)
 	}
 }
+
+// "runs every weekly at 09:00" — the interval is a key, not a part of speech, and both
+// install paths printed it straight into a sentence.
+func TestCadenceReadsAsASentence(t *testing.T) {
+	for _, tc := range []struct{ interval, want string }{
+		{"daily", "every day"},
+		{"weekly", "every Monday"},
+	} {
+		if got := Cadence(tc.interval); got != tc.want {
+			t.Errorf("Cadence(%q) = %q, want %q", tc.interval, got, tc.want)
+		}
+		if strings.Contains("runs "+Cadence(tc.interval)+" at 09:00", "every every") {
+			t.Errorf("Cadence(%q) doubles the adverb", tc.interval)
+		}
+	}
+}

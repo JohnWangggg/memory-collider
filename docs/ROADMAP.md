@@ -463,6 +463,20 @@ The tool had no way to notice: `schedule status` printed `loaded: yes` and the r
   mistaken for staleness (it is an install-time choice)
 - ✅ shipped 0.5.46
 
+## P2 — "runs every weekly at 09:00"  ⏳ open
+
+The interval is a key, not a part of speech. Both install paths printed it straight into
+a sentence:
+
+```
+installed …/com.memory-collider.patrol.plist
+runs every weekly at 09:00, log: …
+```
+
+**Acceptance.** `daily` reads "every day", `weekly` reads "every Monday", on both
+`schedule install` and the task-scheduler path, with a test that fails on the doubled
+adverb. ✅ shipped 0.5.47
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
