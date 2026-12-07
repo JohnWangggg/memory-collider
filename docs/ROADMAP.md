@@ -444,7 +444,7 @@ check the machine's work — the same class as the ledger warnings just fixed.
 Deliberately second: it is breadth, not depth, and the last six defects all came from
 path A.
 
-## P1 — the installed timer was stale and status said "loaded: yes"  ⏳ open
+## P1 — the installed timer was stale and status said "loaded: yes"  ✅ shipped 0.5.46
 
 **Found by reading the install's own data, not the code.** The patrol log ends with
 `last successful run 115h0m0s ago (< 144h throttle); skipping` — five fires in a row.

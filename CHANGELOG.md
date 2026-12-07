@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.46
+
 - `collider schedule status` 会指出**安装的定时器已经过期**。数据侧的发现：本机 patrol 日志连续五次 `last successful run … (< 144h throttle); skipping`——安装的 plist 是 2026-12-04 由旧版二进制写的，写着**每天 09:00** 触发，却带着本版本 `install` 已不再写的 `--throttle-hours 144`，实际变成约六天跑一次；而 status 只印了 `loaded: yes` 和一份原始 plist。现在 status 把安装件的 flag 与「本版本会写的」对比，多出来的逐个点名，并说明那个 throttle 对实际频率的影响；参数一致时明确说「与本版本一致」。`--days` 的差异不算过期——那是安装时的选择，不是旧二进制留下的。
 
 ## 0.5.45
