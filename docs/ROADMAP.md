@@ -511,6 +511,25 @@ which survives.
 - that test fails when `EvalSymlinks` is put back
 - ✅ shipped 0.5.49 (revert)
 
+## P1 — a failed patrol left no record in the very log it pointed at  ⏳ open
+
+`patrol` never wrote its own log. It printed to stderr and relied on the caller's
+redirect, which exists only when launchd (or crontab, or the task scheduler) started it.
+A manual run, a diagnostic re-run, or a `collider patrol` from a terminal left **no
+trace at all** — while the failure notification told the reader to
+
+> see reports/patrol.log or rerun `collider patrol` in a terminal
+
+for a line that was never written. Success reached the log; failure did not, which is the
+one case anyone needs the log for. Same shape as the ledger warnings and the stale timer:
+a system that reports "nothing" for "unreadable".
+
+**Acceptance.**
+- every failing patrol path appends one line to `reports/patrol.log`, with cause
+- the log is appended to, never truncated
+- an unwritable log does not turn one failure into another
+- ✅ shipped 0.5.50
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
