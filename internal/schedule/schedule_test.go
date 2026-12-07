@@ -185,3 +185,41 @@ func TestSchtasksCreateCarriesTheScheduleAndTheWrapper(t *testing.T) {
 		t.Fatal("a daily schedule must not be filed as weekly")
 	}
 }
+
+// An artifact outlives the binary that wrote it, and a flag that binary no longer emits
+// is invisible in a dump of the raw plist — which is exactly what happened on a real
+// install: a daily timer carried `--throttle-hours 144` from an older release and
+// skipped six fires out of seven.
+func TestProgramArgsAndFlagDiffReadAnInstalledPlist(t *testing.T) {
+	spec := Spec{Binary: "/usr/local/bin/collider", Home: "/tmp/home", Days: 7, Interval: "daily", Hour: 9,
+		Extra: []string{"--throttle-hours", "144"}}
+	args := ProgramArgsFromPlist(spec.Plist("/tmp/patrol.log"))
+	if len(args) < 4 || args[1] != "patrol" {
+		t.Fatalf("plist argv not read: %v", args)
+	}
+	installed := FlagValues(args)
+	if installed["--home"] != "/tmp/home" || installed["--days"] != "7" || installed["--throttle-hours"] != "144" {
+		t.Fatalf("flags not read: %v", installed)
+	}
+
+	writable := map[string]string{"--home": "/tmp/home", "--days": "7"}
+	extra, missing := FlagDiff(writable, installed)
+	if len(extra) != 1 || !strings.Contains(extra[0], "--throttle-hours 144") {
+		t.Fatalf("the stale flag must be named: %v", extra)
+	}
+	if len(missing) != 0 {
+		t.Fatalf("nothing is missing here: %v", missing)
+	}
+
+	// A windows-watch window is a decision, not staleness, so it must not show up as
+	// "missing" when the artifact carries 14.
+	_, missing = FlagDiff(writable, map[string]string{"--home": "/tmp/home", "--days": "14"})
+	if len(missing) != 0 {
+		t.Fatalf("a differing --days is not a missing flag: %v", missing)
+	}
+
+	// A plist without the array says nothing rather than guessing.
+	if got := ProgramArgsFromPlist("<plist></plist>"); got != nil {
+		t.Fatalf("a plist with no ProgramArguments must return nothing, got %v", got)
+	}
+}

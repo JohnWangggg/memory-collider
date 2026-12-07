@@ -420,6 +420,49 @@ a machine where nothing had ever run. The CLI already names these files (`doctor
 - a fresh home warns about nothing
 - ✅ shipped 0.5.45
 
+## A — keep hunting: test one unverified assumption per turn  ⏳ open
+
+The 25 versions shipped so far each came from *actually running* an assumption nobody
+had checked — the resume gate, the budget gate, the report path, the protocol era. A
+backlog item written from reading code has never once produced one.
+
+Untested assumptions still on the list, in the order they would hurt most:
+- `patrol` end to end: does an unattended run really do `sync → collide → audit`, and
+  does a failure reach a human, or does it fail into a log nobody reads?
+- `team pull` against a real remote: drift enforcement, a manifest that moved under the
+  member, and what a member sees when the org repo is unreachable.
+- `mem push` round trip against the local Nowledge Mem server: does a rejected proposal
+  come back as rejected, or as silence?
+
+## B — lift the thinnest package: `internal/appui` at ~43%  ⏳ open
+
+The evidence window is the lowest-covered package in the repo and the least tested by
+behaviour. Its pure helpers now have tables, but the views do not: trend, funnel, drill
+down, empty states. A wrong number there is a quiet lie in the one place a human goes to
+check the machine's work — the same class as the ledger warnings just fixed.
+
+Deliberately second: it is breadth, not depth, and the last six defects all came from
+path A.
+
+## P1 — the installed timer was stale and status said "loaded: yes"  ⏳ open
+
+**Found by reading the install's own data, not the code.** The patrol log ends with
+`last successful run 115h0m0s ago (< 144h throttle); skipping` — five fires in a row.
+The installed plist fires **daily at 09:00** but carries `--throttle-hours 144`, a flag
+this release's `install` no longer writes: it was written on 2026-12-04 by an older
+binary. Net effect: a "daily" timer that runs about once every six days, and the only
+place that says so is a log line nobody reads.
+
+The tool had no way to notice: `schedule status` printed `loaded: yes` and the raw plist.
+
+**Acceptance.**
+- status compares the artifact's flags with the ones this release writes and reports
+  `stale` naming each unexpected flag
+- a stale throttle is explained in effect ("a daily timer runs about once every 6 days")
+- an artifact that matches is reported as matching, and a differing `--days` is not
+  mistaken for staleness (it is an install-time choice)
+- ✅ shipped 0.5.46
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never

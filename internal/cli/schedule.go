@@ -2,10 +2,13 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -190,7 +193,62 @@ func runScheduleStatus(cmd *cobra.Command, _ []string) error {
 		return nil
 	}
 	fmt.Fprintf(out, "loaded: yes\n%s\n", loaded)
+	reportStaleArtifact(out, plistPath)
 	return nil
+}
+
+// reportStaleArtifact compares the installed timer against what this release's
+// `install` writes. An artifact outlives the binary that wrote it: the one on this
+// machine was written by an older release and still passes `--throttle-hours 144`, so a
+// daily timer has been skipping six fires out of seven — and the log said so in a line
+// nobody reads, while `loaded: yes` was all status reported.
+//
+// Only flags the artifact carries that `install` would not write are reported. The
+// reverse direction is not a staleness signal: `--days` is an install-time choice, so an
+// artifact whose window differs is a decision someone made, not an old binary.
+func reportStaleArtifact(out io.Writer, plistPath string) {
+	raw, err := os.ReadFile(plistPath)
+	if err != nil {
+		return
+	}
+	installed := schedule.FlagValues(schedule.ProgramArgsFromPlist(string(raw)))
+	if len(installed) == 0 {
+		return
+	}
+	writable := map[string]bool{"--home": true, "--days": true}
+	var extra []string
+	for name, value := range installed {
+		if !writable[name] {
+			extra = append(extra, strings.TrimSpace(name+" "+value))
+		}
+	}
+	if len(extra) == 0 {
+		fmt.Fprintln(out, "timer:  carries only the flags this release writes")
+		return
+	}
+	sort.Strings(extra)
+	fmt.Fprintln(out, "stale:  the installed timer carries flags this release does not write")
+	for _, flag := range extra {
+		fmt.Fprintf(out, "          %s\n", flag)
+	}
+	if throttle, ok := installed["--throttle-hours"]; ok {
+		fmt.Fprintf(out, "          --throttle-hours %s means the timer's fires are skipped until the last\n"+
+			"          successful patrol is older than that, so a daily timer runs about once every %s\n",
+			throttle, throttlePeriod(throttle))
+	}
+	fmt.Fprintln(out, "refresh with: collider schedule install")
+}
+
+// throttlePeriod renders a throttle in the unit a reader thinks in.
+func throttlePeriod(hours string) string {
+	value, err := strconv.Atoi(hours)
+	if err != nil || value <= 0 {
+		return hours + "h"
+	}
+	if value%24 == 0 {
+		return fmt.Sprintf("%d days", value/24)
+	}
+	return fmt.Sprintf("%dh", value)
 }
 
 func runScheduleRemove(cmd *cobra.Command, _ []string) error {
