@@ -39,7 +39,7 @@ func installWindowsSchedule(cmd *cobra.Command, home string, spec schedule.Spec,
 	}
 	fmt.Fprintf(out, "installed task %s\n", schedule.TaskName)
 	fmt.Fprintf(out, "wrapper: %s\n", scriptPath)
-	fmt.Fprintf(out, "runs every %s at %02d:00, log: %s\n", spec.Interval, spec.Hour, schedule.LogPath(home))
+	fmt.Fprintf(out, "runs %s at %02d:00, log: %s\n", schedule.Cadence(spec.Interval), spec.Hour, schedule.LogPath(home))
 	fmt.Fprintf(out, "next run: %s\n", spec.NextRun(time.Now()).Format(time.RFC3339))
 	return nil
 }

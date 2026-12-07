@@ -105,6 +105,20 @@ func FlagDiff(desired, installed map[string]string) (extra, missing []string) {
 	return extra, missing
 }
 
+// Cadence is how often a spec fires, in the words a sentence can carry. The interval
+// string is a key, not a sentence part: "runs every weekly at 09:00" was what printing
+// it directly produced, on both install paths.
+func Cadence(interval string) string {
+	switch interval {
+	case "daily":
+		return "every day"
+	case "weekly":
+		return "every Monday"
+	default:
+		return interval
+	}
+}
+
 // ValidInterval reports whether interval is supported.
 func ValidInterval(interval string) bool {
 	return interval == "daily" || interval == "weekly"
