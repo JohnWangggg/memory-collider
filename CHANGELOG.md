@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.50
+
 - `patrol` 失败时现在会写进 `reports/patrol.log`。它以前**从不自己写日志**，只往 stderr 打印、依赖调用方重定向——而重定向只在 launchd/cron/任务计划启动它时才存在。手动跑、诊断重跑、终端里的 `collider patrol` 失败后**不留任何痕迹**；更矛盾的是失败通知正文写着「see reports/patrol.log or rerun」——让人去查一条从未写下的记录。成功进日志、失败不进，而失败恰恰是唯一需要日志的场景。
 
 ## 0.5.49

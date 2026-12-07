@@ -511,7 +511,7 @@ which survives.
 - that test fails when `EvalSymlinks` is put back
 - ✅ shipped 0.5.49 (revert)
 
-## P1 — a failed patrol left no record in the very log it pointed at  ⏳ open
+## P1 — a failed patrol left no record in the very log it pointed at  ✅ shipped 0.5.50
 
 `patrol` never wrote its own log. It printed to stderr and relied on the caller's
 redirect, which exists only when launchd (or crontab, or the task scheduler) started it.
