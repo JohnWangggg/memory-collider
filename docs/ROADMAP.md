@@ -463,7 +463,7 @@ The tool had no way to notice: `schedule status` printed `loaded: yes` and the r
   mistaken for staleness (it is an install-time choice)
 - ✅ shipped 0.5.46
 
-## P2 — "runs every weekly at 09:00"  ⏳ open
+## P2 — "runs every weekly at 09:00"  ✅ shipped 0.5.47
 
 The interval is a key, not a part of speech. Both install paths printed it straight into
 a sentence:

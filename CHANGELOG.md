@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 0.5.47
+
 - 修掉 `schedule install` 的文案：「runs every weekly at 09:00」——`daily`/`weekly` 是键名不是句子成分，现在读作 `every day` / `every Monday`，两条安装路径（launchd 与 Windows 任务计划）都改。
 
 ## 0.5.46
