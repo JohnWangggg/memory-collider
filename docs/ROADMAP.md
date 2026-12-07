@@ -477,7 +477,7 @@ runs every weekly at 09:00, log: …
 `schedule install` and the task-scheduler path, with a test that fails on the doubled
 adverb. ✅ shipped 0.5.47
 
-## P1 — the timer recorded the symlink, not the binary  ✅ shipped 0.5.48
+## P1 — the timer recorded the symlink, not the binary  ✅ shipped 0.5.48, reverted 0.5.49
 
 `os.Executable` reports the path the process was **invoked as**, not the file — measured
 through a link it printed the link while `EvalSymlinks` printed the target. A package
@@ -487,6 +487,29 @@ upgrade: launchd keeps the label loaded and fails to exec it forever.
 
 **Acceptance.** the installed timer names the resolved file; a plain path is left alone;
 a test asserts both, and fails when the resolution is removed. ✅ shipped 0.5.48
+
+## P0 — 0.5.48's symlink fix was itself the bug  ⏳ open
+
+Shipped in 0.5.48 on the theory that a symlinked entry point can go stale. Measured
+against the package manager it was written for, the opposite holds:
+
+```
+$ ls /opt/homebrew/Caskroom/memory-collider/
+0.5.47/                      # 0.3.3/ was DELETED by the upgrade
+```
+
+brew's link target is `Caskroom/<name>/<version>/<binary>`, and every upgrade deletes the
+old version directory and creates a new one. Resolving therefore writes a path that is
+**guaranteed** to vanish at the next upgrade — strictly worse than doing nothing. The
+stable artifact is the entry link `/opt/homebrew/bin/<name>`, which brew repoints and
+which survives.
+
+**Acceptance.**
+- the installed path is the invoked path, absolute, unresolved
+- a test simulates an upgrade (delete old cell, create new, repoint link) and asserts the
+  written path still exists afterwards
+- that test fails when `EvalSymlinks` is put back
+- ✅ shipped 0.5.49 (revert)
 
 ## How a loop turn works
 

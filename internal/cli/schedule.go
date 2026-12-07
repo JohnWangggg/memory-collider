@@ -72,20 +72,21 @@ func newScheduleRemoveCmd() *cobra.Command {
 
 // buildSpec assembles the patrol the scheduler will run. The binary path is
 // resolved, never assumed: a scheduler has no PATH from this shell.
-// resolveBinaryPath turns an invoked path into the file a scheduler should run.
+// resolveBinaryPath is deliberately absolute-but-not-resolved.
 //
-// os.Executable reports the path the process was invoked as, which is the symlink when
-// one was used — invoked through a link it reports the link, while EvalSymlinks reports
-// the target. A package manager points bin/<name> at a versioned directory and replaces
-// that link on upgrade, so a plist written with the link path dies silently at the next
-// upgrade: launchd keeps the label loaded and fails to exec it forever. The installed
-// timer must name the real file.
+// A first attempt resolved symlinks, on the theory that a link can go stale. Measured
+// against a real package manager that is backwards: brew's target is
+// Caskroom/<name>/<version>/<binary>, and an upgrade DELETES the old version directory
+// and creates a new one. Resolving therefore writes a path that is guaranteed to vanish
+// at the next upgrade — strictly worse than the problem it set out to fix. The stable
+// thing on that machine is the entry link, /opt/homebrew/bin/<name>, which brew repoints
+// and which is what a scheduler should exec.
+//
+// So: absolute, untouched. `os.Executable` already reports the path the process was
+// invoked as, which is the entry point.
 func resolveBinaryPath(invoked string) string {
 	if resolved, err := filepath.Abs(invoked); err == nil {
-		invoked = resolved
-	}
-	if real, err := filepath.EvalSymlinks(invoked); err == nil {
-		return real
+		return resolved
 	}
 	return invoked
 }
