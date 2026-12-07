@@ -113,6 +113,15 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 			recordPatrolSuccess(home, time.Now())
 		}
 	}()
+	// Every failure path returns an error; none of them used to leave a line behind.
+	// Recording here rather than at each return keeps one decision in one place — the
+	// shape that has drifted every time it was written twice.
+	var patrolErr error
+	defer func() {
+		if patrolErr != nil {
+			recordPatrolFailure(home, patrolErr)
+		}
+	}()
 
 	collideArgs := []string{
 		"collide",
@@ -186,6 +195,7 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 			collideQuiet = true
 		} else {
 			notifyFailure(noNotify, errOut, "collide failed", runErr)
+			patrolErr = fmt.Errorf("collide failed: %w", runErr)
 			return withCode(1, "patrol: collide failed: %w", runErr)
 		}
 	}
@@ -225,10 +235,12 @@ func runPatrol(cmd *cobra.Command, _ []string) error {
 
 	reportPath, err := newestReport(home)
 	if err != nil {
+		patrolErr = err
 		return withCode(1, "patrol: %v", err)
 	}
 	report, err := collide.LoadReport(reportPath)
 	if err != nil {
+		patrolErr = err
 		return withCode(1, "patrol: %v", err)
 	}
 	if !report.HighValue() {
@@ -474,6 +486,31 @@ func saveRotationVisits(home string, visits map[string]time.Time) {
 // the patrol itself broke. A patrol that only announces findings tells the operator
 // nothing when it dies week after week — the exact failure mode the whole system
 // exists to catch. Failure to show the notification is a warning, never fatal.
+// recordPatrolFailure appends a failed patrol to the same log the scheduler writes.
+//
+// patrol never wrote its own log: it printed to stderr and relied on the caller's
+// redirect, which only exists when launchd (or crontab, or the task scheduler) started
+// it. A manual run, a diagnostic re-run, or a `collider patrol` from a terminal left no
+// trace at all — and the failure notification told the reader to "see reports/patrol.log"
+// for a line that was never written. Success reached the log; failure did not, which is
+// the one case anyone needs the log for.
+//
+// Best-effort by design: a log that cannot be written must not turn a patrol failure
+// into a different failure, so this reports and continues.
+func recordPatrolFailure(home string, cause error) {
+	dir := filepath.Join(home, "reports")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "patrol.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	fmt.Fprintf(f, "%s patrol failed: %v\n", stamp, notify.OneLine(cause.Error()))
+}
+
 func notifyFailure(noNotify bool, errOut io.Writer, what string, cause error) {
 	if noNotify {
 		return

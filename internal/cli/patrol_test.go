@@ -514,3 +514,50 @@ func TestPatrolSuccessRoundTrip(t *testing.T) {
 		t.Fatalf("recorded success must read back, got %v %v", got, ok)
 	}
 }
+
+// patrol never wrote its own log: it printed to stderr and relied on the caller's
+// redirect, which only exists when a scheduler started it. A manual run left no trace,
+// and the failure notification said "see reports/patrol.log" for a line never written.
+func TestPatrolRecordsAFailureInTheLog(t *testing.T) {
+	home := setupHome(t)
+	logPath := filepath.Join(home, "reports", "patrol.log")
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	// A marker that must survive: the failure is appended, never truncating.
+	if err := os.WriteFile(logPath, []byte("earlier successful run\n"), 0o644); err != nil {
+		t.Fatalf("seed log: %v", err)
+	}
+
+	recordPatrolFailure(home, fmt.Errorf("collide failed: privacy: /tmp/x has not been seen before"))
+
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read log: %v", err)
+	}
+	body := string(raw)
+	if !strings.Contains(body, "earlier successful run") {
+		t.Fatalf("the log must be appended to, not replaced:\n%s", body)
+	}
+	if !strings.Contains(body, "patrol failed:") {
+		t.Fatalf("the failure must be recorded:\n%s", body)
+	}
+	if !strings.Contains(body, "privacy") {
+		t.Fatalf("the record must carry the cause:\n%s", body)
+	}
+	// One line: the log is read by a human scanning for failures, and a stack-shaped
+	// blob defeats that.
+	if lines := strings.Count(strings.TrimSpace(body), "\n"); lines != 1 {
+		t.Fatalf("the record must be one appended line, got %d extra line(s):\n%s", lines, body)
+	}
+}
+
+// A log that cannot be written must not turn one failure into another.
+func TestRecordPatrolFailureToleratesAnUnwritableLog(t *testing.T) {
+	home := t.TempDir()
+	// reports exists as a FILE, so OpenFile on reports/patrol.log must fail.
+	if err := os.WriteFile(filepath.Join(home, "reports"), []byte("not a dir"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	recordPatrolFailure(home, fmt.Errorf("boom")) // must not panic
+}
