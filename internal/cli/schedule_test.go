@@ -402,52 +402,62 @@ func TestScheduleStatusNamesAStaleInstalledTimer(t *testing.T) {
 	}
 }
 
-// os.Executable reports the invoked path, which is the symlink when one was used. A
-// package manager points bin/<name> at a versioned directory and replaces that link on
-// upgrade, so a plist written with the link path dies silently at the next upgrade:
-// launchd keeps the label loaded and fails to exec it forever.
-func TestResolveBinaryPathFollowsASymlink(t *testing.T) {
+// A first attempt resolved symlinks, believing a link can go stale. Measured against a
+// real package manager the opposite is true: brew's target is
+// Caskroom/<name>/<version>/<binary>, and `brew upgrade` DELETES the old version
+// directory (confirmed on this machine: Caskroom/memory-collider/0.3.3 was gone after
+// the upgrade, and only 0.5.47 remained). Resolving writes a path guaranteed to vanish,
+// while the entry link /opt/homebrew/bin/<name> is repointed and survives.
+//
+// The property that actually matters: whatever is written must still exist after the
+// package manager replaces the version directory.
+func TestResolveBinaryPathKeepsTheStableEntryPoint(t *testing.T) {
 	root := t.TempDir()
-	cellar := filepath.Join(root, "Caskroom", "collider", "0.5.47")
-	if err := os.MkdirAll(cellar, 0o755); err != nil {
+	caskroom := filepath.Join(root, "Caskroom", "collider")
+	oldCellar := filepath.Join(caskroom, "0.3.3")
+	if err := os.MkdirAll(oldCellar, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	real := filepath.Join(cellar, "collider")
-	if err := os.WriteFile(real, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	oldBinary := filepath.Join(oldCellar, "collider")
+	if err := os.WriteFile(oldBinary, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatalf("write binary: %v", err)
 	}
 	link := filepath.Join(root, "bin", "collider")
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(oldBinary, link); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
 
-	got := resolveBinaryPath(link)
-	want, err := filepath.EvalSymlinks(real)
-	if err != nil {
-		t.Fatalf("EvalSymlinks: %v", err)
+	installed := resolveBinaryPath(link)
+
+	// Simulate the upgrade: the versioned directory is deleted and recreated, the entry
+	// link is repointed at the new cell.
+	if err := os.RemoveAll(oldCellar); err != nil {
+		t.Fatalf("remove cellar: %v", err)
 	}
-	if got == link {
-		t.Fatalf("a link path must not reach the plist: %q", got)
+	newCellar := filepath.Join(caskroom, "0.5.48")
+	if err := os.MkdirAll(newCellar, 0o755); err != nil {
+		t.Fatalf("mkdir new: %v", err)
 	}
-	if filepath.Clean(got) != filepath.Clean(want) {
-		t.Fatalf("resolveBinaryPath(%q) = %q, want the real file %q", link, got, want)
+	newBinary := filepath.Join(newCellar, "collider")
+	if err := os.WriteFile(newBinary, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatalf("write new binary: %v", err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatalf("unlink: %v", err)
+	}
+	if err := os.Symlink(newBinary, link); err != nil {
+		t.Fatalf("relink: %v", err)
 	}
 
-	// A plain file is left alone, still absolute.
-	plain := filepath.Join(root, "collider")
-	if err := os.WriteFile(plain, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatalf("write plain: %v", err)
+	if _, err := os.Stat(installed); err != nil {
+		t.Fatalf("the installed timer path must survive an upgrade, %q did not: %v", installed, err)
 	}
-	// /tmp is itself a symlink on macOS, so "unchanged" means "same file": resolve the
-	// expectation the same way the code does rather than comparing raw strings.
-	wantPlain, err := filepath.EvalSymlinks(plain)
-	if err != nil {
-		t.Fatalf("EvalSymlinks(plain): %v", err)
-	}
-	if got := resolveBinaryPath(plain); filepath.Clean(got) != filepath.Clean(wantPlain) {
-		t.Fatalf("resolveBinaryPath(%q) = %q, want the same file %q", plain, got, wantPlain)
+
+	// And it must be the invoked path, absolute — not the resolved target.
+	if filepath.Clean(installed) != filepath.Clean(link) {
+		t.Fatalf("resolveBinaryPath(%q) = %q; the entry link is what survives", link, installed)
 	}
 }
