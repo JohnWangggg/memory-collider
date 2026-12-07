@@ -7,6 +7,7 @@ package schedule
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -29,6 +30,79 @@ type Spec struct {
 	Hour int
 	// Extra are additional patrol arguments.
 	Extra []string
+}
+
+// ProgramArgsFromPlist pulls the argv out of a launchd plist's ProgramArguments
+// array. It exists so `schedule status` can compare what is installed against what
+// this release would write: an artifact outlives the binary that wrote it, and a flag
+// that no longer exists is invisible in a rendered dump.
+func ProgramArgsFromPlist(plist string) []string {
+	start := strings.Index(plist, "<key>ProgramArguments</key>")
+	if start < 0 {
+		return nil
+	}
+	arrayStart := strings.Index(plist[start:], "<array>")
+	arrayEnd := strings.Index(plist[start:], "</array>")
+	if arrayStart < 0 || arrayEnd < arrayStart {
+		return nil
+	}
+	body := plist[start+arrayStart : start+arrayEnd]
+	var args []string
+	for {
+		open := strings.Index(body, "<string>")
+		if open < 0 {
+			break
+		}
+		closeAt := strings.Index(body[open:], "</string>")
+		if closeAt < 0 {
+			break
+		}
+		args = append(args, body[open+len("<string>")+0:open+closeAt])
+		body = body[open+closeAt+len("</string>"):]
+	}
+	return args
+}
+
+// FlagValues maps a patrol argv's flags to their values. Positional args (the binary,
+// "patrol") are skipped: two installs legitimately differ in which path they run from,
+// and that is not the staleness this comparison is about.
+func FlagValues(args []string) map[string]string {
+	out := map[string]string{}
+	for i := 0; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "--") {
+			continue
+		}
+		name := args[i]
+		value := ""
+		if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+			value = args[i+1]
+			i++
+		}
+		out[name] = value
+	}
+	return out
+}
+
+// FlagDiff reports the flags an installed artifact carries that desired does not write,
+// and the ones desired writes that the artifact lacks. Both are staleness in one
+// direction or the other, and both are invisible in a dump of the raw artifact.
+func FlagDiff(desired, installed map[string]string) (extra, missing []string) {
+	for name, value := range installed {
+		if want, ok := desired[name]; !ok {
+			extra = append(extra, name+" "+value)
+			continue
+		} else if want != value {
+			extra = append(extra, fmt.Sprintf("%s %s (now %s)", name, value, want))
+		}
+	}
+	for name, value := range desired {
+		if _, ok := installed[name]; !ok {
+			missing = append(missing, name+" "+value)
+		}
+	}
+	sort.Strings(extra)
+	sort.Strings(missing)
+	return extra, missing
 }
 
 // ValidInterval reports whether interval is supported.

@@ -345,3 +345,59 @@ func TestScheduleRejectsATraceWindowThatCannotWork(t *testing.T) {
 		t.Fatalf("the default window must install: %v\n%s", err, errOut+out)
 	}
 }
+
+// `loaded: yes` was all status said about an artifact written by an older release. This
+// drives the real command against a temp user home and asserts the staleness is named,
+// along with what the stale flag does to the timer's actual cadence.
+func TestScheduleStatusNamesAStaleInstalledTimer(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd status is macOS-only")
+	}
+	home := setupHome(t)
+	userHome := t.TempDir()
+	originalHome := userHomeDir
+	userHomeDir = func() (string, error) { return userHome, nil }
+	t.Cleanup(func() { userHomeDir = originalHome })
+	originalRunner := schedulerRunner
+	schedulerRunner = func(string, ...string) (string, error) { return "loaded output", nil }
+	t.Cleanup(func() { schedulerRunner = originalRunner })
+
+	plistPath := schedule.PlistPath(userHome)
+	if err := os.MkdirAll(filepath.Dir(plistPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	stalePlist := schedule.Spec{
+		Binary: "/usr/local/bin/collider", Home: home, Days: 7, Interval: "daily", Hour: 9,
+		Extra: []string{"--throttle-hours", "144"},
+	}.Plist(schedule.LogPath(home))
+	if err := os.WriteFile(plistPath, []byte(stalePlist), 0o600); err != nil {
+		t.Fatalf("write plist: %v", err)
+	}
+
+	out, _, err := runCLI(t, "schedule", "status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	for _, want := range []string{"stale:", "--throttle-hours 144", "once every 6 days", "collider schedule install"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("status must report %q:\n%s", want, out)
+		}
+	}
+
+	// A plist this release would write must not be called stale.
+	fresh := schedule.Spec{Binary: "/usr/local/bin/collider", Home: home, Days: 7, Interval: "daily", Hour: 9}.
+		Plist(schedule.LogPath(home))
+	if err := os.WriteFile(plistPath, []byte(fresh), 0o600); err != nil {
+		t.Fatalf("rewrite plist: %v", err)
+	}
+	out, _, err = runCLI(t, "schedule", "status")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if strings.Contains(out, "stale:") {
+		t.Fatalf("a current artifact must not be called stale:\n%s", out)
+	}
+	if !strings.Contains(out, "carries only the flags this release writes") {
+		t.Fatalf("status should say the timer matches:\n%s", out)
+	}
+}
