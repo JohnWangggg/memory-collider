@@ -72,6 +72,24 @@ func newScheduleRemoveCmd() *cobra.Command {
 
 // buildSpec assembles the patrol the scheduler will run. The binary path is
 // resolved, never assumed: a scheduler has no PATH from this shell.
+// resolveBinaryPath turns an invoked path into the file a scheduler should run.
+//
+// os.Executable reports the path the process was invoked as, which is the symlink when
+// one was used — invoked through a link it reports the link, while EvalSymlinks reports
+// the target. A package manager points bin/<name> at a versioned directory and replaces
+// that link on upgrade, so a plist written with the link path dies silently at the next
+// upgrade: launchd keeps the label loaded and fails to exec it forever. The installed
+// timer must name the real file.
+func resolveBinaryPath(invoked string) string {
+	if resolved, err := filepath.Abs(invoked); err == nil {
+		invoked = resolved
+	}
+	if real, err := filepath.EvalSymlinks(invoked); err == nil {
+		return real
+	}
+	return invoked
+}
+
 func buildSpec(cmd *cobra.Command, home string) (schedule.Spec, error) {
 	interval, _ := cmd.Flags().GetString("interval")
 	if !schedule.ValidInterval(interval) {
@@ -93,10 +111,7 @@ func buildSpec(cmd *cobra.Command, home string) (schedule.Spec, error) {
 	if err != nil {
 		return schedule.Spec{}, withCode(2, "cannot resolve this binary's path: %v", err)
 	}
-	if resolved, err := filepath.Abs(binary); err == nil {
-		binary = resolved
-	}
-	return schedule.Spec{Binary: binary, Home: home, Days: days, Interval: interval, Hour: hour}, nil
+	return schedule.Spec{Binary: resolveBinaryPath(binary), Home: home, Days: days, Interval: interval, Hour: hour}, nil
 }
 
 func runScheduleInstall(cmd *cobra.Command, _ []string) error {

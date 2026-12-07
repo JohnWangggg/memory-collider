@@ -401,3 +401,53 @@ func TestScheduleStatusNamesAStaleInstalledTimer(t *testing.T) {
 		t.Fatalf("status should say the timer matches:\n%s", out)
 	}
 }
+
+// os.Executable reports the invoked path, which is the symlink when one was used. A
+// package manager points bin/<name> at a versioned directory and replaces that link on
+// upgrade, so a plist written with the link path dies silently at the next upgrade:
+// launchd keeps the label loaded and fails to exec it forever.
+func TestResolveBinaryPathFollowsASymlink(t *testing.T) {
+	root := t.TempDir()
+	cellar := filepath.Join(root, "Caskroom", "collider", "0.5.47")
+	if err := os.MkdirAll(cellar, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	real := filepath.Join(cellar, "collider")
+	if err := os.WriteFile(real, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatalf("write binary: %v", err)
+	}
+	link := filepath.Join(root, "bin", "collider")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+
+	got := resolveBinaryPath(link)
+	want, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	if got == link {
+		t.Fatalf("a link path must not reach the plist: %q", got)
+	}
+	if filepath.Clean(got) != filepath.Clean(want) {
+		t.Fatalf("resolveBinaryPath(%q) = %q, want the real file %q", link, got, want)
+	}
+
+	// A plain file is left alone, still absolute.
+	plain := filepath.Join(root, "collider")
+	if err := os.WriteFile(plain, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatalf("write plain: %v", err)
+	}
+	// /tmp is itself a symlink on macOS, so "unchanged" means "same file": resolve the
+	// expectation the same way the code does rather than comparing raw strings.
+	wantPlain, err := filepath.EvalSymlinks(plain)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(plain): %v", err)
+	}
+	if got := resolveBinaryPath(plain); filepath.Clean(got) != filepath.Clean(wantPlain) {
+		t.Fatalf("resolveBinaryPath(%q) = %q, want the same file %q", plain, got, wantPlain)
+	}
+}
