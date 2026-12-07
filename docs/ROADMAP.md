@@ -477,7 +477,7 @@ runs every weekly at 09:00, log: …
 `schedule install` and the task-scheduler path, with a test that fails on the doubled
 adverb. ✅ shipped 0.5.47
 
-## P1 — the timer recorded the symlink, not the binary  ⏳ open
+## P1 — the timer recorded the symlink, not the binary  ✅ shipped 0.5.48
 
 `os.Executable` reports the path the process was **invoked as**, not the file — measured
 through a link it printed the link while `EvalSymlinks` printed the target. A package
