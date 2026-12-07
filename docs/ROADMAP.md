@@ -488,7 +488,7 @@ upgrade: launchd keeps the label loaded and fails to exec it forever.
 **Acceptance.** the installed timer names the resolved file; a plain path is left alone;
 a test asserts both, and fails when the resolution is removed. ✅ shipped 0.5.48
 
-## P0 — 0.5.48's symlink fix was itself the bug  ⏳ open
+## P0 — 0.5.48's symlink fix was itself the bug  ✅ shipped 0.5.49
 
 Shipped in 0.5.48 on the theory that a symlinked entry point can go stale. Measured
 against the package manager it was written for, the opposite holds:
