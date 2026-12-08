@@ -579,6 +579,31 @@ had not bitten yet; it is the same shape as the pinned binary and the silent led
 they are missing from, and a fully timed ledger still warns about nothing.
 ✅ shipped 0.5.51
 
+## P1 — doctor passed an install that enforcement had blocked  ⏳ open
+
+Tested `team pull` end to end against a real git repository. Pull, drift detection and
+`team status` all work, and `sync` is correctly refused while drifted. But the diagnosis
+disagreed with the machine:
+
+```
+$ collider team status                 → drift: 1 difference(s)
+$ collider sync                        → exit 2
+$ collider collide --days 1            → exit 1
+$ collider doctor                      → exit 0, team row = WARN
+```
+
+With `enforce: true`, a drifted upstream list stops every command that reads the upstream
+set. `checkTeamManifest` already distinguishes "no manifest" (warn) from "manifest
+unreadable" (fail) on exactly this reasoning — that a corrupt pinned manifest is a state
+an enforced team cannot start from. Drift is the same kind of state and was the one left
+as a warning, so `doctor` exited 0 on an install that could do nothing.
+
+**Acceptance.**
+- enforcement on + drift → `fail`, naming `collider team pull`
+- enforcement off + same drift → `warn`, and `sync` is not blocked
+- the test asserts the cause first (sync really is refused), then the severity
+- ✅ shipped 0.5.52
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never

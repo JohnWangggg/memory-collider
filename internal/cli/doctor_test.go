@@ -433,3 +433,102 @@ func TestDoctorSeesASymlinkedSkillNotJustASymlinkedDirectory(t *testing.T) {
 		t.Fatalf("doctor reported the target as usable while a compile skips its per-skill link: %+v", checkTargets(cfg, home))
 	}
 }
+
+// With enforcement on, a drifted upstream list is not a warning: sync, collide and
+// everything else that reads the upstream set refuse to run. Reporting it as a warn let
+// `doctor` exit 0 on an install that was entirely blocked — the diagnosis saying "fine,
+// mostly" about the one state it exists to explain.
+func TestDoctorFailsTheTeamRowWhenEnforcementBlocksTheInstall(t *testing.T) {
+	home := setupHome(t)
+	repo := teamRepo(t, `version: "1"
+upstreams:
+  - name: demo-skills
+    type: git
+    url: https://example.invalid/demo.git
+    ref: main
+`)
+	if _, _, err := runCLI(t, "--home", home, "team", "pull", "--repo", repo); err != nil {
+		t.Fatalf("team pull: %v", err)
+	}
+
+	// The pulled state is clean.
+	out, _, _ := runCLI(t, "--home", home, "doctor")
+	teamLine := findCheckLine(out, "team")
+	if !strings.Contains(teamLine, " OK ") || !strings.Contains(teamLine, "no drift") {
+		t.Fatalf("a clean team must be OK, got %q", teamLine)
+	}
+
+	// Add an upstream the manifest does not have: enforcement now blocks the install.
+	path := filepath.Join(home, "config.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(raw), "  - name: demo-skills",
+		"  - name: rogue-upstream\n    type: git\n    url: https://example.invalid/rogue.git\n    ref: main\n  - name: demo-skills", 1)), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	// The cause first: the install really is blocked.
+	if _, _, err := runCLI(t, "--home", home, "sync"); err == nil {
+		t.Fatalf("the fixture must block sync; it did not")
+	}
+
+	out, _, _ = runCLI(t, "--home", home, "doctor")
+	teamLine = findCheckLine(out, "team")
+	if !strings.Contains(teamLine, " FAIL ") {
+		t.Fatalf("a drifted enforced team must be a fail, got %q", teamLine)
+	}
+	if !strings.Contains(teamLine, "collider team pull") {
+		t.Fatalf("the row must carry the fix, got %q", teamLine)
+	}
+}
+
+// Enforcement off leaves the same drift a warning: nothing is blocked.
+func TestDoctorOnlyWarnsTheTeamRowWhenEnforcementIsOff(t *testing.T) {
+	home := setupHome(t)
+	repo := teamRepo(t, `version: "1"
+upstreams:
+  - name: demo-skills
+    type: git
+    url: https://example.invalid/demo.git
+    ref: main
+`)
+	if _, _, err := runCLI(t, "--home", home, "team", "pull", "--repo", repo); err != nil {
+		t.Fatalf("team pull: %v", err)
+	}
+	path := filepath.Join(home, "config.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	edited := strings.Replace(string(raw), "enforce: true", "enforce: false", 1)
+	edited = strings.Replace(edited, "  - name: demo-skills",
+		"  - name: rogue-upstream\n    type: git\n    url: https://example.invalid/rogue.git\n    ref: main\n  - name: demo-skills", 1)
+	if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	// Nothing is blocked now: sync may fail for its own reasons (no network, an
+	// unreachable upstream), but it must not fail with the enforcement message. The
+	// severity claim only needs that distinction, not a working network.
+	if _, errOut, err := runCLI(t, "--home", home, "sync"); err != nil &&
+		strings.Contains(errOut+err.Error(), "team enforcement") {
+		t.Fatalf("enforcement off must not block sync: %v\n%s", err, errOut)
+	}
+	out, _, _ := runCLI(t, "--home", home, "doctor")
+	teamLine := findCheckLine(out, "team")
+	if !strings.Contains(teamLine, " WARN ") {
+		t.Fatalf("unenforced drift must stay a warn, got %q", teamLine)
+	}
+}
+
+// findCheckLine returns the doctor row for one check name.
+func findCheckLine(out, name string) string {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, " "+name+" ") {
+			return line
+		}
+	}
+	return ""
+}
