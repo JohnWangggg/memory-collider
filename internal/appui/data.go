@@ -189,6 +189,7 @@ func LoadSnapshot(home string) *Snapshot {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 1<<20), 1<<20)
 		skippedLines := 0
+		untimedVerdicts := 0
 		for sc.Scan() {
 			var v VerdictRow
 			if json.Unmarshal(sc.Bytes(), &v) != nil {
@@ -205,7 +206,15 @@ func LoadSnapshot(home string) *Snapshot {
 				c[2]++
 			}
 			counts[v.RuleHash] = c
-			if ts, err := time.Parse(time.RFC3339, v.TS); err == nil {
+			// A row whose timestamp does not parse still counts toward the per-rule
+			// totals and the log, but it cannot be placed on a day or attributed to a
+			// skill signal. Left silent, the trend chart and the skill table would
+			// quietly under-report while the log above them showed every row — two
+			// counts of the same ledger that disagree, with nothing saying why.
+			ts, tsErr := time.Parse(time.RFC3339, v.TS)
+			if tsErr != nil {
+				untimedVerdicts++
+			} else {
 				day := ts.UTC().Format("2006-01-02")
 				point := trendByDay[day]
 				if point == nil {
@@ -233,6 +242,9 @@ func LoadSnapshot(home string) *Snapshot {
 		}
 		if skippedLines > 0 {
 			s.Warnings = append(s.Warnings, fmt.Sprintf("audit_verdicts.jsonl: %d line(s) could not be read and were skipped", skippedLines))
+		}
+		if untimedVerdicts > 0 {
+			s.Warnings = append(s.Warnings, fmt.Sprintf("audit_verdicts.jsonl: %d row(s) have no readable timestamp and are missing from the trend and skill tables", untimedVerdicts))
 		}
 	}
 	// Ledger is append-only chronological; the view wants newest first.

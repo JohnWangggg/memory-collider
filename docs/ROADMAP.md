@@ -530,6 +530,55 @@ a system that reports "nothing" for "unreadable".
 - an unwritable log does not turn one failure into another
 - ✅ shipped 0.5.50
 
+## P1 — a description rewrite can change a skill's subject, and five measures failed to catch it  ⛔ abandoned
+
+A real stage-2 patch rewrote `user-preferences`' description — a global skill carrying
+**thirteen** unrelated cross-project rules — to describe only the "organize a progress
+update" rule. Every existing checker passed: trigger matching matched the evidence,
+`frontmatterProblem` only demanded a non-empty description, and the other twelve rules
+silently stopped being announced to anything that routes on it.
+
+Five measures were built and tested against **all five legitimate `trigger_mismatch`
+golden cases plus the real offender**. Every one failed to separate them:
+
+| measure | legitimate cases | the offender | verdict |
+|---|---|---|---|
+| term survival ≥ 50% | 37.5% – 44.4% | 41% | the offender sits *inside* the legal band |
+| lost terms anchored in the body | 1 anchored | 1 anchored | indistinguishable |
+| new description's rule coverage | 25% – 100% | 15.4% | too close; any floor is a coin flip |
+| coverage delta (new − old) | +0% – +40% | +15.4% | offender is inside the band |
+| mean rule-pair Jaccard (cohesion) | 0.000 – 0.036 | 0.0034 | `pos_11` scores 0.0 and is legitimate |
+
+**Why they all failed.** The five legitimate fixes share one shape — the old description
+is *too narrow* (`Use only when cutting scheduled bi-weekly minor releases.`) and the fix
+*widens* it. Widening necessarily discards the narrow qualifier, so a legitimate fix
+loses **more** of the old wording (37.5%) than the offender does (41%). The distinguishing
+fact is the *direction* of the scope change, which term statistics cannot see. Matching on
+`Use only for/when` would separate them today, but that is fitting this assessor's
+phrasing, not a rule: a model that writes "applies solely to Python tracebacks" defeats it.
+
+**Conclusion.** This needs semantic judgement of whether a description's scope still
+covers the body's rule set. Token statistics cannot supply it. Not shipped — a checker
+that half-works is worse than none, because it makes people believe the class is guarded.
+The offending patch was never applied.
+
+**What to do instead, if this returns.** Ask the stage-2 model, in the same call, to
+restate which body rules its new description still announces, and refuse when the answer
+omits rules that exist. That is a comprehension question with a verifiable answer, not a
+similarity threshold.
+
+## P2 — an unplaceable verdict row vanished from two of the three views  ⏳ open
+
+`audit_verdicts.jsonl` is read once and counted three ways. A row whose `ts` does not
+parse reached the per-rule totals and the log, but not the trend chart or the skill
+table — the two places a reader actually looks. The same ledger counted twice, the counts
+disagreeing, and nothing saying why. The install's current 1385 rows all parse, so this
+had not bitten yet; it is the same shape as the pinned binary and the silent ledger skip.
+
+**Acceptance.** unplaceable rows are counted, named in `Snapshot.Warnings` with the views
+they are missing from, and a fully timed ledger still warns about nothing.
+✅ shipped 0.5.51
+
 ## How a loop turn works
 
 1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
