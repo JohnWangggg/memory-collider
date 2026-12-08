@@ -567,7 +567,7 @@ restate which body rules its new description still announces, and refuse when th
 omits rules that exist. That is a comprehension question with a verifiable answer, not a
 similarity threshold.
 
-## P2 — an unplaceable verdict row vanished from two of the three views  ⏳ open
+## P2 — an unplaceable verdict row vanished from two of the three views  ✅ shipped 0.5.51
 
 `audit_verdicts.jsonl` is read once and counted three ways. A row whose `ts` does not
 parse reached the per-rule totals and the log, but not the trend chart or the skill
