@@ -194,3 +194,55 @@ func TestSnapshotNamesLedgersItCouldNotRead(t *testing.T) {
 		t.Fatalf("a fresh home must not warn: %v", warnings)
 	}
 }
+
+// A row whose timestamp does not parse still counts in the per-rule totals and appears
+// in the log, but cannot be placed on a day or attributed to a skill. Before this it
+// vanished from the trend chart and the skill table silently: two counts of the same
+// ledger disagreeing, with nothing saying why.
+func TestATimestampThatDoesNotParseIsReported(t *testing.T) {
+	home := t.TempDir()
+	state := filepath.Join(home, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	rows := strings.Join([]string{
+		`{"ts":"2026-12-01T00:00:00Z","skill":"demo","rule_hash":"h1","verdict":"violated"}`,
+		`{"ts":"not-a-time","skill":"demo","rule_hash":"h2","verdict":"compliant"}`,
+		`{"skill":"demo","rule_hash":"h3","verdict":"unobserved"}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(state, "audit_verdicts.jsonl"), []byte(rows), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	snapshot := LoadSnapshot(home)
+
+	// The cause first: every row is still in the log, and only the timed one reached
+	// the trend. Without this the warning below could be right for the wrong reason.
+	if len(snapshot.Verdicts) != 3 {
+		t.Fatalf("all three rows belong in the log, got %d", len(snapshot.Verdicts))
+	}
+	if len(snapshot.Trend) != 1 || snapshot.Trend[0].Day != "2026-12-01" {
+		t.Fatalf("only the timed row can be placed on a day: %+v", snapshot.Trend)
+	}
+
+	joined := strings.Join(snapshot.Warnings, "\n")
+	if !strings.Contains(joined, "2 row(s) have no readable timestamp") {
+		t.Fatalf("the two unplaceable rows must be reported:\n%s", joined)
+	}
+	if !strings.Contains(joined, "trend and skill tables") {
+		t.Fatalf("the warning must say where the rows are missing from:\n%s", joined)
+	}
+
+	// A fully timed ledger says nothing.
+	clean := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(clean, "state"), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(clean, "state", "audit_verdicts.jsonl"),
+		[]byte(`{"ts":"2026-12-01T00:00:00Z","skill":"demo","rule_hash":"h1","verdict":"violated"}`+"\n"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if w := LoadSnapshot(clean).Warnings; len(w) != 0 {
+		t.Fatalf("a clean ledger must not warn: %v", w)
+	}
+}
