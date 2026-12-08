@@ -579,7 +579,7 @@ had not bitten yet; it is the same shape as the pinned binary and the silent led
 they are missing from, and a fully timed ledger still warns about nothing.
 ✅ shipped 0.5.51
 
-## P1 — doctor passed an install that enforcement had blocked  ⏳ open
+## P1 — doctor passed an install that enforcement had blocked  ✅ shipped 0.5.52
 
 Tested `team pull` end to end against a real git repository. Pull, drift detection and
 `team status` all work, and `sync` is correctly refused while drifted. But the diagnosis
