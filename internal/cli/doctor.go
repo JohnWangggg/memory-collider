@@ -366,7 +366,17 @@ func checkTeamManifest(cfg *config.Config, home string) []checkResult {
 	detail := fmt.Sprintf("%s @ %s, %d upstream(s), enforce %s",
 		manifest.Name, shortCommit(cfg.Team.Commit), len(manifest.Upstreams), enforcementWord(cfg.Team))
 	if len(drift) > 0 {
-		return []checkResult{{"team", "warn", fmt.Sprintf("%s; %d upstream difference(s), run `collider team pull`", detail, len(drift))}}
+		// Severity follows what the install can actually do. With enforcement on, a
+		// drifted list is not a warning: sync, collide and everything that reads the
+		// upstream set refuse to run (measured: sync exits 2, collide exits 1), so the
+		// machine cannot do its job until this is resolved. Reporting it as a warn let
+		// `doctor` exit 0 on an install that was entirely blocked — the diagnosis
+		// saying "fine, mostly" about the one state it exists to explain.
+		severity := "warn"
+		if cfg.Team != nil && cfg.Team.Enforce {
+			severity = "fail"
+		}
+		return []checkResult{{"team", severity, fmt.Sprintf("%s; %d upstream difference(s), run `collider team pull`", detail, len(drift))}}
 	}
 	return []checkResult{{"team", "ok", detail + ", no drift"}}
 }

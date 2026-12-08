@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `doctor` 不再对「被 enforcement 完全卡住」的安装报通过。实测 `team pull` 全流程（真实 git 仓库）：拉取、drift 检测、`team status` 都正常，drift 时 `sync` 被正确拒绝（退出 2）、`collide` 也跑不了（退出 1）——但 `doctor` 的 team 行只是 **WARN**、整体退出 **0**。`checkTeamManifest` 本来就按「enforce 团队无法启动的状态」把「清单损坏」判为 fail、把「清单缺失」判为 warn，唯独 drift 留成了警告，于是诊断对一个什么都干不了的安装说了「还好」。现在 enforcement 开启时 drift 为 fail 并点名 `collider team pull`；enforcement 关闭时同样 drift 仍是 warn，因为那时确实没被拦。
+
 ## 0.5.51
 
 - 原生窗口里，时间戳无法解析的裁决行不再**无声地**从两个视图消失。`audit_verdicts.jsonl` 读一遍、算三处：这类行会计入每规则总数和日志，却进不了趋势图和技能表——读者真正会看的那两处。同一本账算出两个数，差在哪没人说。本机现有 1385 行全部可解析，所以还没咬到；但这与「把二进制固定住」「静默跳过账本行」是同一形状。现在会被计数并写进 `Snapshot.Warnings`，点名它缺席哪两个视图。
