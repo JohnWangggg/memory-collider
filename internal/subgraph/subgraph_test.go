@@ -1,11 +1,15 @@
 package subgraph
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/upstream"
@@ -164,5 +168,50 @@ Always use npm install and package-lock for JavaScript workspace dependencies.
 	}
 	if len(report.LocalConflicts) != 1 || report.LocalConflicts[0].PeerSkill != "package-manager-npm" {
 		t.Fatalf("expected 1 local conflict (package-manager-npm), got %+v", report.LocalConflicts)
+	}
+}
+
+type stubDiffStage struct {
+	calls int
+	reply string
+}
+
+func (s *stubDiffStage) Call(_ context.Context, _, _, _ string) (json.RawMessage, error) {
+	s.calls++
+	return json.RawMessage(s.reply), nil
+}
+
+func TestDiffWithStageCrossLingualAndPrivacyFailClosed(t *testing.T) {
+	peerDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(peerDir, "procedures"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(peerDir, "index.md"), []byte("---\nname: peer\ntype: index\n---\n# Peer\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(peerDir, "procedures", "atomic-config-writes.md"), []byte("---\nname: atomic-config-writes\ntype: procedure\nstatus: active\ndescription: Atomic writes\n---\nAlways stage config writes via temp file and rename.\n"), 0o600)
+
+	// Chinese local crystal expressing the same principle as the English peer skill.
+	zhSnap := mem.GraphSnapshot{
+		SpaceID:  "engineering",
+		Crystals: []mem.Crystal{{ID: "cr-zh", Title: "原子写配置", Body: "写配置文件先落临时文件再原子重命名，避免中断损坏。"}},
+	}
+
+	// 1. Privacy fail-closed: privacy space + remote => ErrPrivacy, 0 LLM calls.
+	stage := &stubDiffStage{reply: `{}`}
+	_, err := DiffWithStage(context.Background(), peerDir, zhSnap, nil, stage, SemanticDiffOptions{
+		PrivacySpaces: []string{"engineering"},
+		Remote:        true,
+	})
+	if !errors.Is(err, llm.ErrPrivacy) || stage.calls != 0 {
+		t.Fatalf("expected privacy fail-closed with 0 calls, got err=%v calls=%d", err, stage.calls)
+	}
+
+	// 2. Cross-lingual semantic alignment identifies Chinese crystal as already_covered.
+	stage.reply = `{"items":[{"peer_skill":"atomic-config-writes","category":"already_covered","matched_local":"原子写配置","rationale":"Chinese local crystal covers atomic temp-file rename."}]}`
+	rep, err := DiffWithStage(context.Background(), peerDir, zhSnap, nil, stage, SemanticDiffOptions{})
+	if err != nil {
+		t.Fatalf("DiffWithStage: %v", err)
+	}
+	if len(rep.AlreadyCovered) != 1 || rep.AlreadyCovered[0].MatchedLocal != "原子写配置" {
+		t.Fatalf("expected cross-lingual already_covered match, got %+v", rep)
 	}
 }

@@ -1,6 +1,8 @@
 package subgraph
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -8,7 +10,9 @@ import (
 	"unicode"
 
 	"github.com/johnwangggg/memory-collider/internal/config"
+	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
+	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/upstream"
 )
@@ -155,6 +159,175 @@ func Diff(bundleDir string, snap mem.GraphSnapshot, localSkills []skill.Skill) (
 	}
 
 	return report, nil
+}
+
+// SemanticDiffOptions configures safety gates for LLM-assisted cross-lingual
+// semantic alignment during `collider subgraph diff --semantic`.
+type SemanticDiffOptions struct {
+	PrivacySpaces   []string
+	Remote          bool
+	RedactionEngine *redact.Engine
+}
+
+const semanticDiffSystemPrompt = `You are Memory Collider's Cross-Lingual Subgraph Diff Analyst.
+
+Compare each peer OKF skill against the user's local knowledge graph (communities and crystals) and canonical skills, including across Chinese and English.
+
+Classify EVERY peer skill into exactly one category:
+- "already_covered": the local graph or canonical skills already practice the same engineering principle (even if written in a different language such as Chinese vs English).
+- "local_environment_conflict": the peer skill directly contradicts a local rule, tool policy, or environment constraint.
+- "missing_high_value_procedure": a genuine complementary engineering procedure not yet covered locally.
+
+Return ONLY a single JSON object (no prose outside JSON):
+{
+  "items": [
+    {
+      "peer_skill": "exact-peer-skill-name",
+      "category": "already_covered | local_environment_conflict | missing_high_value_procedure",
+      "matched_local": "name or title of matched local skill/crystal (if any)",
+      "conflict_detail": "concrete conflict explanation (only for local_environment_conflict)",
+      "rationale": "concise evidence-backed explanation"
+    }
+  ]
+}`
+
+// DiffWithStage runs static security scanning on the peer OKF bundle, enforces
+// fail-closed privacy and L1/L2 redaction, and uses stage for cross-lingual
+// (e.g. Chinese <-> English) semantic alignment. When stage is nil, it falls
+// back to the deterministic zero-cost Diff.
+func DiffWithStage(ctx context.Context, bundleDir string, snap mem.GraphSnapshot, localSkills []skill.Skill, stage llm.Stage, opts SemanticDiffOptions) (DiffReport, error) {
+	baseReport, err := Diff(bundleDir, snap, localSkills)
+	if err != nil || stage == nil || baseReport.PeerSkillsClean == 0 {
+		return baseReport, err
+	}
+
+	// Fail-closed privacy gate before any LLM call (never discard allowed).
+	safeSnap, allowed := mem.SendableGraphSnapshot(snap, opts.PrivacySpaces, opts.Remote)
+	if !allowed {
+		return DiffReport{}, fmt.Errorf("%w: space %q is configured as a privacy space and cannot be sent to a remote gateway", llm.ErrPrivacy, snap.SpaceID)
+	}
+
+	var redactStats redact.Stats
+	if opts.RedactionEngine != nil {
+		safeSnap = mem.RedactGraphSnapshot(opts.RedactionEngine, safeSnap, &redactStats)
+	}
+
+	// Reload clean peer skills (already scanned above, quarantine list preserved).
+	peerSkills, _, err := upstream.LoadOKF(bundleDir, nil)
+	if err != nil {
+		return baseReport, nil
+	}
+	quarantinedSet := map[string]bool{}
+	for _, q := range baseReport.Quarantined {
+		quarantinedSet[q] = true
+	}
+	type peerEntry struct {
+		Name string `json:"name"`
+		Body string `json:"body"`
+	}
+	var cleanPeers []peerEntry
+	cleanNames := map[string]bool{}
+	for _, ps := range peerSkills {
+		if quarantinedSet[ps.Name] {
+			continue
+		}
+		cleanPeers = append(cleanPeers, peerEntry{Name: ps.Name, Body: ps.Content[upstream.SkillFileName]})
+		cleanNames[ps.Name] = true
+	}
+
+	type localEntry struct {
+		Name string `json:"name"`
+		Body string `json:"body"`
+	}
+	var redactedLocals []localEntry
+	for _, sk := range localSkills {
+		body := sk.Body
+		if opts.RedactionEngine != nil {
+			masked, st := opts.RedactionEngine.Redact(body)
+			body = masked
+			redactStats.Add(st)
+		}
+		redactedLocals = append(redactedLocals, localEntry{Name: sk.Name, Body: body})
+	}
+
+	payloadBytes, err := json.Marshal(map[string]any{
+		"peer_skills":  cleanPeers,
+		"communities":  safeSnap.Communities,
+		"crystals":     safeSnap.Crystals,
+		"local_skills": redactedLocals,
+	})
+	if err != nil {
+		return baseReport, nil
+	}
+
+	raw, err := stage.Call(ctx, semanticDiffSystemPrompt, string(payloadBytes), safeSnap.SpaceID)
+	if err != nil {
+		return DiffReport{}, err
+	}
+	cleaned := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(cleaned, "```") {
+		if idx := strings.IndexByte(cleaned, '\n'); idx >= 0 {
+			cleaned = cleaned[idx+1:]
+		}
+		cleaned = strings.TrimSuffix(strings.TrimSpace(cleaned), "```")
+		cleaned = strings.TrimSpace(cleaned)
+	}
+	var parsed struct {
+		Items []DiffItem `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &parsed); err != nil {
+		return baseReport, nil
+	}
+
+	// Build deterministic fallback index for any peer skill omitted by the model.
+	fallbackByPeer := map[string]DiffItem{}
+	for _, it := range baseReport.MissingProcedures {
+		fallbackByPeer[it.PeerSkill] = it
+	}
+	for _, it := range baseReport.AlreadyCovered {
+		fallbackByPeer[it.PeerSkill] = it
+	}
+	for _, it := range baseReport.LocalConflicts {
+		fallbackByPeer[it.PeerSkill] = it
+	}
+
+	out := DiffReport{
+		BundleDir:         baseReport.BundleDir,
+		PeerSkillsScanned: baseReport.PeerSkillsScanned,
+		PeerSkillsClean:   baseReport.PeerSkillsClean,
+		Quarantined:       baseReport.Quarantined,
+		SecurityAlerts:    baseReport.SecurityAlerts,
+		MissingProcedures: []DiffItem{},
+		AlreadyCovered:    []DiffItem{},
+		LocalConflicts:    []DiffItem{},
+	}
+	classified := map[string]bool{}
+	appendItem := func(it DiffItem) {
+		switch it.Category {
+		case DiffAlreadyCovered:
+			out.AlreadyCovered = append(out.AlreadyCovered, it)
+		case DiffLocalConflict:
+			out.LocalConflicts = append(out.LocalConflicts, it)
+		default:
+			it.Category = DiffMissingProcedure
+			out.MissingProcedures = append(out.MissingProcedures, it)
+		}
+	}
+	for _, it := range parsed.Items {
+		if !cleanNames[it.PeerSkill] || classified[it.PeerSkill] {
+			continue
+		}
+		classified[it.PeerSkill] = true
+		appendItem(it)
+	}
+	for name := range cleanNames {
+		if !classified[name] {
+			if fb, ok := fallbackByPeer[name]; ok {
+				appendItem(fb)
+			}
+		}
+	}
+	return out, nil
 }
 
 // FormatDiffMarkdown renders a human-readable Markdown summary of a subgraph diff.

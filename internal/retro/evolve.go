@@ -1,11 +1,14 @@
 package retro
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode"
 
 	"github.com/johnwangggg/memory-collider/internal/collide"
+	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
 	"github.com/johnwangggg/memory-collider/internal/patch"
 )
@@ -29,53 +32,87 @@ type sectionBullet struct {
 	norm    string
 }
 
-// ComputeThreeWayUpgrades closes the Git-style cognitive merge loop:
+const evolveSemanticPrompt = `You are Memory Collider's Cross-Lingual Practice Matcher.
+
+Given a list of candidate upstream engineering rules and the user's local knowledge graph (communities, crystals) and recent sessions (which may be in Chinese, English, or mixed), determine which candidate rules are ALREADY consistently practiced locally.
+
+Return ONLY a single JSON object (no prose outside JSON):
+{
+  "already_practiced_ids": ["r1"]
+}`
+
+// ComputeThreeWayUpgrades runs deterministic lexical matching (zero-cost).
+func ComputeThreeWayUpgrades(tracked []TrackedSkill, snap mem.GraphSnapshot, sessions []SessionSummary) []collide.Accepted {
+	return ComputeThreeWayUpgradesWithStage(context.Background(), tracked, snap, sessions, nil)
+}
+
+// ComputeThreeWayUpgradesWithStage closes the Git-style cognitive merge loop:
 //
 //	(Base + Upstream diff) × (Local Override + Preserve Zones) × (Graph Crystals + Real Sessions)
 //
-// For every tracked skill where UpstreamBody adds concrete rules over Base:
-//   - Checks local GraphSnapshot (communities/crystals) and Sessions (including
-//     smooth, zero-error ones). If the user already practices the new check, it
-//     produces zero spurious churn.
-//   - Otherwise builds preserve-zone-safe patch.Ops, verifies them through
-//     patch.Apply (guaranteeing all preserve zones and Local Overrides stay
-//     byte-intact), and emits a collide.Accepted proposal that flows directly
-//     into `collider apply` and `collider rollback`.
-func ComputeThreeWayUpgrades(tracked []TrackedSkill, snap mem.GraphSnapshot, sessions []SessionSummary) []collide.Accepted {
+// When stage is non-nil, candidate upstream rules that pass fast lexical checks
+// are also checked semantically against the (already redacted) local graph and
+// sessions so Chinese <-> English equivalence suppresses spurious churn.
+func ComputeThreeWayUpgradesWithStage(ctx context.Context, tracked []TrackedSkill, snap mem.GraphSnapshot, sessions []SessionSummary, stage llm.Stage) []collide.Accepted {
 	if len(tracked) == 0 {
 		return nil
 	}
 	practiceDocs := buildPracticeDocs(snap, sessions)
 
-	var proposals []collide.Accepted
-	for _, sk := range tracked {
+	// Collect candidate upstream deltas per skill after fast lexical filtering.
+	type pendingDelta struct {
+		id     string
+		bullet sectionBullet
+	}
+	skillDeltas := make([][]pendingDelta, len(tracked))
+	var allCandidates []map[string]string
+	seq := 0
+	for i, sk := range tracked {
 		if strings.TrimSpace(sk.Base) == "" || strings.TrimSpace(sk.UpstreamBody) == "" || strings.TrimSpace(sk.Local) == "" {
 			continue
 		}
 		if sk.Base == sk.UpstreamBody {
 			continue
 		}
-
-		baseBullets := extractSectionBullets(sk.Base)
-		localBullets := extractSectionBullets(sk.Local)
-		upstreamBullets := extractSectionBullets(sk.UpstreamBody)
-
-		baseSet := bulletSet(baseBullets)
-		localSet := bulletSet(localBullets)
-		localSections := sectionNames(sk.Local)
-
-		var ops []patch.Op
-		var adoptedRules []string
-		for _, ub := range upstreamBullets {
+		baseSet := bulletSet(extractSectionBullets(sk.Base))
+		localSet := bulletSet(extractSectionBullets(sk.Local))
+		for _, ub := range extractSectionBullets(sk.UpstreamBody) {
 			if baseSet[ub.norm] || localSet[ub.norm] {
 				continue
 			}
-			// Negative control: if local graph crystals or recent sessions already
-			// practice this upstream check, do not generate spurious churn.
 			if alreadyPracticedLocally(ub.line, practiceDocs) {
 				continue
 			}
+			seq++
+			id := fmt.Sprintf("r%d", seq)
+			skillDeltas[i] = append(skillDeltas[i], pendingDelta{id: id, bullet: ub})
+			allCandidates = append(allCandidates, map[string]string{
+				"id":    id,
+				"skill": sk.Name,
+				"rule":  ub.line,
+			})
+		}
+	}
 
+	semanticallyPracticed := map[string]bool{}
+	if stage != nil && len(allCandidates) > 0 && (len(snap.Communities) > 0 || len(snap.Crystals) > 0 || len(sessions) > 0) {
+		semanticallyPracticed = matchPracticedSemantically(ctx, stage, snap, sessions, allCandidates)
+	}
+
+	var proposals []collide.Accepted
+	for i, sk := range tracked {
+		deltas := skillDeltas[i]
+		if len(deltas) == 0 {
+			continue
+		}
+		localSections := sectionNames(sk.Local)
+		var ops []patch.Op
+		var adoptedRules []string
+		for _, d := range deltas {
+			if semanticallyPracticed[d.id] {
+				continue
+			}
+			ub := d.bullet
 			if ub.section != "" && localSections[strings.ToLower(ub.section)] {
 				ops = append(ops, patch.Op{
 					Op:             "append_to_section",
@@ -83,8 +120,6 @@ func ComputeThreeWayUpgrades(tracked []TrackedSkill, snap mem.GraphSnapshot, ses
 					Content:        ub.line,
 				})
 			} else if len(localSections) > 0 {
-				// Append a new section before any Local Overrides / preserve tail,
-				// anchored after the first non-override section heading.
 				anchor := firstSafeHeading(sk.Local)
 				heading := ub.section
 				if heading == "" {
@@ -161,6 +196,41 @@ func ComputeThreeWayUpgrades(tracked []TrackedSkill, snap mem.GraphSnapshot, ses
 		})
 	}
 	return proposals
+}
+
+func matchPracticedSemantically(ctx context.Context, stage llm.Stage, snap mem.GraphSnapshot, sessions []SessionSummary, candidates []map[string]string) map[string]bool {
+	payload, err := json.Marshal(map[string]any{
+		"candidates":  candidates,
+		"communities": snap.Communities,
+		"crystals":    snap.Crystals,
+		"sessions":    sessions,
+	})
+	if err != nil {
+		return nil
+	}
+	raw, err := stage.Call(ctx, evolveSemanticPrompt, string(payload), snap.SpaceID)
+	if err != nil {
+		return nil
+	}
+	cleaned := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(cleaned, "```") {
+		if idx := strings.IndexByte(cleaned, '\n'); idx >= 0 {
+			cleaned = cleaned[idx+1:]
+		}
+		cleaned = strings.TrimSuffix(strings.TrimSpace(cleaned), "```")
+		cleaned = strings.TrimSpace(cleaned)
+	}
+	var resp struct {
+		AlreadyPracticedIDs []string `json:"already_practiced_ids"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &resp); err != nil {
+		return nil
+	}
+	out := make(map[string]bool, len(resp.AlreadyPracticedIDs))
+	for _, id := range resp.AlreadyPracticedIDs {
+		out[strings.TrimSpace(id)] = true
+	}
+	return out
 }
 
 func extractSectionBullets(md string) []sectionBullet {
