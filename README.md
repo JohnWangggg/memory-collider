@@ -4,13 +4,16 @@
 [![release](https://img.shields.io/github/v/release/JohnWangggg/memory-collider)](https://github.com/JohnWangggg/memory-collider/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[English README](README.en.md) · [参考手册](docs/reference.zh.md) · [变更日志](CHANGELOG.md)
+[English README](README.en.md) · [北极星愿景](docs/NORTH_STAR.md) · [偏航复盘](docs/DRIFT_AUDIT.md) · [路线图](docs/ROADMAP.md) · [参考手册](docs/reference.zh.md) · [变更日志](CHANGELOG.md)
 
-让上游 skill 生态里的新护栏在踩坑之后**自动、可审、可回滚**地落到你的本地 skill 上。
+打破个人 AI 记忆的「局部最优陷阱」：把你的知识图谱、真实工作流习惯与外部高阶方法论做有证据的认知对撞，让跨项目心法与上游新护栏**可审、可验证、可回滚**地沉淀到本地 skill 上。
 
 ## 定位
 
-Memory Collider 不是又一个 skill 安装器、模板生成器或 Hook 规则器。它是一个 **local-first 的 skill 生命周期控制面**：订阅上游技能包，把 canonical 副本编译到多个 agent 目标端，再把「上游变化 + 本地手写改动 + 真实会话摩擦 + 规则审计证据」四方碰撞成**可审、可验证、可回滚**的小补丁。
+Memory Collider 不是又一个静态 skill 安装器、实时 Hook 规则器，也不替代 Nowledge Mem 之类的个人记忆数据库。它架在个人知识图谱记忆层与外部高阶工程方法论之间，做两件纯个人记忆做不到的事（详见 [北极星愿景](docs/NORTH_STAR.md) 与 [v0.6 路线图](docs/ROADMAP.md)）：
+
+- **v0.1–v0.5（已交付底座）**：**local-first 的 skill 生命周期与踩坑护栏引擎**——订阅多源上游，把 canonical 副本编译到多个 agent 目标端，再把「上游变化 + 本地手写改动 + 真实会话摩擦 + 规则审计证据」四方碰撞成可审、可验证、可回滚的小补丁。
+- **v0.6（当前主线）**：**图谱跨项目提纯 + 外部标尺认知对撞 + Subgraph OKF 交换**——直接消费 Nowledge Mem 的 Communities / Crystals / Bridges 提炼跨项目方法论，对「没报错但低效的常规习惯」输出有证据的 Workflow Retro，并打通领域子图 OKF ↔ Harness Adapter 互换。
 
 | 相邻工具 | 它主要回答 | Memory Collider 的边界 |
 |---|---|---|
@@ -129,8 +132,11 @@ collider rollback <stamp>          # 不满意就整个事务撤掉
 
 | 目录 | 内容 |
 |---|---|
+| `AGENTS.md` | 编码代理执行护栏、禁止事项与验证门禁 |
 | `cmd/`, `internal/` | Go CLI 全部实现 |
 | `phase0/` | Python 最小评估管线与 50 例 Golden 集（Go 管线必须与其逐条一致，测试钉住） |
+| `docs/NORTH_STAR.md` / `DRIFT_AUDIT.md` / `ROADMAP.md` | 北极星定位、v0.5 偏航审计与 v0.6 路线图 |
+| `docs/experiments/` | 真实外部包与工作流实验记录 |
 | `docs/reference.zh.md` / `docs/reference.en.md` | 命令、编译契约与不变量的完整参考 |
 | `internal/collide/prompts/` | Stage 1/2 提示词（与 `phase0/prompts/` 逐字节相同） |
 

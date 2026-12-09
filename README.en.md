@@ -4,13 +4,16 @@
 [![release](https://img.shields.io/github/v/release/JohnWangggg/memory-collider)](https://github.com/JohnWangggg/memory-collider/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[中文 README](README.md) · [Reference](docs/reference.en.md) · [Changelog](CHANGELOG.md)
+[中文 README](README.md) · [North Star](docs/NORTH_STAR.md) · [Drift Audit](docs/DRIFT_AUDIT.md) · [Roadmap](docs/ROADMAP.md) · [Reference](docs/reference.en.md) · [Changelog](CHANGELOG.md)
 
-Let new guardrails from the upstream skill ecosystem land on your local skills **automatically, reviewably, and rollback-ably** — after you actually hit the friction.
+Break the local-optimum trap of personal AI memory: collide your knowledge graph and real working habits against high-bar external methodologies so cross-project principles and upstream guardrails land on your local skills **reviewably, verifiably, and rollback-ably**.
 
 ## Positioning
 
-Memory Collider is not another skill installer, template generator, or hook-rule enforcer. It is a **local-first lifecycle control plane for agent skills**: subscribe to upstream skill packs, compile one canonical copy into multiple agent targets, then collide four kinds of evidence — upstream changes, local edits, real session friction, and rule-audit verdicts — into small patches that are **reviewable, validated, and rollback-able**.
+Memory Collider is not another static skill installer, realtime hook enforcer, or competing memory database. It sits between personal knowledge-graph memory (such as Nowledge Mem) and external high-bar engineering methodologies (see [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md)):
+
+- **v0.1–v0.5 (shipped foundation)**: a **local-first skill lifecycle and friction-guardrail engine** — subscribe to upstream skill packs, compile one canonical copy into multiple agent targets, and collide upstream changes, local edits, real session friction, and rule-audit verdicts into small, validated, rollback-able patches.
+- **v0.6 (active direction)**: **graph-first cross-project synthesis, benchmark-driven cognitive collision, and Subgraph OKF exchange** — consume Nowledge Mem communities, crystals, and bridges to distill portable cross-project skills, run evidence-backed Workflow Retros on smooth-but-suboptimal habits, and export/diff anonymized Subgraph OKF ↔ Harness Adapter bundles.
 
 | Neighboring tool | Question it answers | Memory Collider's boundary |
 |---|---|---|
@@ -129,8 +132,11 @@ The full invariant list lives in the [reference](docs/reference.en.md#key-invari
 
 | Directory | Contents |
 |---|---|
+| `AGENTS.md` | Execution guardrails, hard stop rules, and verification gates for coding agents |
 | `cmd/`, `internal/` | The entire Go CLI |
 | `phase0/` | Python minimal evaluation pipeline and the 50-case Golden set (the Go pipeline must match it case by case — pinned by tests) |
+| `docs/NORTH_STAR.md` / `DRIFT_AUDIT.md` / `ROADMAP.md` | North Star specification, v0.5 drift audit, and active v0.6 roadmap |
+| `docs/experiments/` | Real external-pack and workflow experiment notes |
 | `docs/reference.en.md` / `docs/reference.zh.md` | The complete reference of commands, the compilation contract, and the invariants |
 | `internal/collide/prompts/` | Stage 1/2 prompts (byte-identical to `phase0/prompts/`) |
 
