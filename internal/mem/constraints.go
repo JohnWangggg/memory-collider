@@ -17,11 +17,16 @@ const ToolMemorySearch = "memory_search"
 // step constraints.go already used, so a test can fake a server by tool name without
 // spelling the strings again.
 const (
-	ToolListSpaces        = "list_spaces"
-	ToolGetSpaceProfile   = "get_space_profile"
-	ToolReadWorkingMemory = "read_working_memory"
-	ToolFindSkills        = "find_skills"
-	ToolListCrystals      = "list_crystals"
+	ToolListSpaces         = "list_spaces"
+	ToolGetSpaceProfile    = "get_space_profile"
+	ToolReadWorkingMemory  = "read_working_memory"
+	ToolFindSkills         = "find_skills"
+	ToolListCrystals       = "list_crystals"
+	ToolListCommunities    = "list_communities"
+	ToolFindBridgeNodes    = "find_bridge_nodes"
+	ToolQueryByLabels      = "query_by_labels"
+	ToolExploreGraph       = "explore_graph"
+	ToolMemoryEvolvesChain = "memory_evolves_chain"
 )
 
 // ClassificationSupportedHumanRuling is the ruling_provenance classification that

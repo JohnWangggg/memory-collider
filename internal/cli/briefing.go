@@ -75,7 +75,30 @@ func readMemPipeline(cmd *cobra.Command, cfg *config.Config, space, query string
 		})
 	}
 	for _, crystal := range pipeline.Crystals {
-		briefing.Crystals = append(briefing.Crystals, firstNonEmpty(crystal.Title, crystal.ID))
+		title := firstNonEmpty(crystal.Title, crystal.ID)
+		briefing.Crystals = append(briefing.Crystals, title)
+		sourceIDs := make([]string, 0, len(crystal.Sources))
+		for _, src := range crystal.Sources {
+			if strings.TrimSpace(src.ID) != "" {
+				sourceIDs = append(sourceIDs, src.ID)
+			}
+		}
+		briefing.CrystalDetails = append(briefing.CrystalDetails, collide.BriefingCrystal{
+			ID:         crystal.ID,
+			Title:      title,
+			Body:       trimBriefing(crystal.Body, 600),
+			UnitType:   crystal.UnitType,
+			Importance: crystal.Importance,
+			SourceIDs:  sourceIDs,
+		})
+	}
+	for _, community := range pipeline.Communities {
+		briefing.Communities = append(briefing.Communities, collide.BriefingCommunity{
+			ID:          community.ID,
+			Name:        community.Name,
+			Summary:     trimBriefing(community.Summary, 400),
+			MemberCount: community.MemberCount,
+		})
 	}
 
 	rulings := make([]collide.Constraint, 0, len(pipeline.Rulings))
