@@ -1,6 +1,6 @@
 # Roadmap and Work Backlog (`v0.6` North Star Reset)
 
-> **STOP AND READ FIRST:** [`AGENTS.md`](../AGENTS.md) · [`docs/NORTH_STAR.md`](NORTH_STAR.md) · [`docs/DRIFT_AUDIT.md`](DRIFT_AUDIT.md)
+> **STOP AND READ FIRST:** [`AGENTS.md`](../AGENTS.md) · [`docs/NORTH_STAR.md`](NORTH_STAR.md) · [`v0.5 Drift Audit`](archive/v0.5-drift-audit.md)
 >
 > **Previous Operating Log (`v0.5.21–v0.5.52`, archived):** [`docs/archive/ROADMAP-v0.5.md`](archive/ROADMAP-v0.5.md)
 
@@ -9,7 +9,7 @@
 ## Where the Project Stands (`v0.5.52` → `v0.6` Pivot)
 
 - **Baseline:** `v0.5.52` shipped a rock-solid Layer 1 foundation — fail-closed privacy gates, L1/L2 redaction, 6-source trace ingestion, upstream static security scanning, verbatim-citation gatekeeping, transactional multi-target compilation, rollback, and 1,000+ passing tests.
-- **Why we pivoted:** As documented in [`docs/DRIFT_AUDIT.md`](DRIFT_AUDIT.md), `v0.5.21–v0.5.52` drifted into a 32-release peripheral control-plane polishing loop while leaving the project's actual North Star (**Layer 2: cross-project graph synthesis & Subgraph OKF exchange** and **Layer 3: external-benchmark cognitive collision breaking the local optimum trap**) largely unbuilt.
+- **Why we pivoted:** As documented in [`docs/archive/v0.5-drift-audit.md`](archive/v0.5-drift-audit.md), `v0.5.21–v0.5.52` drifted into a 32-release peripheral control-plane polishing loop while leaving the project's actual North Star (**Layer 2: cross-project graph synthesis & Subgraph OKF exchange** and **Layer 3: external-benchmark cognitive collision breaking the local optimum trap**) largely unbuilt.
 - **Active Operating Contract (`v0.6`):**
   1. Work strictly from the `⏳ open` milestones below in priority order (`P0` → `P1` → `P2`).
   2. Every milestone requires **both** deterministic unit/contract tests **and** output-quality verification on realistic multi-project / benchmark fixtures (never mock-only rubber stamping).
@@ -210,7 +210,7 @@
 
 ## How an Execution Turn Works in `v0.6`
 
-1. Read [`AGENTS.md`](../AGENTS.md), [`docs/NORTH_STAR.md`](NORTH_STAR.md), and [`docs/DRIFT_AUDIT.md`](DRIFT_AUDIT.md) and pass the **4-question Pre-Work Alignment Gate**.
+1. Read [`AGENTS.md`](../AGENTS.md), [`docs/NORTH_STAR.md`](NORTH_STAR.md), and [`docs/archive/v0.5-drift-audit.md`](archive/v0.5-drift-audit.md) and pass the **4-question Pre-Work Alignment Gate**.
 2. Check actual repo state (`git status`, `git log -5`, `git tag --sort=-v:refname | head -3`) — never assume state from prose.
 3. Pick the highest-priority `⏳ open` block above (`P0` → `P1` → `P2`). Break large milestones into vertical, verifiable slices rather than sprawling rewrites.
 4. Implement + write regression and output-quality tests; reverse-verify key gates by disabling the check and confirming the test fails.

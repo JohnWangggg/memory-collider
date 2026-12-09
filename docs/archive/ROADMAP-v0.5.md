@@ -1,6 +1,6 @@
 > **Archive Notice (2026-12-09):** This file preserves the original v0.5.21–v0.5.52 autonomous maintenance backlog and release log verbatim.
 > It has been superseded by the v0.6 North Star reset in [`docs/ROADMAP.md`](../ROADMAP.md).
-> See [`AGENTS.md`](../../AGENTS.md), [`docs/NORTH_STAR.md`](../NORTH_STAR.md), and [`docs/DRIFT_AUDIT.md`](../DRIFT_AUDIT.md) before starting new work.
+> See [`AGENTS.md`](../../AGENTS.md), [`docs/NORTH_STAR.md`](../NORTH_STAR.md), and [`docs/archive/v0.5-drift-audit.md`](v0.5-drift-audit.md) before starting new work.
 
 ---
 
