@@ -73,6 +73,15 @@ local_sources:
     dir: ~/.omp/agent/sessions
 ```
 
+- `collider synthesize` — consumes a Nowledge Mem graph snapshot (`communities`, `crystals`, `bridges`) to distill isomorphic engineering methodologies repeated across at least two independent projects/communities, enforcing the Portability & Scope Separation Gate (rejecting repo-local paths, bundle IDs, color hexes, product-specific APIs, and project names from global skills, and routing single-project rules to `project:<id>`). After human review, `--adopt` writes canonical skills and compiles targets transactionally with unified `collider rollback <stamp>` support:
+
+```bash
+collider synthesize --space default --min-projects 2 --communities 20 --crystals 20 --bridges 10
+collider synthesize --input snapshot.json --out synthesis.md --json
+collider synthesize --input snapshot.json --adopt --select atomic-manifest-writes --dry-run
+collider synthesize --input snapshot.json --adopt --yes --force
+```
+
 6. `collider apply [report]` — writes `canonical/` and **compiles to the four targets**. Before writing, target files are re-hashed: if someone changed them after the report was generated, the write is refused (exit code 2). Every overwritten file is backed up first, and **canonical and the four targets share one `history/<stamp>/manifest.json`** — two stamps would mean `collider rollback` could only restore half, and the half left behind is exactly the patched half. When the report is empty — or there is none yet — and `canonical/` is ahead of its targets, `apply` finishes that pending compile and returns 0: that is the drift `collider status` prints as `N file(s) to compile; run `collider apply``, and before this the advice ended at `no reports yet`. A `--filter` / `--only` / `--id` run does not do it: an explicit selection must not quietly compile the whole tree.
    Interactive review is a bubbletea TUI by default: at terminal width ≥96 columns it switches to **two panes** (list on the left, details and colored diff on the right); list rows use single characters `· / + / - / ~` for pending/accept/skip/ignore, guaranteeing one entry per line without wrapping misalignment; narrow terminals fall back to a single pane. `--gui` reviews in the native desktop window instead: the same pre-rendered `Item` values and the same accept / skip / ignore / mem / hand-edit semantics, with the GUI only displaying and returning Decisions; the ledger, backups and compilation remain owned by the `apply` caller.
 
