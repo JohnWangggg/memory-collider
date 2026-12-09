@@ -1,6 +1,6 @@
 # Contributing to Memory Collider
 
-> **Before proposing plans or opening PRs (humans & coding agents):** read [`AGENTS.md`](AGENTS.md), [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md), [`docs/DRIFT_AUDIT.md`](docs/DRIFT_AUDIT.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md) first. The `v0.5` control-plane layer is in maintenance mode; new work must advance the `v0.6` North Star milestones (graph-first synthesis, benchmark-driven cognitive collision, Subgraph OKF exchange) unless fixing a reproducible P0 crash, privacy, or data-loss defect.
+> **Before proposing plans or opening PRs (humans & coding agents):** read [`AGENTS.md`](AGENTS.md), [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md), [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md) first. The `v0.5` control-plane layer is in maintenance mode; new work must advance the `v0.6` North Star milestones (graph-first synthesis, benchmark-driven cognitive collision, Subgraph OKF exchange) unless fixing a reproducible P0 crash, privacy, or data-loss defect.
 
 Thanks for your interest! Memory Collider activates personal knowledge-graph memory and collides real workflows against external methodologies while keeping all local edits human-gated and rollback-able. Correctness and safety invariants matter here just as much as cognitive value — please read this before sending a PR.
 

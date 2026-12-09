@@ -4,160 +4,172 @@
 [![release](https://img.shields.io/github/v/release/JohnWangggg/memory-collider)](https://github.com/JohnWangggg/memory-collider/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[English README](README.en.md) · [北极星愿景](docs/NORTH_STAR.md) · [偏航复盘](docs/DRIFT_AUDIT.md) · [路线图](docs/ROADMAP.md) · [参考手册](docs/reference.zh.md) · [变更日志](CHANGELOG.md)
+[English](README.en.md) · [设计愿景](docs/NORTH_STAR.md) · [路线图](docs/ROADMAP.md) · [参考手册](docs/reference.zh.md) · [变更日志](CHANGELOG.md)
 
-打破个人 AI 记忆的「局部最优陷阱」：把你的知识图谱、真实工作流习惯与外部高阶方法论做有证据的认知对撞，让跨项目心法与上游新护栏**可审、可验证、可回滚**地沉淀到本地 skill 上。
+> **打破个人 AI 记忆的「局部最优陷阱」：让你的知识图谱与真实工作习惯，和外部高标准工程方法论发生有证据的认知对撞。**
 
-## 定位
+---
 
-Memory Collider 不是又一个静态 skill 安装器、实时 Hook 规则器，也不替代 Nowledge Mem 之类的个人记忆数据库。它架在个人知识图谱记忆层与外部高阶工程方法论之间，做两件纯个人记忆做不到的事（详见 [北极星愿景](docs/NORTH_STAR.md) 与 [v0.6 路线图](docs/ROADMAP.md)）：
+## 为什么做 Memory Collider？
 
-- **v0.1–v0.5（已交付底座）**：**local-first 的 skill 生命周期与踩坑护栏引擎**——订阅多源上游，把 canonical 副本编译到多个 agent 目标端，再把「上游变化 + 本地手写改动 + 真实会话摩擦 + 规则审计证据」四方碰撞成可审、可验证、可回滚的小补丁。
-- **v0.6（当前主线）**：**图谱跨项目提纯 + 外部标尺认知对撞 + Subgraph OKF 交换**——直接消费 Nowledge Mem 的 Communities / Crystals / Bridges 提炼跨项目方法论，对「没报错但低效的常规习惯」输出有证据的 Workflow Retro，并打通领域子图 OKF ↔ Harness Adapter 互换。
+个人 AI 记忆工具（例如 Nowledge Mem）已经很擅长沉淀对话、构建实体图谱和聚类社区。但在真实工程里，光有「个人记忆」会很快撞上三堵墙：
 
-| 相邻工具 | 它主要回答 | Memory Collider 的边界 |
-|---|---|---|
-| `vercel-labs/skills` / skill installers | 「怎么发现、安装、分发 skill？」 | Memory Collider 从安装之后开始：同步、维护、审计、修复、回滚 |
-| `backpass` | 「怎样从会话证据改进 AGENTS.md / skills？」 | 核心证据理念相邻；Memory Collider 额外覆盖上游订阅与基线、多端编译、事务回滚、规则审计、patrol 与团队分发 |
-| `skilldrift` / drift scanners | 「上游 skill 变了吗？」 | Memory Collider 不只提醒 drift，还把 drift 与真实摩擦一起变成 gated patch |
-| hook guardrails | 「如何在动作发生前拦截？」 | Memory Collider 不替代实时 hook；它维护那些规则/知识的长期生命周期 |
+1. **回音室陷阱（Local Optimum Trap）**
+   只复盘自己踩过的坑，系统只会把你「没报错但低效」的常规习惯不断固化成肌肉记忆——比如跳过设计评审直接写代码、改完实现才补测试、没定分母就报指标。没有外部标尺，个人记忆永远不会主动挑战你。
+2. **静态 Skill 市场改变不了行为**
+   把几十个热门 skill 一股脑装进 `~/.claude/skills`，换来的不是工程升级，而是规则互相打架、上下文膨胀和一堆从不触发的僵尸文件。
+3. **跨项目心法困在孤岛，多端配置割裂**
+   在项目 A 踩出来的可复用原则很难自动提纯到项目 B；同时维护 Claude Code、Cursor、Codex、OpenCode、OMP 的规则文件，改一处漏三处，改坏了还没法一键回滚。
 
-## 能力一览
+Memory Collider 架在**个人知识图谱记忆**、**外部高标方法论**与**本地编码 Agent**之间，把「认知升级」做成一条**可审查、可验证、可回滚**的本地工程闭环。
 
-- **四种上游**：`git`（浅克隆 + 稀疏检出）、`local_dir`、`raw_url`（ETag）、`okf` 知识包；同步时对隐藏 Unicode、管道执行、密钥外泄、提示注入直接阻断。
-- **六源轨迹**：Nowledge Mem、Claude Code、opencode、Cursor、Devin CLI、omp 的本地会话，按 Session UUID 去重合并；opencode/devin/omp 的工具失败是结构化事实，不是从散文里推断。
-- **结构化补丁**：模型只许输出 `patch_ops` 白名单原语，从不生成行号 diff；gatekeeper 校验引用必须逐字出现在所引线程里，幻觉证据直接丢弃。
-- **事务写入**：canonical 与全部目标端共用一个 `history/<stamp>/manifest.json`，原子写 + 双重乐观锁，`collider rollback <stamp>` 一次撤干净。
-- **规则审计闭环**：`collider audit` 裁决每条规则 `compliant / violated / unobserved`，`violated` 证据自动喂回碰撞管道触发重写提案，长期 `unobserved` 成为 `rule_bloat_prune` 的合法证据。
-- **patrol 自动化**：`sync → collide → 轮换 audit` 定时执行，只在有已校验碰撞或复发时打扰你；同步失败降级用旧快照碰撞而不是整周缺席。
-- **隐私 fail-closed**：`privacy_spaces` 锁死本地、新项目首检、L1/L2 脱敏、配置里永不存明文密钥。
-- **团队协作**：`collider contribute` 把已复核碰撞变成上游 PR（证据永不出境），`collider team pull` 让组织钉住上游清单。
+---
 
-## 安装
+## 工作原理
 
-```bash
-go install github.com/johnwangggg/memory-collider/cmd/collider@latest
+```mermaid
+flowchart LR
+    subgraph Local["你的真实上下文（本地）"]
+        G["Nowledge Mem 图谱\nCommunities · Crystals · Bridges"]
+        S["6 源会话轨迹\n含零报错的顺畅日常会话"]
+    end
+
+    subgraph External["外部高标参考池（role: benchmark）"]
+        B["方法论包 / 同伴 Subgraph OKF\n只读对照 · 静态安全扫描 · 绝不盲目编译"]
+    end
+
+    subgraph Engine["Memory Collider"]
+        R["collider retro\n认知差分 & 四象限准入分诊"]
+        Y["collider synthesize\n跨 ≥2 项目图谱方法论提纯"]
+        C["collider collide / audit\n真实摩擦 + 上游三方碰撞"]
+        X["collider subgraph\n脱敏 OKF 子图导出 & 同伴差分"]
+    end
+
+    subgraph Targets["统一事务编译（支持一键 rollback）"]
+        K["canonical/ 单一真源"]
+        T["Claude Code · Agents Standard\nAGENTS.md · Cursor · Nowledge Mem"]
+    end
+
+    G & S --> R
+    B --> R
+    G --> Y
+    S & B --> C
+    G & B --> X
+    R & Y & C --> K --> T
 ```
 
-也可以从 [GitHub Releases](https://github.com/JohnWangggg/memory-collider/releases) 下载对应平台的预编译二进制（macOS / Linux / Windows，amd64 / arm64）。
+---
 
-## 10 分钟验证
+## 核心能力
 
-无需 API key、无需真实会话、不写宿主目录；mock golden eval 验证碰撞管线的五条红线：
+### 1. 外部标尺认知对撞与准入分诊（`collider retro`）
+把你最近真实的会话（**明确包含零报错的顺畅日常会话**）与图谱上下文，对照外部高标准方法论包（如 `superpowers`、`trailofbits/skills`、`mattpocock/skills`）做有证据的认知差分：
+- **绝不批量灌装外部包**：以 `role: benchmark` 接入只读参考池，先对每个外部 skill 做四象限分诊（`already_internalized` 已内化 / `high_value_gap_pilot` 高价值试点 / `heavy_needs_adaptation` 过重需改造 / `not_applicable` 不适用），只把真正有认知增益的极少数推进 `pilot → active`。
+- **Anti-Fluff 硬门禁**：每条差距必须同时给出本地真实会话/社区引用与外部基准逐字锚点，没有真实差距时宁可输出安静报告，绝不凑空话。
+- **结构化升级建议**：反复靠散文提醒仍会违背的规则，直接建议升级成 `lint`、`test` 或校验脚本，而不是继续堆提示词。
 
-```bash
-go build -o bin/collider ./cmd/collider
-./bin/collider eval
-./bin/collider eval --bloat
-```
+### 2. 图谱级跨项目方法论提纯（`collider synthesize`）
+不再做低保真的单条记忆扁平抓取，直接消费 Nowledge Mem 的 `communities`、`crystals` 与 `bridge nodes`：
+- 仅将**跨越 ≥2 个独立项目/社区**反复出现的同构工程原则提炼为全局 skill。
+- 内置**可移植性与作用域隔离闸门**：自动拦截单项目私有路径、Bundle ID、色值、专属 API 等项目细节，防止污染全局配置，并把单项目规则路由回 `project:<id>`。
+
+### 3. 子图知识包交换（`collider subgraph`）
+- `collider subgraph export`：按社区、标签或实体切片导出自包含的匿名化 OKF 知识包（强制经过 L1/L2 脱敏与公共卫生检查），加 `--adapters` 同步生成 `.claude/skills`、`.cursor/rules`、`AGENTS.md` 多端适配器。
+- `collider subgraph diff`：先对外部同伴 OKF 包做静态安全扫描，再与本地图谱和 canonical skill 对比，识别缺失的高价值流程、已覆盖实践与环境冲突。
+
+### 4. 摩擦护栏、规则审计与事务多端编译（`collide` / `audit` / `apply` / `rollback`）
+- **六源会话轨迹**：Nowledge Mem、Claude Code、opencode、Cursor、Devin CLI、omp，按 Session UUID 去重合并；opencode / devin / omp 直接读取结构化工具失败事实。
+- **规则审计闭环**：`collider audit` 裁决每条规则的 `compliant / violated / unobserved`（自动尊重 `disable-model-invocation: true` 手动触发技能，不误伤、不误剪）。
+- **四端事务编译与一键回滚**：详见 [四端编译契约](docs/reference.zh.md#四端编译契约)，`canonical/` 与全部目标端共享同一个 `history/<stamp>/manifest.json`，`collider rollback <stamp>` 一次撤干净。
+
+---
+
+## 生态定位与边界
+
+| 层级 | 负责方 | 核心职责 | 不做什么 |
+|---|---|---|---|
+| **记忆与知识图谱** | Nowledge Mem（或同类本地记忆库） | 会话采集、实体/关系图谱、社区聚类、晶体沉淀 | 外部方法论对撞、多端编译与事务回滚 |
+| **记忆价值激活与对撞** | **Memory Collider** | 图谱跨项目提炼、外部标尺 `retro` 认知差分、Subgraph OKF 交换、上游三方演进、事务多端编译 | 原始记忆存储、实时拦截工具调用 |
+| **执行运行时** | Claude Code / Cursor / Codex / OpenCode / OMP / Alma | 会话执行、上下文加载、运行时 Hook | 跨端规则生命周期治理与外部基准分诊 |
+
+---
 
 ## 快速开始
 
-```bash
-collider init        # 建 ~/.memory-collider/（0700），不写任何宿主目录
-collider doctor      # 校验配置与网关；任何 FAIL 退出码 2
-```
-
-在 `~/.memory-collider/config.yaml` 里加一个上游订阅：
-
-```yaml
-upstreams:
-  - name: anthropic-skills
-    type: git                 # git | local_dir | raw_url | okf
-    url: git@github.com:org/skills.git
-    ref: main
-    paths: ["skills/"]
-```
-
-然后：
+### 安装
 
 ```bash
-collider sync                      # 拉取上游快照，锁进 lockfile.json
-collider collide --days 7          # 读真实会话，产出碰撞报告（先 Stage 1 摩擦簇，确认后再 Stage 2）
-collider apply latest              # 人审 TUI 复核 → 写 canonical/ 并编译到目标端
-collider apply latest --gui        # 同一复核纪律，原生桌面窗口
-collider status                    # 上游锁版本、目标同步状态、skill 健康度
-collider rollback <stamp>          # 不满意就整个事务撤掉
+# macOS (Homebrew)
+brew install --cask johnwangggg/tap/memory-collider
+
+# 或从源码构建（Go 1.24+，纯 Go 零 CGO）
+go build -o bin/collider ./cmd/collider
 ```
 
-每条命令的完整语义、全部 flag 与退出码契约见 [参考手册](docs/reference.zh.md)。
+### 5 分钟跑通首轮认知对撞
 
-## 命令一览
+```bash
+# 1. 初始化 ~/.memory-collider（0700）并做环境自检
+collider init
+collider doctor
 
-| 命令 | 干什么 |
+# 2. 在 ~/.memory-collider/config.yaml 里挂一个外部高标基准包（role: benchmark 绝不批量编译到代理端）
+# upstreams:
+#   - name: superpowers
+#     type: git
+#     role: benchmark
+#     url: https://github.com/obra/superpowers.git
+#     ref: main
+#     paths: ["skills/"]
+
+# 3. 拉取上游并自动执行静态安全扫描
+collider sync
+
+# 4. 对照外部基准跑一次工作流复盘与四象限分诊
+collider retro --upstream superpowers --space default --days 7 --out retro.md
+
+# 5. 从 Nowledge Mem 图谱跨项目提炼可复用原则
+collider synthesize --space default --min-projects 2 --out synthesis.md
+
+# 6. 审查后统一事务落盘；任何时候都可以一键回滚
+collider apply latest
+collider rollback <stamp>
+```
+
+全部命令、配置字段与四端目标规格见 [Go CLI 详细参考](docs/reference.zh.md#go-cli-详细参考)。
+
+---
+
+## 默认安全与工程底线
+
+Memory Collider 默认 **local-first、fail-closed**，完整列表见 [关键不变量](docs/reference.zh.md#关键不变量)：
+
+- **隐私硬门禁**：`privacy_spaces` 与未知项目默认拒读；任何远端 LLM 请求发出前强制执行 L1/L2 密钥与高熵脱敏。
+- **上游安全扫描**：任何外部仓库或 OKF 包在被模型读取前，先由静态扫描器拦截隐藏 Unicode、管道执行、密钥外泄、提示注入与未审提权。
+- **防幻觉与防膨胀**：机器补丁仅允许白名单 `patch_ops` 原语；每条引用必须逐字命中真实线程；`<!-- memory-collider:preserve -->` 与 `## Local Overrides` 保护区只增不改。
+- **原子事务与预算硬闸**：双层乐观锁 + 单 `manifest.json` 原子回滚；`max_tokens_per_run` 与美元成本帽在发请求前核算，超限即中止。
+- **严格契约**：`--json` 保证 stdout 仅输出单个 JSON 文档，阻断/拒绝态统一返回退出码 `2`。
+
+---
+
+## 文档导航与验证
+
+| 文档 | 说明 |
 |---|---|
-| `init` / `doctor` | 初始化状态目录；诊断配置、网关与本地源 |
-| `sync` | 同步上游快照与基线，安全扫描不通过即阻断 |
-| `collide` | 四方碰撞：轨迹筛选 → 摩擦簇 → 碰撞 → gatekeeper 校验 |
-| `apply` / `adopt` | 复核并落补丁；收编已有 skill 进托管 |
-| `audit` | 裁决已有规则有没有用（只读技能，只追加账本） |
-| `outcome` | 已应用护栏的复发追踪 |
-| `eval` | 50 例 Golden 集复核管线红线（`--live` 验证真实网关） |
-| `ignore` | 复核结论生效：跳过冷却 / 永久忽略 / 上游变更再提醒 |
-| `history` / `rollback` | 应用记录回看；按 stamp 或技能回滚 |
-| `patrol` / `schedule` | 无人值守巡逻；挂上 launchd / cron / 计划任务 |
-| `ui` | 原生桌面窗口：只读证据总览、巡逻成本/价值信号面板、试用漏斗与规则钻取、裁决时间线，外观偏好只写 `state/ui_prefs.json` |
-| `mcp` | stdio MCP 服务：默认只读 patrol / trial / verdict / signal summary；promote、rollback 必须有人在终端输入 yes |
-| `export` | 导出为 rulesync 源目录，分发到长尾格式 |
-| `mem` | Nowledge Mem MCP 通道（probe / push） |
-| `trigger` | 薄触发 SKILL.md：会话结束拉起一次确定性碰撞 |
-| `contribute` / `team` | 把碰撞变成上游 PR；组织级上游清单强制一致 |
-| `projects` | 新项目首检（local / remote 隐私判定） |
+| [docs/NORTH_STAR.md](docs/NORTH_STAR.md) | 产品愿景、三层记忆价值模型与架构边界 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 里程碑状态与工作队列 |
+| [docs/reference.zh.md](docs/reference.zh.md) / [reference.en.md](docs/reference.en.md) | CLI 完整参考、四端编译契约与关键不变量 |
+| [AGENTS.md](AGENTS.md) | 编码代理执行护栏与验证门禁 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | 贡献指南与安全披露流程 |
 
-## 四端编译契约
-
-| 目标端 | 写入位置 | 规则 |
-|---|---|---|
-| `claude_code` / `agents_standard` | `<path>/<name>/SKILL.md` + `references/` | 校验 kebab-case ≤64、`description` ≤1024；外部软链接默认跳过，绝不写别人的包缓存 |
-| `agents_md` / `CLAUDE.md` | `<path>` | 只改 `<!-- memory-collider:begin id="..." hash="..." -->` 围栏内；默认 `guardrails_summary` ≤300 tokens，超预算按行截断并注明全量在 `canonical/` |
-| `cursor` | `<path>/<name>.mdc` | 强制 `description` / `globs` / `alwaysApply: false` / `managed_by: memory-collider`；无该标记的文件不动 |
-| `nowledge_mem_mcp` | `http://127.0.0.1:14242/mcp` | 已绑 `skill_id` → `propose_skill_improvement` + `suggest_skill_check`；新 skill → `create_skill`。全部交 Mem 审批 |
-
-围栏外的手写内容永远原样保留；同一个围栏重复编译是幂等的（内容相同即 `skip`）。
-
-## 设计原则
-
-完整的 invariant 清单在 [参考手册](docs/reference.zh.md#关键不变量)，这里是最能说明项目性格的几条：
-
-- 配置里永远不存明文密钥：远端网关 `api_key` 必须是 `${ENV_VAR}`，只在内存展开。
-- `<!-- memory-collider:preserve -->` 与 `## Local Overrides` 是禁区：补丁命中保护区一律拒绝，保护区只增不改。
-- 预算是硬闸：`max_tokens_per_run` / `max_remote_cost_usd` 在发请求前算账，超了就中止；启用美元成本帽的 remote gateway 必须有 `pricing_per_1m`，否则调用 fail-closed，`max_remote_cost_usd: 0` 是明确的 token-only 模式。
-- 同一规则重复提案会被拒绝，重复运行不会把 skill 越写越胖。
-- 运行期日志不含对话原文与请求体；唯一例外是显式 `--debug-unsafe`，且先打印警告。
-- `--json` 是契约不是开关：stdout 恰好一个 JSON 文档，空结果也是 `[]` 而不是一句话。
-- 读不出来的文件是拒绝，不是覆盖；`EACCES` 永远不能当成「文件不存在」。
-- `--dry-run` 是同一份计划的预览：走同一条路径，只是不落盘；未定价 remote 的美元估算显示 `unknown`，不伪装成 `$0`。
-
-## 仓库布局
-
-| 目录 | 内容 |
-|---|---|
-| `AGENTS.md` | 编码代理执行护栏、禁止事项与验证门禁 |
-| `cmd/`, `internal/` | Go CLI 全部实现 |
-| `phase0/` | Python 最小评估管线与 50 例 Golden 集（Go 管线必须与其逐条一致，测试钉住） |
-| `docs/NORTH_STAR.md` / `DRIFT_AUDIT.md` / `ROADMAP.md` | 北极星定位、v0.5 偏航审计与 v0.6 路线图 |
-| `docs/experiments/` | 真实外部包与工作流实验记录 |
-| `docs/reference.zh.md` / `docs/reference.en.md` | 命令、编译契约与不变量的完整参考 |
-| `internal/collide/prompts/` | Stage 1/2 提示词（与 `phase0/prompts/` 逐字节相同） |
-
-## 验证
+本地完整验证：
 
 ```bash
-go test ./...                                         # Go 全量
-python3 -m unittest discover -s phase0 -p "test_*.py" # Phase 0 Python
-python3 phase0/eval_runner.py --mode mock             # 50 例 Golden（Python 侧，离线）
-collider eval                                         # Go 管线跑同一套 50 例（mock，0.01s）
-collider patrol --no-sync --dry-run                   # 巡逻的一次干跑（不发请求、不通知）
-bash scripts/e2e_gui_apply.sh                          # 原生 apply GUI 端到端（本机桌面会话）
+make check                      # gofmt, go vet, go test, phase0 unittest, -race, collider eval
+make cross                      # linux/darwin/windows 交叉编译
+./scripts/check_public_hygiene.sh
 ```
 
-CI 在 macOS / Ubuntu / Windows 跑完整测试套件（含 race、govulncheck、JSON contract），并对四个平台交叉编译。Windows 不再只是交叉编译目标：路径、权限与换行差异都有回归覆盖。
+## License
 
-## 贡献与安全
-
-- 贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题见 [SECURITY.md](SECURITY.md)。
-- 与 [magpie](https://usemagpie.ai) library 协同分发的可选集成见 [参考手册](docs/reference.zh.md#与-magpie-library-协同可选)。
-
-## 许可证
-
-MIT，见 `LICENSE`。
+[MIT](LICENSE)

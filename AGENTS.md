@@ -18,7 +18,7 @@ Memory Collider sits **above** personal knowledge-graph memory tools (primarily 
    Consume high-order graph structures (`communities`, `crystals`, `bridge nodes`, `evolution chains`) to distill isomorphic engineering principles repeated across ≥2 independent projects into portable, project-clean skills and exportable **Subgraph OKF → Harness Adapter** bundles.
 
 - Full specification: [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md)
-- Evidence-backed diagnosis of why v0.5 drifted: [`docs/DRIFT_AUDIT.md`](docs/DRIFT_AUDIT.md)
+- Evidence-backed diagnosis of why v0.5 drifted: [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md)
 - Active work queue: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 
 ---
@@ -29,7 +29,7 @@ Before starting non-trivial work, read in this exact order:
 
 1. `AGENTS.md` (this file — hard guardrails & stop rules)
 2. [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md) (three-layer value model, dual outputs, success metrics)
-3. [`docs/DRIFT_AUDIT.md`](docs/DRIFT_AUDIT.md) (the 7 verified v0.5 drift failures and anti-patterns)
+3. [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md) (the 7 verified v0.5 drift failures and anti-patterns)
 4. [`docs/ROADMAP.md`](docs/ROADMAP.md) (active v0.6 P0/P1/P2 milestones and acceptance criteria)
 5. [`CONTRIBUTING.md`](CONTRIBUTING.md) (engineering invariants and test gates)
 

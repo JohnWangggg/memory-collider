@@ -2,7 +2,7 @@
 
 > **Status:** Active North Star Specification (`v0.6+`)
 >
-> **Companion Docs:** [`AGENTS.md`](../AGENTS.md) · [`docs/DRIFT_AUDIT.md`](DRIFT_AUDIT.md) · [`docs/ROADMAP.md`](ROADMAP.md)
+> **Companion Docs:** [`AGENTS.md`](../AGENTS.md) · [`docs/ROADMAP.md`](ROADMAP.md) · [`v0.5 Drift Audit (archived)`](archive/v0.5-drift-audit.md)
 
 ---
 
