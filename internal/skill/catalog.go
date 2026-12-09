@@ -37,12 +37,13 @@ type Skill struct {
 	// Compatibility and Metadata mirror the specification's optional frontmatter so
 	// the compiler can enforce their bounds. They are read only: compilation copies
 	// the source bytes verbatim.
-	Compatibility string            `json:"compatibility,omitempty"`
-	Metadata      map[string]string `json:"metadata,omitempty"`
-	Base          string            `json:"-"`
-	UpstreamBody  string            `json:"-"`
-	Local         string            `json:"-"`
-	Body          string            `json:"-"` // markdown without frontmatter, used by the compiler
+	Compatibility          string            `json:"compatibility,omitempty"`
+	Metadata               map[string]string `json:"metadata,omitempty"`
+	DisableModelInvocation bool              `json:"disable_model_invocation,omitempty"`
+	Base                   string            `json:"-"`
+	UpstreamBody           string            `json:"-"`
+	Local                  string            `json:"-"`
+	Body                   string            `json:"-"` // markdown without frontmatter, used by the compiler
 	// Assets are the skill's companion files (references/, scripts/, …) keyed by
 	// their slash path relative to SKILL.md. A skill that cites
 	// references/checklist.md is broken if only SKILL.md reaches the target.
@@ -79,8 +80,9 @@ type Frontmatter struct {
 	// fields, read here only so their bounds can be enforced before a skill is
 	// compiled into someone else's tree. Compilation copies the file verbatim, so
 	// parsing them never changes what lands on disk.
-	Compatibility string            `yaml:"compatibility,omitempty"`
-	Metadata      map[string]string `yaml:"metadata,omitempty"`
+	Compatibility          string            `yaml:"compatibility,omitempty"`
+	Metadata               map[string]string `yaml:"metadata,omitempty"`
+	DisableModelInvocation bool              `yaml:"disable-model-invocation,omitempty"`
 }
 
 // WithFrontmatter copies the optional specification fields a compiler validates onto
@@ -93,6 +95,7 @@ type Frontmatter struct {
 func (s Skill) WithFrontmatter(meta Frontmatter) Skill {
 	s.Compatibility = meta.Compatibility
 	s.Metadata = meta.Metadata
+	s.DisableModelInvocation = meta.DisableModelInvocation
 	return s
 }
 

@@ -82,6 +82,13 @@ collider synthesize --input snapshot.json --adopt --select atomic-manifest-write
 collider synthesize --input snapshot.json --adopt --yes --force
 ```
 
+- `collider retro` — Mode B Cognitive Diff and Workflow Retro: collides the user's real working habits (**explicitly including smooth, zero-error recurring routines**) and Nowledge Mem graph context against curated external methodology benchmarks or subscribed upstream packs, producing a five-section evidence-backed report (Structural Workflow Gaps, Mature Cross-Project Principles & Steering Vocabulary, Structural Escalation Candidates, Stale / Mis-scoped Rules, Optional Follow-Up Actions). Supports `--upstream <name>` for four-bucket onboarding triage before anything is compiled; runs every external benchmark through `internal/upstream/scan.go` before any LLM call and enforces the Anti-Fluff Verification Gate (requiring ≥2 grounded local citations + verbatim external benchmark anchor, emitting a quiet report when no genuine gaps exist):
+
+```bash
+collider retro --space default --days 7 --benchmark ./playbooks/tdd.md --out retro.md
+collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --json
+```
+
 6. `collider apply [report]` — writes `canonical/` and **compiles to the four targets**. Before writing, target files are re-hashed: if someone changed them after the report was generated, the write is refused (exit code 2). Every overwritten file is backed up first, and **canonical and the four targets share one `history/<stamp>/manifest.json`** — two stamps would mean `collider rollback` could only restore half, and the half left behind is exactly the patched half. When the report is empty — or there is none yet — and `canonical/` is ahead of its targets, `apply` finishes that pending compile and returns 0: that is the drift `collider status` prints as `N file(s) to compile; run `collider apply``, and before this the advice ended at `no reports yet`. A `--filter` / `--only` / `--id` run does not do it: an explicit selection must not quietly compile the whole tree.
    Interactive review is a bubbletea TUI by default: at terminal width ≥96 columns it switches to **two panes** (list on the left, details and colored diff on the right); list rows use single characters `· / + / - / ~` for pending/accept/skip/ignore, guaranteeing one entry per line without wrapping misalignment; narrow terminals fall back to a single pane. `--gui` reviews in the native desktop window instead: the same pre-rendered `Item` values and the same accept / skip / ignore / mem / hand-edit semantics, with the GUI only displaying and returning Decisions; the ledger, backups and compilation remain owned by the `apply` caller.
 
