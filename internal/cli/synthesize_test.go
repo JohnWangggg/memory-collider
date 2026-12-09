@@ -60,7 +60,7 @@ scopes:
   global:
     targets:
       - type: agents_md
-        path: "` + targetPath + `"
+        path: "` + filepath.ToSlash(targetPath) + `"
 `
 	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
