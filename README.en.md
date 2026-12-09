@@ -139,6 +139,22 @@ collider rollback <stamp>
 
 Full command surface, config schema, and target specs live in the [Go CLI reference](docs/reference.en.md#go-cli-reference).
 
+### What Does the Output Look Like?
+
+Instead of generic LLM advice, `collider retro` triages every skill in an external pack and only surfaces evidence-backed gaps (see full sanitized examples in [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md)):
+
+```markdown
+# Upstream Pack Onboarding Triage (`superpowers`)
+- Sessions analyzed: 13 (13 smooth / zero-error)
+- External benchmarks: 15 scanned, 15 clean
+- Redaction: 1 sensitive span(s) masked before LLM call
+
+- `test-driven-development` -> `high_value_gap_pilot`: Current order is "edit code -> hit red regression -> patch assertions"; low-cost pilot with verifiable failure evidence.
+- `systematic-debugging`    -> `already_internalized`: Failures are already diagnosed layer-by-layer with post-fix verification.
+- `executing-plans`         -> `heavy_needs_adaptation`: Assumes external ledger scripts that conflict with existing repo conventions.
+- `diagnosing-superpowers`  -> `not_applicable`: Only targets upstream bug reports for the benchmark pack itself.
+```
+
 ---
 
 ## Safety by Construction
@@ -159,6 +175,7 @@ Memory Collider is **local-first and fail-closed** by default. See [Key invarian
 |---|---|
 | [docs/NORTH_STAR.md](docs/NORTH_STAR.md) | Vision, three-layer value model, and architectural boundaries |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestone status and active work queue |
+| [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md) | Sanitized real output excerpts from `retro` and `synthesize` |
 | [docs/reference.en.md](docs/reference.en.md) / [reference.zh.md](docs/reference.zh.md) | Full CLI reference, compilation contract, and key invariants |
 | [AGENTS.md](AGENTS.md) | Coding-agent guardrails and verification gates |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | Contribution workflow and security reporting |

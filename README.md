@@ -138,6 +138,22 @@ collider rollback <stamp>
 
 全部命令、配置字段与四端目标规格见 [Go CLI 详细参考](docs/reference.zh.md#go-cli-详细参考)。
 
+### 真实输出长什么样？
+
+不同于泛泛的 AI 总结，`collider retro` 会把外部包里的每个 skill 明确分诊，只针对有本地真实证据的盲区给出试点建议（完整脱敏样例见 [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md)）：
+
+```markdown
+# Upstream Pack Onboarding Triage (`superpowers`)
+- Sessions analyzed: 13 (13 smooth / zero-error)
+- External benchmarks: 15 scanned, 15 clean
+- Redaction: 1 sensitive span(s) masked before LLM call
+
+- `test-driven-development` -> `high_value_gap_pilot`: 顺序是「改完→跑红→补测试」，试点成本低且可产出可复核的改前失败证据。
+- `systematic-debugging`    -> `already_internalized`: 故障已按层定位并逐项验证，无需重复灌装。
+- `executing-plans`         -> `heavy_needs_adaptation`: 绑定外部脚本与 ledger，直接照搬会与现有仓库约定冲突。
+- `diagnosing-superpowers`  -> `not_applicable`: 仅面向 benchmark 自身的上游 bug report。
+```
+
 ---
 
 ## 默认安全与工程底线
@@ -158,6 +174,7 @@ Memory Collider 默认 **local-first、fail-closed**，完整列表见 [关键�
 |---|---|
 | [docs/NORTH_STAR.md](docs/NORTH_STAR.md) | 产品愿景、三层记忆价值模型与架构边界 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 里程碑状态与工作队列 |
+| [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md) | 脱敏后的 `retro` 与 `synthesize` 真实输出样例 |
 | [docs/reference.zh.md](docs/reference.zh.md) / [reference.en.md](docs/reference.en.md) | CLI 完整参考、四端编译契约与关键不变量 |
 | [AGENTS.md](AGENTS.md) | 编码代理执行护栏与验证门禁 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | 贡献指南与安全披露流程 |
