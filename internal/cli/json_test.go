@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/johnwangggg/memory-collider/internal/collide"
+	"github.com/johnwangggg/memory-collider/internal/mem"
 )
 
 // Every command that offers --json must put exactly one JSON document on stdout —
@@ -56,6 +58,7 @@ func jsonContractCases() []jsonContractCase {
 		{"audit", []string{"audit", "--json"}, []string{"judge", "rules"}, prepareAuditCase},
 		{"contribute", []string{"contribute", "--json"}, []string{"report", "contributions"}, prepareContributeCase},
 		{"team-pull", []string{"team", "pull", "--json"}, []string{"manifest", "added"}, prepareTeamPullCase},
+		{"synthesize", []string{"synthesize", "--json"}, []string{"space_id", "global_candidates", "rejected"}, prepareSynthesizeCase},
 	}
 }
 
@@ -222,6 +225,32 @@ func prepareTeamPullCase(t *testing.T, _ string) []string {
 	t.Helper()
 	repo := teamRepo(t, "version: \"1\"\nname: org\nupstreams:\n  - name: anthropic-skills\n    type: git\n    url: https://github.com/anthropics/skills.git\n")
 	return []string{"--repo", repo}
+}
+
+func prepareSynthesizeCase(t *testing.T, home string) []string {
+	t.Helper()
+	snap := mem.GraphSnapshot{
+		SpaceID: "default",
+		Communities: []mem.Community{
+			{ID: "c1", Name: "proj-a", Summary: "Atomic file writes"},
+			{ID: "c2", Name: "proj-b", Summary: "Atomic file writes"},
+		},
+		Crystals: []mem.Crystal{
+			{ID: "cr1", Title: "Atomic writes", SpaceID: "default", Body: "Stage writes with temp file + rename."},
+		},
+	}
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputPath := filepath.Join(home, "synth-contract.json")
+	if err := os.WriteFile(inputPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := mockSynthesizeLLMServer(t, `{"candidates":[]}`)
+	t.Cleanup(srv.Close)
+	pointGateways(t, home, srv.URL)
+	return []string{"--input", inputPath}
 }
 
 // contractGateway answers Stage 1 with one cluster and Stage 2 with an empty
