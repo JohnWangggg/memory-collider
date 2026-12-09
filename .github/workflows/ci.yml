@@ -57,6 +57,8 @@ jobs:
         run: go run ./cmd/collider eval
       - name: bloat set (mock)
         run: go run ./cmd/collider eval --bloat
+      - name: value-quality suite (mock)
+        run: go run ./cmd/collider eval --value
 
   hygiene:
     name: public hygiene

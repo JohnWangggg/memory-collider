@@ -27,6 +27,7 @@ race:
 eval:
 	$(GO) run ./cmd/collider eval
 	$(GO) run ./cmd/collider eval --bloat
+	$(GO) run ./cmd/collider eval --value
 
 # A build that only succeeds on this machine is the bug; run all four.
 cross:
