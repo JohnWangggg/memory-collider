@@ -426,7 +426,7 @@ func (c *Client) do(ctx context.Context, systemPrompt, userPayload string) (repl
 	case "openai_compatible":
 		url = strings.TrimSuffix(c.gateway.BaseURL, "/") + "/chat/completions"
 		headers["Authorization"] = "Bearer " + c.key
-		body = map[string]any{
+		reqBody := map[string]any{
 			"model":       c.gateway.Model,
 			"temperature": 0,
 			// A cap, like phase0's 4096: without one a gateway may generate for
@@ -438,6 +438,10 @@ func (c *Client) do(ctx context.Context, systemPrompt, userPayload string) (repl
 			},
 			"response_format": map[string]string{"type": "json_object"},
 		}
+		if effort := strings.ToLower(strings.TrimSpace(c.gateway.ReasoningEffort)); effort != "" {
+			reqBody["reasoning_effort"] = effort
+		}
+		body = reqBody
 	case "anthropic_compatible":
 		url = strings.TrimSuffix(c.gateway.BaseURL, "/") + "/messages"
 		headers["x-api-key"] = c.key

@@ -82,6 +82,9 @@ type Gateway struct {
 	// runaway generation; reasoning models need the headroom because their
 	// thinking bills against the same cap before any content token exists.
 	MaxOutputTokens int `yaml:"max_output_tokens,omitempty"`
+	// ReasoningEffort optionally bounds thinking depth on openai_compatible
+	// reasoning gateways (none | minimal | low | medium | high | xhigh | max).
+	ReasoningEffort string `yaml:"reasoning_effort,omitempty"`
 }
 
 // Pricing is optional per-gateway cost accounting for the remote budget guard.
@@ -480,6 +483,13 @@ func (c *Config) Validate() []Problem {
 		// silently turns into "already expired". 0 is allowed and means the default.
 		if gw.TimeoutSec < 0 {
 			add(SeverityError, field+".timeout_sec", "got %d, want >= 0 (0 uses the %ds default)", gw.TimeoutSec, DefaultTimeoutSec)
+		}
+		if effort := strings.ToLower(strings.TrimSpace(gw.ReasoningEffort)); effort != "" {
+			switch effort {
+			case "none", "minimal", "low", "medium", "high", "xhigh", "max":
+			default:
+				add(SeverityError, field+".reasoning_effort", "unknown reasoning_effort %q (want none | minimal | low | medium | high | xhigh | max)", gw.ReasoningEffort)
+			}
 		}
 	}
 
