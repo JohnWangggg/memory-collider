@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+## 0.6.0
+
+`v0.6.0` 是 Memory Collider 的北极星重校准版本：在完整保留 `v0.5` 隐私 fail-closed、L1/L2 脱敏、上游静态安全扫描与事务回滚底线的前提下，把核心能力从“报错补丁”升级到 **Layer 2 跨项目图谱合成 / 子图交换** 与 **Layer 3 外部基准认知碰撞**。
+
+- **图谱优先 Nowledge Mem 适配器 (`internal/mem`)**：新增只读、按空间隔离的 `GraphSnapshot`（`communities`、`crystals`、`bridges`、`evolves`）拉取与优雅降级；为 Stage 2 注入结构化图谱简报；所有远端发送前强约束 `SendableGraphSnapshot` 隐私拦截与 L1/L2 脱敏。
+- **跨项目方法论合成 (`collider synthesize`)**：直接消费图谱高阶抽象提炼跨 ≥2 独立项目的通用工程原则；内置可移植性硬门，单项目规则自动路由到 `project:<id>`，泄漏项目私有细节（绝对路径、私有包名、内部校验码等）的候选自动拦截。
+- **外部基准驱动的认知碰撞与四桶分流 (`collider retro`)**：复用 6 源轨迹适配器（Nowledge Mem、Claude Code、OpenCode、Cursor、Devin、OMP），显式纳入零报错顺畅会话；支持 `--benchmark` 与 `--upstream` 四桶渐进引入分流（`already_internalized` / `high_value_gap_pilot` / `heavy_needs_adaptation` / `not_applicable`）、结构升级阶梯建议、防废话静默闸门，以及面向大上游包的正文预算裁剪（安全扫描与依赖分析仍扫全文）。
+- **渐进试点生命周期与手动调用保护**：上游订阅支持 `role: benchmark | pilot | active | ignored`，`benchmark` 仅作只读参照池不批量编译、不进常规 audit 轮询；显式声明 `disable-model-invocation: true` 的手动触发 skill 不再被误判为 `trigger_mismatch` 或 `unobserved`。
+- **技能包依赖图与跨端可移植性分析 (`internal/skill`)**：静态解析 sibling 链接、`agents/`、`scripts/`、插件及单一宿主路径耦合，在 `retro` / `subscribe` / `sync` 时提前预警断链与宿主绑定风险。
+- **子图 OKF 导出、多端适配器打包与跨语言差异对比 (`collider subgraph`)**：支持按社区/标签/实体切片并经脱敏与公共卫生硬门导出标准 OKF 包及 `.claude/skills` / `.cursor/rules` / `AGENTS.md` 多端适配器；`collider subgraph diff` 支持零成本确定性对比与 `--semantic` 中英跨语言语义对齐。
+- **图谱感知的上游三路演进 (`collider retro --emit-report` / `--apply`)**：以 `Base × Upstream × Local(Preserve Zones) × Graph/Sessions` 四维融合生成结构化升级补丁，已在本地（含中英跨语言）践行的上游新增条款自动静默；支持复核应用与 `collider rollback` 一键回退。
+- **价值质量评测门禁 (`collider eval --value`)**：新增覆盖跨项目合成纯度、零报错认知跃迁、防废话负对照与子图交换准确率的 4 维价值基准套件并接入 CI。
+- **网关 `reasoning_effort` 支持**：`config.yaml` 网关配置新增可选 `reasoning_effort`（`none | minimal | low | medium | high | xhigh | max`），在 `openai_compatible` 请求体中自动透传，显著缓解推理模型在长 JSON 输出上的过度思考超时。
+
 ## 0.5.52
 
 - `doctor` 不再对「被 enforcement 完全卡住」的安装报通过。实测 `team pull` 全流程（真实 git 仓库）：拉取、drift 检测、`team status` 都正常，drift 时 `sync` 被正确拒绝（退出 2）、`collide` 也跑不了（退出 1）——但 `doctor` 的 team 行只是 **WARN**、整体退出 **0**。`checkTeamManifest` 本来就按「enforce 团队无法启动的状态」把「清单损坏」判为 fail、把「清单缺失」判为 warn，唯独 drift 留成了警告，于是诊断对一个什么都干不了的安装说了「还好」。现在 enforcement 开启时 drift 为 fail 并点名 `collider team pull`；enforcement 关闭时同样 drift 仍是 warn，因为那时确实没被拦。
