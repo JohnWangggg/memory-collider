@@ -28,10 +28,11 @@ func newTrialHarvestCmd() *cobra.Command {
 	var limitPerType int
 	cmd := &cobra.Command{
 		Use:   "harvest",
-		Short: "Harvest rule candidates from Nowledge Mem memories into JSONL",
-		Long: "Pulls preference/procedure/learning memories through the local Mem MCP endpoint, " +
+		Short: "[legacy] Harvest flat rule candidates from Nowledge Mem memories into JSONL (prefer collider synthesize)",
+		Long: "Legacy single-memory harvester: pulls preference/procedure/learning memories through the local Mem MCP endpoint, " +
 			"skips candidates already in the trial ledger, and writes JSONL for `collider trial classify --input`. " +
-			"Harvesting is local-only; nothing leaves the machine in this step.",
+			"Note: flat harvesting into a global user-preferences skill is discouraged because it leaks project-specific details; " +
+			"prefer `collider synthesize` for graph-first cross-project methodology synthesis.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, home, err := loadConfig(cmd)
 			if err != nil {

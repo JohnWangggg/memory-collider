@@ -61,6 +61,18 @@ func installSkills(cfg *config.Config, skills []skill.Skill, tx *transaction) ([
 	allowed := approvedUpstreams(cfg)
 	var rows []installedFile
 	for _, sk := range skills {
+		// Benchmark-only and ignored upstreams are read-only reference pools for
+		// `collider retro` / triage; they must never be bulk-compiled to targets.
+		if sk.Upstream != "" && !sk.HasLocal && cfg.IsBenchmarkUpstream(sk.Upstream) {
+			rows = append(rows, installedFile{
+				Target: sk.Upstream,
+				Scope:  sk.Scope,
+				Path:   sk.Name,
+				Action: compile.ActionSkip,
+				Backup: "benchmark-only upstream; not compiled to targets",
+			})
+			continue
+		}
 		// A skill with no upstream is the user's own (adopted or hand-written);
 		// only a fetched upstream has to say allow_scripts before its executable
 		// companions reach a target.

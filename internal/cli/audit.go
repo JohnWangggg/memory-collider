@@ -168,6 +168,17 @@ func runAudit(cmd *cobra.Command, _ []string) error {
 		if skillName != "" && entry.Name != skillName {
 			continue
 		}
+		// Passive audit rotation excludes unbound benchmark-only upstreams and
+		// intentionally manual skills (disable-model-invocation: true) so they do
+		// not inflate `unobserved` verdicts. Explicitly naming --skill overrides.
+		if skillName == "" {
+			if entry.Upstream != "" && !entry.HasLocal && cfg.IsBenchmarkUpstream(entry.Upstream) {
+				continue
+			}
+			if entry.DisableModelInvocation {
+				continue
+			}
+		}
 		target := entry.Target()
 		rules = append(rules, audit.ExtractRules(entry.Name, target)...)
 		desc := entry.Name
