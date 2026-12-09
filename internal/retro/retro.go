@@ -451,7 +451,7 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	if dropped != nil {
 		report.DroppedFindings = dropped
 	}
-	if upgrades := ComputeThreeWayUpgrades(in.TrackedSkills, safeSnap, safeSessions); len(upgrades) > 0 {
+	if upgrades := ComputeThreeWayUpgradesWithStage(ctx, in.TrackedSkills, safeSnap, safeSessions, stage); len(upgrades) > 0 {
 		report.UpgradeProposals = upgrades
 	}
 	report.Quiet = len(report.StructuralGaps) == 0 &&

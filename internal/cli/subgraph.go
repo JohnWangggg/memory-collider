@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/paths"
 	"github.com/johnwangggg/memory-collider/internal/redact"
 	"github.com/johnwangggg/memory-collider/internal/skill"
@@ -113,6 +114,7 @@ func newSubgraphDiffCmd() *cobra.Command {
 	cmd.Flags().String("space", "", "Nowledge Mem space ID to read local graph context from")
 	cmd.Flags().String("graph", "", "JSON file containing a pre-exported local graph snapshot")
 	cmd.Flags().String("out", "", "write the Markdown diff report to this file")
+	cmd.Flags().Bool("semantic", false, "enable LLM cross-lingual semantic alignment (e.g. Chinese <-> English) with privacy and redaction gates")
 	cmd.Flags().Bool("json", false, "emit the diff report as a single JSON document on stdout")
 	return cmd
 }
@@ -131,6 +133,7 @@ func runSubgraphDiff(cmd *cobra.Command, args []string) error {
 	spaceFlag, _ := flags.GetString("space")
 	graphPath, _ := flags.GetString("graph")
 	outPath, _ := flags.GetString("out")
+	semantic, _ := flags.GetBool("semantic")
 	asJSON, _ := flags.GetBool("json")
 
 	snap, err := loadRetroGraph(cmd, cfg, graphPath, spaceFlag)
@@ -139,9 +142,37 @@ func runSubgraphDiff(cmd *cobra.Command, args []string) error {
 	}
 	localSkills, _ := skill.LoadCanonical(home, "global")
 
-	report, err := subgraph.Diff(bundleDir, snap, localSkills)
+	var report subgraph.DiffReport
+	if semantic {
+		engineName := cfg.Routing.CollisionEngine
+		gw, ok := cfg.Gateways[engineName]
+		if !ok {
+			return withCode(2, "routing.collision_engine names unknown gateway %q", engineName)
+		}
+		spaces, redactErr := redact.LoadSpaces(cfg.Redaction.CustomRulesFile)
+		if redactErr != nil {
+			return withCode(2, "redaction dictionary: %v", redactErr)
+		}
+		redactEngine := spaces.Global()
+		if custom := spaces.For(snap.SpaceID); custom != nil {
+			redactEngine = custom
+		}
+		tracker := llm.NewBudgetTracker(llm.Budget{
+			MaxTokensPerRun:  cfg.Routing.Budgets.MaxTokensPerRun,
+			MaxRemoteCostUSD: cfg.Routing.Budgets.MaxRemoteCostUSD,
+		})
+		llmClient := llm.New(engineName, gw, cfg.Routing.PrivacySpaces)
+		llmClient.SetBudgetTracker(tracker)
+		report, err = subgraph.DiffWithStage(cmd.Context(), bundleDir, snap, localSkills, llmClient, subgraph.SemanticDiffOptions{
+			PrivacySpaces:   cfg.Routing.PrivacySpaces,
+			Remote:          remoteGateway(gw),
+			RedactionEngine: redactEngine,
+		})
+	} else {
+		report, err = subgraph.Diff(bundleDir, snap, localSkills)
+	}
 	if err != nil {
-		if errors.Is(err, subgraph.ErrAllPeerSkillsQuarantined) {
+		if errors.Is(err, subgraph.ErrAllPeerSkillsQuarantined) || errors.Is(err, llm.ErrPrivacy) || errors.Is(err, llm.ErrBudget) {
 			return withCode(2, "%v", err)
 		}
 		return withCode(2, "subgraph diff: %v", err)

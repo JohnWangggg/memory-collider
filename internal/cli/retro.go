@@ -35,6 +35,7 @@ func newRetroCmd() *cobra.Command {
 		RunE: runRetro,
 	}
 	cmd.Flags().String("space", "", "Nowledge Mem space ID to read graph context from")
+	cmd.Flags().String("source", "", "limit trace sources (comma-separated: mem, claude-code, opencode, cursor, devin, omp)")
 	cmd.Flags().Int("days", 7, "number of days of recent local sessions to include")
 	cmd.Flags().String("upstream", "", "subscribed upstream pack name to triage into progressive-adoption buckets")
 	cmd.Flags().String("benchmark", "", "external benchmark Markdown file or directory path")
@@ -54,6 +55,7 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 
 	flags := cmd.Flags()
 	spaceFlag, _ := flags.GetString("space")
+	sourceFlag, _ := flags.GetString("source")
 	days, _ := flags.GetInt("days")
 	upstreamName, _ := flags.GetString("upstream")
 	benchmarkPath, _ := flags.GetString("benchmark")
@@ -76,8 +78,8 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// 2. Load recent sessions (explicitly including smooth, zero-error sessions).
-	sessions, err := loadRetroSessions(cmd, cfg, home, sessionsPath, days, isRemote, gw)
+	// 2. Load recent sessions across all enabled trace adapters (explicitly including smooth, zero-error sessions).
+	sessions, err := loadRetroSessions(cmd, cfg, home, sessionsPath, sourceFlag, spaceFlag, days, isRemote, gw)
 	if err != nil {
 		return err
 	}
@@ -204,7 +206,7 @@ func loadRetroGraph(cmd *cobra.Command, cfg *config.Config, graphPath, spaceFlag
 	return snap, nil
 }
 
-func loadRetroSessions(cmd *cobra.Command, cfg *config.Config, home, sessionsPath string, days int, isRemote bool, gw config.Gateway) ([]retro.SessionSummary, error) {
+func loadRetroSessions(cmd *cobra.Command, cfg *config.Config, home, sessionsPath, sourceFlag, spaceFlag string, days int, isRemote bool, gw config.Gateway) ([]retro.SessionSummary, error) {
 	if strings.TrimSpace(sessionsPath) != "" {
 		raw, err := os.ReadFile(sessionsPath)
 		if err != nil {
@@ -217,20 +219,28 @@ func loadRetroSessions(cmd *cobra.Command, cfg *config.Config, home, sessionsPat
 		return out, nil
 	}
 
-	// Read local sessions across enabled adapters (including smooth, zero-error ones).
+	// Read recent sessions across all 6 configured trace adapters (Nowledge Mem,
+	// Claude Code, OpenCode, Cursor, Devin, OMP), explicitly including smooth,
+	// zero-error sessions.
 	if days <= 0 {
 		days = 7
 	}
 	const maxSessions = 20
-	var threads []trace.Thread
-	if cfg.LocalSources.ClaudeCode.Enabled && cfg.LocalSources.ClaudeCode.LogsDir != "" {
-		if items, _, err := trace.LoadClaudeCodeSessions(cfg.LocalSources.ClaudeCode.LogsDir, days, maxSessions); err == nil {
-			threads = append(threads, items...)
-		}
+	threads, err := readTraces(cmd.Context(), cmd, cfg, traceRead{
+		Source: sourceFlag,
+		Space:  spaceFlag,
+		Days:   days,
+		Limit:  maxSessions,
+		Window: 40,
+	})
+	if err != nil {
+		return nil, err
 	}
 	if len(threads) == 0 {
 		return nil, nil
 	}
+	threads, _ = trace.Dedupe(threads)
+
 	// Enforce project privacy registry before summarizing threads for remote runs.
 	locked, err := settleProjects(cmd, home, threads, gw)
 	if err != nil {

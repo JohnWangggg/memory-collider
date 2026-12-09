@@ -98,4 +98,22 @@ description: Release checklist.
 	if len(none) != 0 {
 		t.Fatalf("expected 0 proposals when local graph already practices the upstream check, got %d: %+v", len(none), none)
 	}
+
+	// 3. Cross-lingual semantic negative control: Chinese local crystal matches English upstream rule -> 0 churn!
+	snapChinese := mem.GraphSnapshot{
+		SpaceID: "eng",
+		Crystals: []mem.Crystal{{
+			ID:    "c3",
+			Title: "发版前四端交叉编译",
+			Body:  "每次打 tag 发版前都会执行 linux/darwin/windows 确定性交叉编译校验。",
+		}},
+	}
+	semanticStage := &stubStage{response: `{"already_practiced_ids":["r1"]}`}
+	crossLingual := ComputeThreeWayUpgradesWithStage(t.Context(), tracked, snapChinese, nil, semanticStage)
+	if len(crossLingual) != 0 {
+		t.Fatalf("expected cross-lingual semantic match to suppress spurious churn, got %d proposals", len(crossLingual))
+	}
+	if semanticStage.calls != 1 {
+		t.Fatalf("expected 1 semantic matcher call, got %d", semanticStage.calls)
+	}
 }
