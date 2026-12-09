@@ -69,7 +69,8 @@ func TestLoadBriefingReadsEveryStepAndKeepsTheirShape(t *testing.T) {
 			"usage":{"memories":42,"threads":9,"hasWorkingMemory":true}}}`,
 		mem.ToolReadWorkingMemory: `{"exists":true,"date":"2026-11-27","content":"# Focus\n- 暗网平台手册\n- T08 首验"}`,
 		mem.ToolFindSkills:        `{"matches":[{"id":"skill_7","name":"debug-with-evidence","description":"read the log first"}]}`,
-		mem.ToolListCrystals:      `{"total":2,"crystals":[{"id":"c1","title":"no guessing","archived":false},{"id":"c2","title":"old","archived":true}]}`,
+		mem.ToolListCrystals:      `{"total":2,"crystals":[{"id":"c1","title":"no guessing","content_preview":"read logs before patching","unit_type":"procedure","importance":0.85,"archived":false,"sources":[{"id":"src-1","title":"incident log"}]},{"id":"c2","title":"old","archived":true}]}`,
+		mem.ToolListCommunities:   `{"total":1,"communities":[{"id":"comm-1","name":"alpha-router","summary":"file-layer rollback loop","member_count":18}]}`,
 	})
 	home := t.TempDir()
 	t.Setenv("MEMORY_COLLIDER_HOME", home)
@@ -94,6 +95,12 @@ func TestLoadBriefingReadsEveryStepAndKeepsTheirShape(t *testing.T) {
 	// An archived crystal is retained history, not a live constraint.
 	if len(briefing.Crystals) != 1 || briefing.Crystals[0] != "no guessing" {
 		t.Fatalf("archived crystals must not be advertised: %+v", briefing.Crystals)
+	}
+	if len(briefing.CrystalDetails) != 1 || !strings.Contains(briefing.CrystalDetails[0].Body, "read logs before patching") || len(briefing.CrystalDetails[0].SourceIDs) != 1 {
+		t.Fatalf("crystal body or provenance lost in briefing: %+v", briefing.CrystalDetails)
+	}
+	if len(briefing.Communities) != 1 || briefing.Communities[0].ID != "comm-1" || briefing.Communities[0].MemberCount != 18 {
+		t.Fatalf("communities lost in briefing: %+v", briefing.Communities)
 	}
 	if !strings.Contains(errOut.String(), "mem: 42 memory(ies), 1 compiled skill(s), 1 crystal(s)") {
 		t.Fatalf("the read must be visible on stderr: %q", errOut.String())

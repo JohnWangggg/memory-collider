@@ -374,17 +374,20 @@ func projectSet(scopes []string) map[string]bool {
 }
 
 // Briefing is the read-only half of the five-step pipeline (设计规格 FR-2 steps 1–3
-// plus crystals). It is deliberately a plain value, not a live client: the pipeline
-// must stay a pure function of its inputs so a golden run can replay a fixed briefing.
+// plus crystals and graph communities). It is deliberately a plain value, not a live
+// client: the pipeline must stay a pure function of its inputs so a golden run can
+// replay a fixed briefing.
 type Briefing struct {
 	SpaceID       string
 	Instructions  string
 	WorkingMemory string
 	// Memories is how many memories the space holds, from list_spaces. It is the one
 	// number that tells an empty space from an unreachable one.
-	Memories int
-	Skills   []BriefingSkill
-	Crystals []string
+	Memories       int
+	Skills         []BriefingSkill
+	Crystals       []string
+	CrystalDetails []BriefingCrystal
+	Communities    []BriefingCommunity
 }
 
 // BriefingSkill is one skill Nowledge Mem already compiled for this user (step 3).
@@ -394,10 +397,94 @@ type BriefingSkill struct {
 	Description string
 }
 
+// BriefingCrystal is a retained knowledge crystal with its body and provenance IDs
+// surfaced into Stage 2 collision context alongside mem_skills.
+type BriefingCrystal struct {
+	ID         string
+	Title      string
+	Body       string
+	UnitType   string
+	Importance float64
+	SourceIDs  []string
+}
+
+// BriefingCommunity is a Louvain knowledge community summary surfaced into Stage 2
+// collision context alongside mem_skills.
+type BriefingCommunity struct {
+	ID          string
+	Name        string
+	Summary     string
+	MemberCount int
+}
+
 // Empty reports whether the briefing carries nothing worth sending.
 func (b Briefing) Empty() bool {
 	return strings.TrimSpace(b.Instructions) == "" && strings.TrimSpace(b.WorkingMemory) == "" &&
-		len(b.Skills) == 0 && len(b.Crystals) == 0
+		len(b.Skills) == 0 && len(b.Crystals) == 0 &&
+		len(b.CrystalDetails) == 0 && len(b.Communities) == 0
+}
+
+func (b Briefing) stage2Crystals() []map[string]any {
+	if len(b.CrystalDetails) > 0 {
+		out := make([]map[string]any, 0, len(b.CrystalDetails))
+		for _, c := range b.CrystalDetails {
+			row := map[string]any{
+				"id":    c.ID,
+				"title": c.Title,
+				"body":  clipRunes(c.Body, 600),
+			}
+			if c.UnitType != "" {
+				row["unit_type"] = c.UnitType
+			}
+			if c.Importance > 0 {
+				row["importance"] = c.Importance
+			}
+			if len(c.SourceIDs) > 0 {
+				row["source_ids"] = c.SourceIDs
+			}
+			out = append(out, row)
+		}
+		return out
+	}
+	if len(b.Crystals) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(b.Crystals))
+	for _, title := range b.Crystals {
+		if strings.TrimSpace(title) == "" {
+			continue
+		}
+		out = append(out, map[string]any{"title": title})
+	}
+	return out
+}
+
+func (b Briefing) stage2Communities() []map[string]any {
+	if len(b.Communities) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(b.Communities))
+	for _, c := range b.Communities {
+		out = append(out, map[string]any{
+			"id":           c.ID,
+			"name":         c.Name,
+			"summary":      clipRunes(c.Summary, 400),
+			"member_count": c.MemberCount,
+		})
+	}
+	return out
+}
+
+func clipRunes(text string, limit int) string {
+	text = strings.TrimSpace(text)
+	if limit <= 0 {
+		return text
+	}
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return strings.TrimSpace(string(runes[:limit])) + "…"
 }
 
 // view renders the briefing for a prompt. Every field is present so the model reads a
@@ -1012,6 +1099,12 @@ func (r *Runner) collideSpace(ctx context.Context, bucket clusterBucket, candida
 	if len(briefing.Skills) > 0 {
 		stage2["mem_skills"] = briefing.view()["mem_skills"]
 	}
+	if crystals := briefing.stage2Crystals(); len(crystals) > 0 {
+		stage2["mem_crystals"] = crystals
+	}
+	if communities := briefing.stage2Communities(); len(communities) > 0 {
+		stage2["mem_communities"] = communities
+	}
 	// The scopes that actually exist. Without this list the model invents a
 	// project name it saw in a transcript and the gatekeeper rejects the patch
 	// after paying for it.
@@ -1204,6 +1297,22 @@ func maskBriefing(engine *redact.Engine, briefing Briefing, stats *redact.Stats)
 		out.Crystals = make([]string, 0, len(briefing.Crystals))
 		for _, crystal := range briefing.Crystals {
 			out.Crystals = append(out.Crystals, maskText(engine, crystal, stats))
+		}
+	}
+	if len(briefing.CrystalDetails) > 0 {
+		out.CrystalDetails = make([]BriefingCrystal, 0, len(briefing.CrystalDetails))
+		for _, crystal := range briefing.CrystalDetails {
+			crystal.Title = maskText(engine, crystal.Title, stats)
+			crystal.Body = maskText(engine, crystal.Body, stats)
+			out.CrystalDetails = append(out.CrystalDetails, crystal)
+		}
+	}
+	if len(briefing.Communities) > 0 {
+		out.Communities = make([]BriefingCommunity, 0, len(briefing.Communities))
+		for _, community := range briefing.Communities {
+			community.Name = maskText(engine, community.Name, stats)
+			community.Summary = maskText(engine, community.Summary, stats)
+			out.Communities = append(out.Communities, community)
 		}
 	}
 	return out

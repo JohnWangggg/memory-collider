@@ -232,13 +232,27 @@ func FindSkills(ctx context.Context, c *Client, query string, limit int) ([]Skil
 	return reply.Matches, nil
 }
 
-// Crystal is one retained knowledge crystal (设计规格 FR-2 step 4).
+// CrystalSource is one provenance pointer attached to a knowledge crystal.
+type CrystalSource struct {
+	ID             string  `json:"id"`
+	Title          string  `json:"title,omitempty"`
+	Weight         float64 `json:"weight,omitempty"`
+	Classification string  `json:"classification,omitempty"`
+	StandingPolicy bool    `json:"standing_policy,omitempty"`
+}
+
+// Crystal is one retained knowledge crystal (设计规格 FR-2 step 4 & v0.6 graph adapter).
 type Crystal struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	SpaceID  string `json:"space_id"`
-	Body     string `json:"body"`
-	Archived bool   `json:"archived"`
+	ID          string          `json:"id"`
+	Title       string          `json:"title"`
+	SpaceID     string          `json:"space_id"`
+	Body        string          `json:"body"`
+	UnitType    string          `json:"unit_type,omitempty"`
+	Importance  float64         `json:"importance,omitempty"`
+	SourceCount int             `json:"source_count,omitempty"`
+	CreatedAt   string          `json:"created_at,omitempty"`
+	Sources     []CrystalSource `json:"sources,omitempty"`
+	Archived    bool            `json:"archived"`
 }
 
 // ListCrystals reads retained knowledge crystals for a space (设计规格 FR-2 step 4).
@@ -246,6 +260,7 @@ func ListCrystals(ctx context.Context, c *Client, spaceID string, limit int) ([]
 	if c == nil {
 		return nil, errors.New("mem: ListCrystals needs a client")
 	}
+	scoped := c.WithSpace(spaceID)
 	args := map[string]any{}
 	if spaceID != "" {
 		args["space_id"] = spaceID
@@ -253,7 +268,7 @@ func ListCrystals(ctx context.Context, c *Client, spaceID string, limit int) ([]
 	if limit > 0 {
 		args["limit"] = limit
 	}
-	raw, err := c.CallTool(ctx, ToolListCrystals, args)
+	raw, err := scoped.CallTool(ctx, ToolListCrystals, args)
 	if err != nil {
 		return nil, err
 	}
@@ -263,11 +278,26 @@ func ListCrystals(ctx context.Context, c *Client, spaceID string, limit int) ([]
 	}
 	var reply struct {
 		Crystals []struct {
-			ID       string `json:"id"`
-			Title    string `json:"title"`
-			SpaceID  string `json:"space_id"`
-			Body     string `json:"body"`
-			Archived bool   `json:"archived"`
+			ID             string  `json:"id"`
+			Title          string  `json:"title"`
+			SpaceID        string  `json:"space_id"`
+			Body           string  `json:"body"`
+			Content        string  `json:"content"`
+			ContentPreview string  `json:"content_preview"`
+			UnitType       string  `json:"unit_type"`
+			Importance     float64 `json:"importance"`
+			SourceCount    int     `json:"source_count"`
+			CreatedAt      string  `json:"created_at"`
+			Archived       bool    `json:"archived"`
+			Sources        []struct {
+				ID               string  `json:"id"`
+				Title            string  `json:"title"`
+				Weight           float64 `json:"weight"`
+				RulingProvenance *struct {
+					Classification string `json:"classification"`
+					StandingPolicy bool   `json:"standing_policy"`
+				} `json:"ruling_provenance"`
+			} `json:"sources"`
 		} `json:"crystals"`
 	}
 	if err := json.Unmarshal(body, &reply); err != nil {
@@ -275,7 +305,38 @@ func ListCrystals(ctx context.Context, c *Client, spaceID string, limit int) ([]
 	}
 	out := make([]Crystal, 0, len(reply.Crystals))
 	for _, row := range reply.Crystals {
-		out = append(out, Crystal{ID: row.ID, Title: row.Title, SpaceID: row.SpaceID, Body: row.Body, Archived: row.Archived})
+		text := strings.TrimSpace(row.Body)
+		if text == "" {
+			text = strings.TrimSpace(row.Content)
+		}
+		if text == "" {
+			text = strings.TrimSpace(row.ContentPreview)
+		}
+		sources := make([]CrystalSource, 0, len(row.Sources))
+		for _, src := range row.Sources {
+			entry := CrystalSource{
+				ID:     src.ID,
+				Title:  src.Title,
+				Weight: src.Weight,
+			}
+			if src.RulingProvenance != nil {
+				entry.Classification = src.RulingProvenance.Classification
+				entry.StandingPolicy = src.RulingProvenance.StandingPolicy
+			}
+			sources = append(sources, entry)
+		}
+		out = append(out, Crystal{
+			ID:          row.ID,
+			Title:       row.Title,
+			SpaceID:     row.SpaceID,
+			Body:        text,
+			UnitType:    row.UnitType,
+			Importance:  row.Importance,
+			SourceCount: row.SourceCount,
+			CreatedAt:   row.CreatedAt,
+			Sources:     sources,
+			Archived:    row.Archived,
+		})
 	}
 	return out, nil
 }
@@ -315,12 +376,13 @@ func toolText(raw json.RawMessage, tool string) (json.RawMessage, error) {
 // failure in one read is reported in Warnings and leaves that field empty rather than
 // failing the lot, because a Mem outage must not cost the local findings.
 type Pipeline struct {
-	Space    Space
-	Briefing WorkingMemory
-	Skills   []SkillMatch
-	Crystals []Crystal
-	Rulings  []Constraint
-	Warnings []string
+	Space       Space
+	Briefing    WorkingMemory
+	Skills      []SkillMatch
+	Crystals    []Crystal
+	Communities []Community
+	Rulings     []Constraint
+	Warnings    []string
 }
 
 // ReadPipeline runs steps 1–3 and 4 for one space.
@@ -366,6 +428,11 @@ func ReadPipeline(ctx context.Context, c *Client, spaceID, query string, days in
 				pipeline.Crystals = append(pipeline.Crystals, crystal)
 			}
 		}
+	}
+	if communities, err := ListCommunities(ctx, c, profile.ID, 5); err != nil {
+		pipeline.Warnings = append(pipeline.Warnings, fmt.Sprintf("list_communities: %v", err))
+	} else {
+		pipeline.Communities = communities
 	}
 	rulings, warnings, err := LoadConstraints(ctx, c, ConstraintOptions{Spaces: []string{profile.ID}, Days: days})
 	if err != nil {

@@ -102,6 +102,23 @@ func New(url, appName, spaceID string, timeoutSec int) *Client {
 	}
 }
 
+// WithSpace returns a client scoped to spaceID while reusing the underlying HTTP
+// transport. A distinct space gets its own MCP session so X-Space-Id headers never
+// bleed across spaces.
+func (c *Client) WithSpace(spaceID string) *Client {
+	spaceID = strings.TrimSpace(spaceID)
+	if c == nil || spaceID == "" || spaceID == c.SpaceID {
+		return c
+	}
+	return &Client{
+		URL:     c.URL,
+		AppName: c.AppName,
+		SpaceID: spaceID,
+		Timeout: c.Timeout,
+		http:    c.http,
+	}
+}
+
 // Probe reports whether the endpoint answers an MCP initialize.
 func (c *Client) Probe(ctx context.Context) error {
 	_, err := c.initialize(ctx)

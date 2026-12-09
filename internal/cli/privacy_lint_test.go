@@ -21,6 +21,7 @@ var privacyPredicates = map[string]string{
 	"settleProjects":           "answers which projects are locked, and stops a remote run for an unconfirmed one",
 	"settleCheckpointProjects": "answers the same for a --from-stage1 checkpoint",
 	"SendableClusters":         "drops the clusters a remote Stage 2 must not receive",
+	"SendableGraphSnapshot":    "withholds a space's graph snapshot when a privacy space would leave the machine",
 }
 
 // TestProductionNeverDiscardsAPrivacyDecision is the lint: no production file may
