@@ -60,6 +60,8 @@ func jsonContractCases() []jsonContractCase {
 		{"team-pull", []string{"team", "pull", "--json"}, []string{"manifest", "added"}, prepareTeamPullCase},
 		{"synthesize", []string{"synthesize", "--json"}, []string{"space_id", "global_candidates", "rejected"}, prepareSynthesizeCase},
 		{"retro", []string{"retro", "--json"}, []string{"mode", "quiet", "structural_gaps"}, prepareRetroCase},
+		{"subgraph-export", []string{"subgraph", "export", "--json"}, []string{"out_dir", "procedures", "files_written"}, prepareSubgraphExportCase},
+		{"subgraph-diff", []string{"subgraph", "diff", "--json"}, []string{"bundle_dir", "missing_procedures", "already_covered", "local_conflicts"}, prepareSubgraphDiffCase},
 	}
 }
 
@@ -276,6 +278,40 @@ func prepareRetroCase(t *testing.T, home string) []string {
 	t.Cleanup(srv.Close)
 	pointGateways(t, home, srv.URL)
 	return []string{"--graph", graphPath, "--benchmark", bmPath}
+}
+
+func prepareSubgraphExportCase(t *testing.T, home string) []string {
+	t.Helper()
+	snap := mem.GraphSnapshot{
+		SpaceID: "default",
+		Crystals: []mem.Crystal{
+			{ID: "cr1", Title: "Atomic Writes", SpaceID: "default", UnitType: "procedure", Body: "Stage writes with temp file + rename."},
+		},
+	}
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphPath := filepath.Join(home, "subgraph-in.json")
+	if err := os.WriteFile(graphPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return []string{"--graph", graphPath, "--out", filepath.Join(home, "subgraph-out")}
+}
+
+func prepareSubgraphDiffCase(t *testing.T, home string) []string {
+	t.Helper()
+	bundleDir := filepath.Join(home, "peer-bundle")
+	if err := os.MkdirAll(filepath.Join(bundleDir, "procedures"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bundleDir, "index.md"), []byte("---\nname: peer\ntype: index\n---\n# Peer\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bundleDir, "procedures", "tdd.md"), []byte("---\nname: tdd\ntype: procedure\nstatus: active\ndescription: Test first\n---\nWrite a failing test first.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return []string{bundleDir}
 }
 
 // contractGateway answers Stage 1 with one cluster and Stage 2 with an empty

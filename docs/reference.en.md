@@ -92,6 +92,15 @@ collider retro --space default --days 7 --benchmark ./playbooks/tdd.md --out ret
 collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --json
 ```
 
+- `collider subgraph` — Subgraph OKF export, multi-harness adapter packaging, and peer OKF diffing:
+  - `collider subgraph export`: slices a graph snapshot by `--community`, `--label`, `--entity`, or `--space`, enforces mandatory L1/L2 redaction, private-path scrubbing, and fail-closed public-hygiene checks, writes a self-contained OKF bundle (`index.md`, `crystals/`, `procedures/`, `skills/`), and with `--adapters` compiles a multi-harness adapter directory (`.claude/skills`, `.cursor/rules`, `AGENTS.md`).
+  - `collider subgraph diff`: scans a peer OKF bundle through `internal/upstream/scan.go` and structurally compares it against local graph communities and canonical skills to separate missing high-value procedures, already-covered practices, and local environment conflicts:
+
+```bash
+collider subgraph export --space default --community storage --label reliability --entity atomic --graph snapshot.json --out ./bundle --adapters --json
+collider subgraph diff ./peer-bundle --space default --graph snapshot.json --out diff.md --json
+```
+
 6. `collider apply [report]` — writes `canonical/` and **compiles to the four targets**. Before writing, target files are re-hashed: if someone changed them after the report was generated, the write is refused (exit code 2). Every overwritten file is backed up first, and **canonical and the four targets share one `history/<stamp>/manifest.json`** — two stamps would mean `collider rollback` could only restore half, and the half left behind is exactly the patched half. When the report is empty — or there is none yet — and `canonical/` is ahead of its targets, `apply` finishes that pending compile and returns 0: that is the drift `collider status` prints as `N file(s) to compile; run `collider apply``, and before this the advice ended at `no reports yet`. A `--filter` / `--only` / `--id` run does not do it: an explicit selection must not quietly compile the whole tree.
    Interactive review is a bubbletea TUI by default: at terminal width ≥96 columns it switches to **two panes** (list on the left, details and colored diff on the right); list rows use single characters `· / + / - / ~` for pending/accept/skip/ignore, guaranteeing one entry per line without wrapping misalignment; narrow terminals fall back to a single pane. `--gui` reviews in the native desktop window instead: the same pre-rendered `Item` values and the same accept / skip / ignore / mem / hand-edit semantics, with the GUI only displaying and returning Decisions; the ledger, backups and compilation remain owned by the `apply` caller.
 
