@@ -209,6 +209,7 @@ func Export(snap mem.GraphSnapshot, opts ExportOptions) (ExportResult, error) {
 			}
 			return os.ReadFile(path)
 		}
+		seenAdapters := map[string]bool{}
 		for _, sk := range compiledSkills {
 			for _, target := range targets {
 				plans, err := compile.PlanWithin(sk, target, readPending)
@@ -224,7 +225,11 @@ func Export(snap mem.GraphSnapshot, opts ExportOptions) (ExportResult, error) {
 					}
 					pending[plan.Path] = plan.Content
 					if rel, err := filepath.Rel(opts.OutDir, plan.Path); err == nil {
-						adapterFiles = append(adapterFiles, filepath.ToSlash(rel))
+						slashRel := filepath.ToSlash(rel)
+						if !seenAdapters[slashRel] {
+							seenAdapters[slashRel] = true
+							adapterFiles = append(adapterFiles, slashRel)
+						}
 					}
 				}
 			}

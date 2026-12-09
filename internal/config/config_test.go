@@ -248,6 +248,24 @@ func TestValidateRejectsANegativeGatewayTimeout(t *testing.T) {
 	}
 }
 
+func TestValidateReasoningEffort(t *testing.T) {
+	cfg := Default(t.TempDir())
+	gw := cfg.Gateways["local_mlx"]
+	gw.ReasoningEffort = "low"
+	cfg.Gateways["local_mlx"] = gw
+	if hasProblem(cfg.Validate(), "gateways.local_mlx.reasoning_effort") {
+		t.Fatalf("valid reasoning_effort must pass: %v", cfg.Validate())
+	}
+
+	bad := Default(t.TempDir())
+	gw = bad.Gateways["local_mlx"]
+	gw.ReasoningEffort = "turbo"
+	bad.Gateways["local_mlx"] = gw
+	if !HasErrors(bad.Validate()) || !hasProblem(bad.Validate(), "gateways.local_mlx.reasoning_effort") {
+		t.Fatalf("unknown reasoning_effort must be rejected: %v", bad.Validate())
+	}
+}
+
 // The symlink policy decides whether the compiler writes through a link into
 // another tool's tree, so a typo must fail the config instead of silently taking
 // the cautious default.

@@ -243,3 +243,48 @@ func TestUsageReportMarksCostUnknownWhenGatewayOmitsMeteredUsage(t *testing.T) {
 		t.Fatalf("a reply without usage cannot produce a known dollar total: %+v", usage)
 	}
 }
+
+func TestOpenAIRequestForwardsReasoningEffortWhenConfigured(t *testing.T) {
+	var seen []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		seen = append(seen, body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"ok\":true}"},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+
+	withEffort := New("fast", config.Gateway{
+		Provider:        "openai_compatible",
+		BaseURL:         srv.URL,
+		Model:           "group/deepseek",
+		IsLocal:         true,
+		ReasoningEffort: "LOW",
+	}, nil)
+	if _, err := withEffort.Call(context.Background(), "sys", "usr", ""); err != nil {
+		t.Fatalf("Call with reasoning_effort: %v", err)
+	}
+
+	withoutEffort := New("plain", config.Gateway{
+		Provider: "openai_compatible",
+		BaseURL:  srv.URL,
+		Model:    "group/deepseek",
+		IsLocal:  true,
+	}, nil)
+	if _, err := withoutEffort.Call(context.Background(), "sys", "usr", ""); err != nil {
+		t.Fatalf("Call without reasoning_effort: %v", err)
+	}
+
+	if len(seen) != 2 {
+		t.Fatalf("expected 2 requests, got %d", len(seen))
+	}
+	if got := seen[0]["reasoning_effort"]; got != "low" {
+		t.Fatalf("expected reasoning_effort=low, got %#v", got)
+	}
+	if _, present := seen[1]["reasoning_effort"]; present {
+		t.Fatalf("expected reasoning_effort omitted when unset, got %#v", seen[1]["reasoning_effort"])
+	}
+}

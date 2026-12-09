@@ -397,7 +397,11 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 		return report, nil
 	}
 
-	// Step 4: Call LLM stage with redacted local context + scanned benchmarks.
+	// Step 4: Call LLM stage with redacted local context + budget-compacted scanned benchmarks.
+	// Security scanning and portability/dependency analysis already ran on the
+	// full benchmark bodies above; compacting long skill bodies (e.g. 100KB+
+	// reference docs) prevents 100k-token single-shot prompts from timing out.
+	promptBenchmarks := compactBenchmarksForPrompt(cleanBenchmarks, 1800)
 	payloadBytes, err := json.Marshal(llmRetroPayload{
 		Mode:            mode,
 		UpstreamName:    in.UpstreamName,
@@ -406,7 +410,7 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 		Crystals:        safeSnap.Crystals,
 		Bridges:         safeSnap.Bridges,
 		Sessions:        safeSessions,
-		Benchmarks:      cleanBenchmarks,
+		Benchmarks:      promptBenchmarks,
 		CanonicalSkills: in.CanonicalSkills,
 		Violations:      in.Violations,
 		UnobservedRules: in.UnobservedRules,
@@ -478,6 +482,39 @@ func enrichBenchmarkPortability(benchmarks []Benchmark) {
 			benchmarks[i].Portability = &copyRep
 		}
 	}
+}
+
+func compactBenchmarksForPrompt(items []Benchmark, maxBodyRunes int) []Benchmark {
+	if len(items) == 0 || maxBodyRunes <= 0 {
+		return items
+	}
+	out := make([]Benchmark, len(items))
+	for i, item := range items {
+		copyItem := item
+		runes := []rune(copyItem.Body)
+		if len(runes) > maxBodyRunes {
+			head := strings.TrimSpace(string(runes[:maxBodyRunes]))
+			// Preserve section outline beyond the head so triage still sees the full scope.
+			var headings []string
+			for _, line := range strings.Split(string(runes[maxBodyRunes:]), "\n") {
+				t := strings.TrimSpace(line)
+				if strings.HasPrefix(t, "#") && len(headings) < 12 {
+					headings = append(headings, t)
+				}
+			}
+			var b strings.Builder
+			b.WriteString(head)
+			b.WriteString(fmt.Sprintf("\n\n[... truncated for prompt budget: showing %d of %d chars", maxBodyRunes, len(runes)))
+			if len(headings) > 0 {
+				b.WriteString("; remaining headings: ")
+				b.WriteString(strings.Join(headings, " | "))
+			}
+			b.WriteString(" ...]")
+			copyItem.Body = b.String()
+		}
+		out[i] = copyItem
+	}
+	return out
 }
 
 func scanBenchmarks(benchmarks []Benchmark) (clean []Benchmark, allAlerts []upstream.Alert, quarantined []string, err error) {
