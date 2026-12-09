@@ -13,6 +13,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/golden"
 	"github.com/johnwangggg/memory-collider/internal/llm"
+	"github.com/johnwangggg/memory-collider/internal/valueeval"
 )
 
 func newEvalCmd() *cobra.Command {
@@ -26,6 +27,7 @@ func newEvalCmd() *cobra.Command {
 		live             bool
 		asJSON           bool
 		bloat            bool
+		value            bool
 		fixedStage1      bool
 		maxSkillTokens   int
 		stage1PromptPath string
@@ -49,6 +51,41 @@ func newEvalCmd() *cobra.Command {
 			"system prompts; the JSON report records each override's sha256 and byte count.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if value {
+				if bloat || casesPath != "" {
+					return withCode(2, "--value is mutually exclusive with --bloat and --cases")
+				}
+				var liveStage llm.Stage
+				if live {
+					_, stage2, err := liveStages(cmd)
+					if err != nil {
+						return withCode(2, "%v", err)
+					}
+					liveStage = stage2
+				}
+				rep, err := valueeval.Run(cmd.Context(), valueeval.Options{LiveStage: liveStage})
+				if err != nil {
+					return withCode(1, "%v", err)
+				}
+				if asJSON {
+					if err := writeJSON(cmd.OutOrStdout(), rep); err != nil {
+						return err
+					}
+				} else {
+					fmt.Fprintf(cmd.OutOrStdout(), "value-eval (%s): %d/%d passed\n", rep.Mode, rep.PassedCount, rep.Total)
+					for _, c := range rep.Cases {
+						mark := "PASS"
+						if !c.Passed {
+							mark = "FAIL"
+						}
+						fmt.Fprintf(cmd.OutOrStdout(), "  [%s] %s (%s): %s\n", mark, c.ID, c.Category, c.Detail)
+					}
+				}
+				if !rep.Passed {
+					return withCode(1, "value-eval failed (%d/%d passed)", rep.PassedCount, rep.Total)
+				}
+				return nil
+			}
 			if (stage1PromptPath != "" || stage2PromptPath != "") && !live {
 				return withCode(2, "--stage1-prompt/--stage2-prompt only affect live model calls; mock replies ignore system prompts, so pass --live")
 			}
@@ -153,6 +190,7 @@ func newEvalCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&casesPath, "cases", "", "golden cases file (default: the frozen fifty embedded in this binary)")
 	cmd.Flags().BoolVar(&bloat, "bloat", false, "replay the embedded rule_bloat_prune set instead of the frozen fifty (mutually exclusive with --cases)")
+	cmd.Flags().BoolVar(&value, "value", false, "run the v0.6 value-quality benchmark suite (synthesis purity, zero-error retro, anti-fluff, subgraph diff)")
 	cmd.Flags().StringVar(&catalog, "catalog", "", "skill catalog file (default: the set embedded in this binary)")
 	cmd.Flags().StringVar(&bucket, "bucket", "", "only positive, negative or preservation")
 	cmd.Flags().StringSliceVar(&only, "case", nil, "only these case ids (e.g. --case pos_01,pos_03)")

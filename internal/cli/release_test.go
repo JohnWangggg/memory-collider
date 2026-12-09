@@ -140,6 +140,7 @@ func TestCIAndMakefileRunTheSameGates(t *testing.T) {
 		`python3 -m unittest discover -s phase0 -p "test_*.py"`,
 		"go run ./cmd/collider eval",
 		"go run ./cmd/collider eval --bloat",
+		"go run ./cmd/collider eval --value",
 	}
 	// Each gate must exist in the Makefile at all...
 	for _, gate := range gates {

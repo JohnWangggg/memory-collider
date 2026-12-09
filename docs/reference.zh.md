@@ -257,7 +257,7 @@ collider team status                                             # 已拉取版�
 - `collider mem push`：`--report` 指定要推送的碰撞报告 JSON（默认最新报告）。
 - `collider rollback`：`--stamp` 指定恢复某个历史 stamp，而不是该 skill 的最新备份。参数既可以是历史 stamp 也可以是技能名：形如 `20261206T090000Z` 但不存在时，报的是「没有这个回滚点」并指向 `collider history`，而不是去备份列表里找一个同名技能。
 - `collider ignore`：`--category` 记录封闭拒绝类别（wrong-evidence / already-covered / too-narrow / too-broad / disagree）。
-- `collider eval`：`--bloat` 改跑内嵌 rule_bloat_prune 三例（与 `--cases` 互斥）；`--catalog` 指定 skill catalog；`--limit` 只跑前 N 个 case。
+- `collider eval`：`--bloat` 改跑内嵌 rule_bloat_prune 三例（与 `--cases` 互斥）；`--value` 运行 v0.6 价值质量基准套件（跨项目提纯、零报错工作流复盘、Anti-Fluff 反例与子图差分精度，支持 `--live`）；`--catalog` 指定 skill catalog；`--limit` 只跑前 N 个 case。
 - `collider audit`：`--judge` 改用指定网关裁决并记录 provenance；`--limit` 限制裁决线程数（每线程一次调用）；`--no-relevance-filter` 跳过词法相关性预过滤，裁决所有线程；`--projects` 扫描所有带 memory-collider 规则块的项目。
 - `collider patrol`：`--health` 只跑预算/重复规则健康检查；`--throttle-hours` 在距上次成功巡逻不足 N 小时时跳过（适合“每天触发、按周期自省”的调度）。
 - `collider team pull`：`--manifest` 指定组织仓库内 manifest 路径；`--ref` 指定分支、tag 或 commit。
