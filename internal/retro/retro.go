@@ -17,6 +17,7 @@ import (
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
 	"github.com/johnwangggg/memory-collider/internal/redact"
+	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/upstream"
 )
 
@@ -36,11 +37,12 @@ type SessionSummary struct {
 // Benchmark is one external methodology document or upstream skill used as a
 // read-only cognitive collision reference.
 type Benchmark struct {
-	Upstream string               `json:"upstream,omitempty"`
-	Name     string               `json:"name"`
-	Path     string               `json:"path,omitempty"`
-	Body     string               `json:"body"`
-	Guard    config.UpstreamGuard `json:"-"`
+	Upstream    string                   `json:"upstream,omitempty"`
+	Name        string                   `json:"name"`
+	Path        string                   `json:"path,omitempty"`
+	Body        string                   `json:"body"`
+	Portability *skill.PortabilityReport `json:"portability,omitempty"`
+	Guard       config.UpstreamGuard     `json:"-"`
 }
 
 // CanonicalSkill summarizes a currently active local skill for retro context.
@@ -339,6 +341,7 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	if len(in.Benchmarks) > 0 && len(cleanBenchmarks) == 0 {
 		return Report{}, ErrAllBenchmarksQuarantined
 	}
+	enrichBenchmarkPortability(cleanBenchmarks)
 
 	// Step 3: L1/L2 redaction on graph snapshot and sessions.
 	var redactStats redact.Stats
@@ -451,6 +454,23 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 		len(report.StaleRules) == 0 &&
 		len(report.Triage) == 0
 	return report, nil
+}
+
+func enrichBenchmarkPortability(benchmarks []Benchmark) {
+	if len(benchmarks) == 0 {
+		return
+	}
+	skills := make([]skill.Skill, 0, len(benchmarks))
+	for _, bm := range benchmarks {
+		skills = append(skills, skill.Skill{Name: bm.Name, Base: bm.Body, Body: bm.Body})
+	}
+	graph := skill.AnalyzePack(skills)
+	for i := range benchmarks {
+		if rep, ok := graph.Nodes[benchmarks[i].Name]; ok {
+			copyRep := rep
+			benchmarks[i].Portability = &copyRep
+		}
+	}
 }
 
 func scanBenchmarks(benchmarks []Benchmark) (clean []Benchmark, allAlerts []upstream.Alert, quarantined []string, err error) {

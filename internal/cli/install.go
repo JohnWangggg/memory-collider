@@ -288,6 +288,18 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		return withCode(2, "%s: %v", source, err)
 	}
 
+	installedCanonical := map[string]bool{}
+	if existingSkills, loadErr := skill.LoadCanonical(home, scope); loadErr == nil {
+		for _, s := range existingSkills {
+			installedCanonical[strings.ToLower(s.Name)] = true
+		}
+	}
+	portability := skill.CheckAdoptionDependencies(
+		skill.AnalyzeSkillPortability(entry.Name, entry.Local, nil),
+		installedCanonical,
+		assets,
+	)
+
 	dest := filepath.Join(skill.CanonicalDir(home, scope), slug(entry.Name), "SKILL.md")
 	if existing, err := os.ReadFile(dest); err == nil && string(existing) != string(raw) && !force {
 		return withCode(2, "%s already holds a different copy; merge by hand or pass --force", dest)
@@ -343,6 +355,7 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		if err := enc.Encode(map[string]any{
 			"skill": entry.Name, "scope": scope, "source": source, "canonical": dest,
 			"bindings": bindingPath(home), "dry_run": dryRun, "targets": installed,
+			"portability": portability,
 		}); err != nil {
 			return err
 		}
@@ -351,7 +364,10 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		}
 		return nil
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "adopted %s\n  from      %s\n  canonical %s\n", entry.Name, source, dest)
+	fmt.Fprintf(cmd.OutOrStdout(), "adopted %s (%s)\n  from      %s\n  canonical %s\n", entry.Name, portability.Classification, source, dest)
+	for _, w := range portability.Warnings {
+		fmt.Fprintf(cmd.ErrOrStderr(), "  warn: %s\n", w)
+	}
 	if dryRun {
 		fmt.Fprintln(cmd.OutOrStdout(), "  dry run: nothing written")
 	}
