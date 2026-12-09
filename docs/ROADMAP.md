@@ -23,7 +23,7 @@
 
 ---
 
-## P0 — Graph-First Nowledge Mem Context Adapter (`communities`, `crystals`, `bridges`, `evolves`)  ⏳ open
+## P0 — Graph-First Nowledge Mem Context Adapter (`communities`, `crystals`, `bridges`, `evolves`)  ✅ shipped 0.6.0
 
 **Problem.** `internal/mem/` currently ignores Nowledge Mem's highest-value graph abstractions (`list_communities`, `find_bridge_nodes`, `explore_graph`, `memory_evolves_chain`, `query_by_labels`), and `internal/collide/collide.go` passes crystal summaries only to Stage 1 while omitting them from Stage 2. Without a typed, privacy-aware graph adapter, neither cross-project synthesis nor benchmark-driven retro can leverage graph structure.
 
@@ -47,7 +47,7 @@
 
 ---
 
-## P0 — Cross-Project Methodology Synthesis (`collider synthesize`)  ⏳ open
+## P0 — Cross-Project Methodology Synthesis (`collider synthesize`)  ✅ shipped 0.6.0
 
 **Problem.** Valuable engineering principles discovered repeatedly across independent projects remain trapped inside single-project memories, while `trial harvest` flattens individual memories into a polluted global `user-preferences/SKILL.md` full of repo-specific details.
 
@@ -70,7 +70,7 @@
 
 ---
 
-## P0 — Benchmark-Driven Cognitive Collision & Workflow Retro (`collider retro`)  ⏳ open
+## P0 — Benchmark-Driven Cognitive Collision & Workflow Retro (`collider retro`)  ✅ shipped 0.6.0
 
 **Problem.** Current Stage 1 discards every smooth, error-free session, and Stage 2 can only emit micro-patches. As a result, Memory Collider cannot detect the *Local Optimum Trap* (recurring routines that succeed without errors yet lag behind high-bar external engineering methodologies), producing `0` upstream methodology upgrades in real usage.
 
@@ -100,7 +100,7 @@
 
 ---
 
-## P1 — Benchmark-Only Subscriptions, Pilot Lifecycle & Manual-Invocation-Aware Auditing  ⏳ open
+## P1 — Benchmark-Only Subscriptions, Pilot Lifecycle & Manual-Invocation-Aware Auditing  ✅ shipped 0.6.0
 
 **Problem.** Real dogfooding showed `94.5%` (`1,309 / 1,385`) `unobserved` audit verdicts because unbound upstream skills were rotated against unrelated engineering sessions. Furthermore, stress-testing against large real-world packs (e.g., 60-skill multi-tier suites like `pstack`) revealed two structural gaps: (1) subscriptions lack an explicit `benchmark`-only role vs `pilot`/`active` lifecycle, risking bulk target pollution; (2) skills declaring `disable-model-invocation: true` (explicit slash commands and on-demand leaf principles) can be misjudged as `trigger_mismatch` or auto-pruned as `unobserved`.
 
@@ -135,7 +135,7 @@
 
 ---
 
-## P1 — Skill Pack Dependency Graph & Harness Portability Analysis  ⏳ open
+## P1 — Skill Pack Dependency Graph & Harness Portability Analysis  ✅ shipped 0.6.0
 
 **Problem.** Real multi-tier engineering skill packs are not flat collections of independent Markdown files: hub orchestrators reference sibling skills (`../<name>/SKILL.md`), repo-level `agents/` definitions, helper `scripts/`, and harness-specific plugins or directories (e.g., `.cursor/skills/`, host-specific model rules). `internal/skill/catalog.go` currently treats each `SKILL.md` as isolated, so partial adoption silently creates broken links or cross-harness runtime failures.
 
@@ -153,7 +153,7 @@
 
 ---
 
-## P1 — Subgraph OKF Export, Harness Adapter Packaging & Community Diff (`collider subgraph`)  ⏳ open
+## P1 — Subgraph OKF Export, Harness Adapter Packaging & Community Diff (`collider subgraph`)  ✅ shipped 0.6.0
 
 **Problem.** `internal/upstream/okf.go` only parses external OKF files one-way. The original peer-exchange vision — slicing a vertical domain subgraph out of a local knowledge graph into an anonymized **Subgraph OKF → Harness Adapter** bundle, and diffing peer OKF bundles against a local community — does not exist yet.
 
@@ -174,7 +174,7 @@
 
 ---
 
-## P1 — Value-Quality Eval Suite (Cognitive Lift & Cross-Project Synthesis Benchmarks)  ⏳ open
+## P1 — Value-Quality Eval Suite (Cognitive Lift & Cross-Project Synthesis Benchmarks)  ✅ shipped 0.6.0
 
 **Problem.** The `v0.5` golden eval (`collider eval` / `phase0/evals/golden_cases.json`) validates only the **safety floor** (anti-hallucination and anti-bloat on negative friction traces). Because value quality was never measured, autonomous runs optimized plumbing instead of insight quality.
 
@@ -193,7 +193,7 @@
 
 ---
 
-## P2 — Graph-Aware Upstream Three-Way Skill Evolution  ⏳ open
+## P2 — Graph-Aware Upstream Three-Way Skill Evolution  ✅ shipped 0.6.0
 
 **Problem.** Even with tracked upstreams (`Base` vs `Upstream` vs `Local`), real-world upgrades (`upstream_upgrade`) stayed at `0` because evolution relied exclusively on short-window error traces rather than combining upstream methodology evolution with local overrides, graph crystals, and multi-week behavioral evidence.
 
