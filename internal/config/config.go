@@ -118,10 +118,22 @@ type Redaction struct {
 	CustomRulesFile  string `yaml:"custom_rules_file"`
 }
 
+// Upstream lifecycle roles control how a subscribed pack enters the pipeline.
+const (
+	UpstreamRoleActive    = "active"
+	UpstreamRoleBenchmark = "benchmark"
+	UpstreamRolePilot     = "pilot"
+	UpstreamRoleIgnored   = "ignored"
+)
+
 // Upstream is one subscribed source of skills (设计规格 FR-1).
 type Upstream struct {
-	Name  string   `yaml:"name"`
-	Type  string   `yaml:"type"` // git | local_dir | raw_url | okf
+	Name string `yaml:"name"`
+	Type string `yaml:"type"` // git | local_dir | raw_url | okf
+	// Role controls adoption lifecycle: active (default), benchmark (synced, scanned,
+	// available to `collider retro`, never bulk-compiled or passively audited),
+	// pilot (small-batch observation), or ignored.
+	Role  string   `yaml:"role,omitempty"`
 	URL   string   `yaml:"url,omitempty"`
 	Ref   string   `yaml:"ref,omitempty"`
 	Paths []string `yaml:"paths,omitempty"`
@@ -131,6 +143,43 @@ type Upstream struct {
 	// compile commentary into a guardrail (需求 6.1 item 3).
 	Tags     []string      `yaml:"tags,omitempty"`
 	Security UpstreamGuard `yaml:"security,omitempty"`
+}
+
+// NormalizedRole returns the upstream's lifecycle role, defaulting to "active".
+func (u Upstream) NormalizedRole() string {
+	role := strings.ToLower(strings.TrimSpace(u.Role))
+	if role == "" {
+		return UpstreamRoleActive
+	}
+	return role
+}
+
+// IsBenchmarkOnly reports whether the upstream is a read-only reference pool
+// ("benchmark" or "ignored") that must never be bulk-compiled to targets or
+// rotated through passive audit.
+func (u Upstream) IsBenchmarkOnly() bool {
+	role := u.NormalizedRole()
+	return role == UpstreamRoleBenchmark || role == UpstreamRoleIgnored
+}
+
+// UpstreamRole returns the normalized lifecycle role of the named upstream.
+func (c *Config) UpstreamRole(name string) string {
+	if c == nil || strings.TrimSpace(name) == "" {
+		return UpstreamRoleActive
+	}
+	for _, up := range c.Upstreams {
+		if strings.EqualFold(up.Name, name) {
+			return up.NormalizedRole()
+		}
+	}
+	return UpstreamRoleActive
+}
+
+// IsBenchmarkUpstream reports whether the named upstream is configured as
+// benchmark-only or ignored.
+func (c *Config) IsBenchmarkUpstream(name string) bool {
+	role := c.UpstreamRole(name)
+	return role == UpstreamRoleBenchmark || role == UpstreamRoleIgnored
 }
 
 // UpstreamGuard gates script execution from fetched skills. Acknowledge is the
@@ -474,6 +523,11 @@ func (c *Config) Validate() []Problem {
 			add(SeverityError, field+".name", "duplicate %q", up.Name)
 		}
 		upstreamNames[up.Name] = true
+		switch up.NormalizedRole() {
+		case UpstreamRoleActive, UpstreamRoleBenchmark, UpstreamRolePilot, UpstreamRoleIgnored:
+		default:
+			add(SeverityError, field+".role", "unknown role %q (want active | benchmark | pilot | ignored)", up.Role)
+		}
 		switch up.Type {
 		case "git":
 			if up.URL == "" {

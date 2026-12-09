@@ -1729,7 +1729,10 @@ func stage2View(candidates []skill.Skill, recurred map[string]string, unobserved
 		// The audit ledger is cumulative, so it can remember a rule the skill no
 		// longer carries. Injecting such a stale row would ask the model to prune a
 		// ghost; only rules still present in the body are evidence about this body.
-		if rows := unobserved[strings.ToLower(candidate.Name)]; len(rows) > 0 {
+		if candidate.DisableModelInvocation {
+			view["disable_model_invocation"] = true
+		}
+		if rows := unobserved[strings.ToLower(candidate.Name)]; len(rows) > 0 && !candidate.DisableModelInvocation {
 			target := candidate.Target()
 			if _, body, err := skill.Parse(target); err == nil {
 				target = body

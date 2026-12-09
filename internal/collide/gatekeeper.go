@@ -399,6 +399,14 @@ func (g *Gatekeeper) Verify(candidates []Candidate) ([]Accepted, []Rejected, int
 		}
 
 		if !isNewRule && ok && len(reasons) == 0 {
+			if entry.DisableModelInvocation {
+				if candidate.CollisionType == "trigger_mismatch" {
+					reasons = append(reasons, "manual_invocation_skill:trigger_mismatch")
+				}
+				if candidate.CollisionType == "rule_bloat_prune" && unobservedHit {
+					reasons = append(reasons, "manual_invocation_skill:passive_unobserved_prune")
+				}
+			}
 			if reason := g.scopeProblem(entry, candidate.TargetScope); reason != "" {
 				reasons = append(reasons, reason)
 			}

@@ -235,7 +235,13 @@ func runCollide(cmd *cobra.Command, _ []string) error {
 	// absence are the multi-sample evidence a prune cannot get from one collision
 	// corpus. A missing ledger is the normal first-run case; a corrupt one fails
 	// closed because guessing at observation history is how protective rules die.
-	runner.Options.Unobserved = audit.NoiseByLowerSkill(audit.UnobservedNoise(auditRows, 2, 7))
+	unobserved := audit.NoiseByLowerSkill(audit.UnobservedNoise(auditRows, 2, 7))
+	for _, entry := range catalog {
+		if entry.DisableModelInvocation {
+			delete(unobserved, strings.ToLower(entry.Name))
+		}
+	}
+	runner.Options.Unobserved = unobserved
 	runner.Options.Violations = violationRows
 	runner.Options.MaxTraces = maxTraces
 	runner.Options.ReplayMessages = replay

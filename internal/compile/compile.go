@@ -233,6 +233,12 @@ func sortedAssetKeys(sk skill.Skill) []string {
 
 func planFencedBlock(sk skill.Skill, target config.Target, read Reader) ([]File, error) {
 	path := target.Path // already resolved against its scope root by Plan
+	if sk.DisableModelInvocation {
+		return []File{{
+			Target: target.Type, Path: path, Action: ActionRefuse,
+			Detail: "manual-invocation skill (disable-model-invocation: true) cannot be inlined into always-on target " + target.Type + "; compile to a skill-dir target instead",
+		}}, nil
+	}
 	existing, err := read(path)
 	exists := err == nil
 	if err != nil && !os.IsNotExist(err) {
@@ -307,6 +313,12 @@ func planCursorRule(sk skill.Skill, target config.Target, read Reader) ([]File, 
 	}
 	root := target.Path // already resolved against its scope root by Plan
 	path := filepath.Join(root, sk.Name+".mdc")
+	if sk.DisableModelInvocation {
+		return []File{{
+			Target: target.Type, Path: path, Action: ActionRefuse,
+			Detail: "manual-invocation skill (disable-model-invocation: true) cannot be inlined into always-on target " + target.Type + "; compile to a skill-dir target instead",
+		}}, nil
+	}
 	existing, readErr := read(path)
 	if readErr != nil && !os.IsNotExist(readErr) {
 		return []File{{

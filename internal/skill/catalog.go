@@ -186,7 +186,7 @@ func LoadBases(home string) ([]Skill, error) {
 				Body:        body,
 				Assets:      LoadAssetSet(filepath.Dir(path)),
 				Tokens:      estimate(body),
-			}
+			}.WithFrontmatter(meta)
 			// The Upstream snapshot is optional: an install that predates it, or a
 			// cache seeded by hand, still collides — against Base alone, which is
 			// exactly what it did before the split.
@@ -278,7 +278,7 @@ func LoadCanonical(home, scope string) ([]Skill, error) {
 			Tokens:      estimate(body),
 			HasLocal:    true,
 			Assets:      LoadAssetSet(filepath.Dir(path)),
-		})
+		}.WithFrontmatter(meta))
 	}
 	return skills, nil
 }

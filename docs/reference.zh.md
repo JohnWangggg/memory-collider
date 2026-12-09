@@ -32,9 +32,12 @@ upstreams:
 
   - name: team-pack
     type: okf                             # Open Knowledge Format 知识包（v0.2）
+    role: benchmark                       # 可选：active（默认）| benchmark（只供 retro/分诊，不编译到目标端、不参与被动 audit）| pilot | ignored
     path: ~/Notes/knowledge               # 包根目录，需有 index.md 或 okf.yaml
     paths: ["guardrails", "playbooks"]    # 可选；只扫这些子目录
 ```
+
+> 说明：声明 `disable-model-invocation: true` 的手动触发 skill 在 `agents_md` / `cursor` 这类常驻目标端会被明确拒写（防止静默退化成常驻规则），仅在 skill-dir 目标端原样保留；在 `collide` / `audit` 中亦不会被误判为 `trigger_mismatch` 或被动 `unobserved` 剪枝。旧版单条记忆扁平抓取 `collider trial harvest` 已标为 legacy，跨项目规则提炼请优先使用 `collider synthesize`。
 
 4. `collider sync` — 支持四种上游：`git`（浅克隆 + 稀疏检出）、`local_dir`、`raw_url`（带 ETag，304 零解析）、`okf`（Open Knowledge Format 知识包）。OKF 只把 `type: procedure|playbook|guardrail|rule` 且 `status` 不是 `draft|deprecated` 的笔记编成 skill，并**自动跟随一跳相对 Markdown 链接**把被引用的文件一并纳入（`[checklist](../references/checklist.md)` 会一起落进 `references/`）；越出包根的链接一律丢弃——包外的文件不属于这个包。快照进 `cache/bases/<upstream>/<skill>/`，锁进 `lockfile.json`（commit/etag）。发现隐藏 Unicode、管道执行、密钥外泄、提示注入即 **阻断**（退出码 2）。
 5. `collider collide` — 轨迹六源：Nowledge Mem（MCP 优先，端点不可达降级 `nmem` CLI）+ 本机 Claude Code 会话日志（`local_sources.claude_code.logs_dir` 下 `--days` 内的 `.jsonl`）+ opencode 会话库（`local_sources.opencode.db_path`，只读打开）+ Cursor composer 库（`local_sources.cursor.db_path`，P2 内部格式，只取 bubble 类型/正文/工具状态）+ Devin CLI 会话库（`local_sources.devin.db_path`，树形存储：流式重写的节点取最新版本、从主链叶子回溯线性化、放弃的分支不进线程）+ omp 会话日志（`local_sources.omp.dir`，每个项目目录下一会话一 JSONL：事件按 parentId 成树、追加写入，从文件末尾的事件 id 回溯 parentId 链线性化，回退放弃的分支不进线程；`toolResult.isError` 是结构化事实，session 行直连 `cwd` 项目归属零推断）。多源同一会话按 Session UUID / opencode 的 `ses_<base62>` token（大小写无关）去重合并，合并时保留带结构化工具状态的副本。opencode 与 devin 是**不用猜**的工具报错来源（`state.status` / `tool_call_state` 结构化状态，失败是事实而不是从散文里推断）；devin 还是唯一项目归属零推断的本地源（`sessions.working_directory` 直连，`cursor` 的无归属哨兵问题不存在）。opencode 的报错精度实测：它的 `part` 行带 `state.status`，失败是事实而不是从散文里推断（实测同一条会话 200 条消息里精确标出 2 次报错、工具名 `bash 77 / edit 42 / write 16`）。opencode 自身的管道故障（`[Permission] … permission service is unreachable`、`[HookProxy] … HTTP 503`）不计入工具失败——Stage 1 提示词本就排除外部不可抗力，把它们算成摩擦只会买到注定返回空簇的调用。Stage 0 摩擦筛选（全量读线程，不只看开头）→ Stage 1 抽取摩擦簇 → Stage 2 与召回 skill 碰撞 → Stage 2.5 校验（类型白名单 / 引用可回溯 / 补丁可应用 / 保护区完好 / 预算）。产物写成 `reports/collide-<UTC>.json` 与其同名 `.md` 姊妹文件（同一份报告、同一时刻，人读 `.md`、机器读 `.json`——`collider apply` 只认 `.json`），同时追加 `state/decisions.jsonl`。已消费进度记进 `state/watermarks.json`（`(adapter, space, thread_id, last_message_index)`），`--days` 滑动窗口不会重复抽取同一批旧对话；`--all` 显式重读。

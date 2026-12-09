@@ -106,6 +106,7 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	}
 
 	fmt.Fprintf(out, "\nNext: edit %s (gateways up front), then run `collider doctor`.\n", cfgPath)
+	fmt.Fprintf(out, "Tip: subscribe external playbooks with `role: benchmark` first, then run `collider retro --upstream <name>` before adopting.\n")
 	return nil
 }
 
