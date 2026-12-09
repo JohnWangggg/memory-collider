@@ -1,8 +1,8 @@
 # Contributing to Memory Collider
 
-Thanks for your interest! Memory Collider mines coding-agent session friction and proposes
-human-gated, rollback-able patches to local skills. Correctness and safety invariants
-matter more here than features — please read this before sending a PR.
+> **Before proposing plans or opening PRs (humans & coding agents):** read [`AGENTS.md`](AGENTS.md), [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md), [`docs/DRIFT_AUDIT.md`](docs/DRIFT_AUDIT.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md) first. The `v0.5` control-plane layer is in maintenance mode; new work must advance the `v0.6` North Star milestones (graph-first synthesis, benchmark-driven cognitive collision, Subgraph OKF exchange) unless fixing a reproducible P0 crash, privacy, or data-loss defect.
+
+Thanks for your interest! Memory Collider activates personal knowledge-graph memory and collides real workflows against external methodologies while keeping all local edits human-gated and rollback-able. Correctness and safety invariants matter here just as much as cognitive value — please read this before sending a PR.
 
 The behavioral contract lives in three places that must agree: the in-code comments,
 the reference manual (`docs/reference.en.md` / `docs/reference.zh.md`), and the test

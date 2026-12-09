@@ -1,636 +1,228 @@
-# Roadmap and work backlog
+# Roadmap and Work Backlog (`v0.6` North Star Reset)
 
-This file is the operating record for the autonomous work loop: what is known,
-what is next, and what "done" means. Every block below carries an acceptance
-criterion that a test can fail.
+> **STOP AND READ FIRST:** [`AGENTS.md`](../AGENTS.md) · [`docs/NORTH_STAR.md`](NORTH_STAR.md) · [`docs/DRIFT_AUDIT.md`](DRIFT_AUDIT.md)
+>
+> **Previous Operating Log (`v0.5.21–v0.5.52`, archived):** [`docs/archive/ROADMAP-v0.5.md`](archive/ROADMAP-v0.5.md)
 
-- Last state: **v0.5.20**, 943 tests, worktree clean, `make check` green.
-- Loop contract: pick the highest open item, implement, verify, ship a release,
-  tick it here with the version that carried it. Never tick an item whose
-  acceptance criterion was not actually measured.
-- Overnight authority: `general.herdrSkipPermissions=true` so a turn cannot stall on
-  an approval prompt nobody is awake to answer. **Revert it**
-  (`alma config set general.herdrSkipPermissions false`) when the loop is done.
+---
 
-## Where the project stands
+## Where the Project Stands (`v0.5.52` → `v0.6` Pivot)
 
-The pipeline, privacy gate, eval harness and release chain are in good shape:
-the resume path's privacy gate is closed (0.5.12), the dry-run bill no longer
-prices withheld clusters (0.5.13), a privacy decision cannot be discarded
-silently (0.5.14), `doctor` reports each problem once (0.5.15), every `--json`
-command has a contract case (0.5.16), the MCP surface is pinned (0.5.17), a
-zero exit code reads as `NOTE:` not `ERROR:` (0.5.18), and `apply` finishes the
-compile `status` blames it for (0.5.19, 0.5.20).
+- **Baseline:** `v0.5.52` shipped a rock-solid Layer 1 foundation — fail-closed privacy gates, L1/L2 redaction, 6-source trace ingestion, upstream static security scanning, verbatim-citation gatekeeping, transactional multi-target compilation, rollback, and 1,000+ passing tests.
+- **Why we pivoted:** As documented in [`docs/DRIFT_AUDIT.md`](DRIFT_AUDIT.md), `v0.5.21–v0.5.52` drifted into a 32-release peripheral control-plane polishing loop while leaving the project's actual North Star (**Layer 2: cross-project graph synthesis & Subgraph OKF exchange** and **Layer 3: external-benchmark cognitive collision breaking the local optimum trap**) largely unbuilt.
+- **Active Operating Contract (`v0.6`):**
+  1. Work strictly from the `⏳ open` milestones below in priority order (`P0` → `P1` → `P2`).
+  2. Every milestone requires **both** deterministic unit/contract tests **and** output-quality verification on realistic multi-project / benchmark fixtures (never mock-only rubber stamping).
+  3. Preserve all `v0.5` safety, privacy, redaction, rollback, `--json`, and public-hygiene invariants.
+  4. Never tick a block without a measured acceptance check and the shipping version (`✅ shipped x.y.z`).
 
-What is left is mostly **interoperability with the published Agent Skills
-specification** and a handful of thin spots that no test covers yet.
+## Frozen / Parked Tracks (Do Not Resume Without Explicit Maintainer Re-Approval)
 
-## P0 — a spec-valid skill name is refused  ✅ shipped 0.5.21
+- **v0.5.x peripheral micro-maintenance loop:** Hunting untested CLI edge cases, cosmetic `doctor` wording tweaks, `appui`/`team`/`schedule` polish, or coverage-padding PRs. Re-open **only** if a reproducible P0 crash, privacy regression, or data-loss bug blocks a `v0.6` milestone.
+- **Expanding flat `trial harvest` into global `user-preferences/SKILL.md`:** Dumping truncated single memories into one global skill duplicates Nowledge Mem at lower fidelity and pollutes global trigger surfaces with project-private details. Replaced by graph-first synthesis below.
 
-**Finding.** The official Agent Skills specification (agentskills.io/specification)
-constrains `name` to "Max 64 characters. Lowercase letters, numbers, and hyphens
-only. Must not start or end with a hyphen." `internal/compile` uses
-`^[a-z0-9]+(-[a-z0-9]+)*$`, which additionally forbids consecutive hyphens, so an
-upstream skill called `my--skill` snapshots fine and then fails to compile with
-"must be kebab-case" — a refusal of a name the ecosystem accepts.
+---
 
-**Acceptance.**
-- `ValidateFrontmatter` accepts `my--skill` and still refuses `-foo`, `foo-`,
-  `Foo`, `foo_bar`, and a 65-character name.
-- A test names the specification text it implements, so the rule cannot drift
-  back without arguing with the quote.
+## P0 — Graph-First Nowledge Mem Context Adapter (`communities`, `crystals`, `bridges`, `evolves`)  ⏳ open
 
-## P1 — MCP protocol version is pinned to a superseded revision  ✅ shipped 0.5.22
+**Problem.** `internal/mem/` currently ignores Nowledge Mem's highest-value graph abstractions (`list_communities`, `find_bridge_nodes`, `explore_graph`, `memory_evolves_chain`, `query_by_labels`), and `internal/collide/collide.go` passes crystal summaries only to Stage 1 while omitting them from Stage 2. Without a typed, privacy-aware graph adapter, neither cross-project synthesis nor benchmark-driven retro can leverage graph structure.
 
-**Finding.** `collider mcp` always answers `protocolVersion: "2024-11-05"`. The
-current specification is `2025-06-18`; clients that require a newer revision
-either downgrade or refuse. MCP's lifecycle says the server answers with a
-version it supports and the client decides whether to continue.
+**Scope.**
+- Extend `internal/mem/` with read-only, space-scoped MCP client methods for:
+  - `list_communities` (community name, summary, member count, key members)
+  - `list_crystals` (full crystal body, confidence/trust, provenance pointers — not title-only)
+  - `find_bridge_nodes` (cross-community connectors)
+  - `query_by_labels` / `explore_graph` / `memory_evolves_chain` (bounded depth/limit, read-only)
+- Build a structured `GraphSnapshot` model with graceful degradation when a local Mem server is older or lacks specific tools (explicit warning, never silent zero-data success).
+- Wire space-scoped privacy filtering and L1/L2 redaction for all graph payloads before any remote LLM call; register any new privacy predicate in `TestProductionNeverDiscardsAPrivacyDecision`.
+- Surface relevant `crystals` and community summaries into Stage 2 collision context alongside `mem_skills`.
+
+**Non-Goals.** Do not build a local graph database inside Memory Collider or mirror raw HawDB tables.
 
 **Acceptance.**
-- `initialize` echoes the client's requested version when it is one this server
-  implements, and otherwise answers the newest version it implements.
-- Supported set is explicit in code with a test that every advertised version is
-  actually served, and that an unknown future request falls back rather than
-  failing the handshake.
+- Unit + contract tests cover every new MCP graph call, malformed payloads, older-server graceful degradation, and space isolation.
+- Privacy tests verify confirmed-local/withheld spaces never leak community/crystal text to remote gateways (`TestProductionNeverDiscardsAPrivacyDecision` green).
+- Live/fixture verification against a multi-community graph confirms `GraphSnapshot` captures communities, crystals, and bridges with exact provenance IDs.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P1 — the specification's other frontmatter bounds are unenforced  ✅ shipped 0.5.23
+---
 
-**Finding.** The spec caps `compatibility` at 500 characters and types `metadata`
-as a map of string to string. Collider validates only `name` and `description`,
-so it can compile a skill other clients will reject, and it will never tell the
-author why.
+## P0 — Cross-Project Methodology Synthesis (`collider synthesize`)  ⏳ open
 
-**Acceptance.**
-- Over-long `compatibility` and non-string `metadata` values are refused with a
-  message that quotes the bound.
-- Skills without those fields still compile (they are optional).
+**Problem.** Valuable engineering principles discovered repeatedly across independent projects remain trapped inside single-project memories, while `trial harvest` flattens individual memories into a polluted global `user-preferences/SKILL.md` full of repo-specific details.
 
-## P2 — documented gaps worth closing when the P-items are done  ✅ shipped 0.5.24
+**Scope.**
+- Introduce a graph-first synthesis command (`collider synthesize`) that consumes `GraphSnapshot` (`communities` + `crystals` + `bridge nodes` + provenance) to detect **isomorphic engineering principles repeated across ≥2 independent projects/communities**.
+- Enforce a hard **Portability & Scope Separation Gate**:
+  - Require **≥2 distinct project/community provenance citations** for any global cross-project skill candidate.
+  - Reject or route single-project rules (repo-local paths, app/bundle IDs, color hexes, product-specific APIs) to project scope instead of global canonical skills.
+  - Strip project-private nouns while preserving concrete, verifiable methodology structure (trigger conditions, hard checks, failure modes, provenance references).
+- Support human review (`--json`, Markdown report, interactive review/adopt) feeding into existing transactional canonical storage and multi-target compilation/rollback.
+- Document `collider synthesize` and all flags in both `docs/reference.zh.md` and `docs/reference.en.md`.
 
-- `internal/appui` renders the native evidence window at 39.5% coverage; the pure
-  helpers are untested. A wrong number in a status panel is a quiet lie.
-  ✅ table tests for `trimTo`, `compactNumber`, `shortStamp`, `shortDay`,
-  `actionLabel` — which found `trimTo` slicing **bytes** (a Chinese rule text was
-  cut mid-rune) and `compactNumber` printing `1000.0k` for 999999.
-- The reference manuals never cite the Agent Skills specification.
-  ✅ both manuals link it in the compile contract and state the two bounds.
-- `agents_md` targets carry only `name` + `description`; the other frontmatter
-  fields cannot survive into a fenced block.
-  ✅ stated in both manuals next to the compile contract.
-- `cli` package coverage sits at ~66%. The untested remainder is mostly error
-  paths in `schedule`, `team` and `mcp` — worth a pass only where a failure would
-  be user-visible.
-
-## P2 — catalog loaders drop an unparseable skill without a word  ✅ shipped 0.5.25
-
-**Finding.** `skill.LoadBases` and the canonical loader `continue` on any `Parse`
-error. A skill with a broken frontmatter (unclosed fence, non-string metadata)
-therefore disappears from the catalog instead of being named, and the run reports
-"skill recall returned nothing" — which reads as "no upstream skills" rather than
-"one skill is malformed". Distinguishable errors must be distinguished.
-
-**Acceptance.** A load error carries the path and the parse message into
-`collider status` / `doctor`, or the loader returns the error and the caller
-decides; whichever is chosen, a test shows the bad skill is named rather than
-silently absent.
-
-**Shipped as a doctor check** (`checkSkillFiles`), because a loader has no writer
-to warn on. On this machine it immediately named a real one: the upstream
-`anthropic-skills` package ships `claude-api` with a 1068-character description,
-over the 1024 limit — a skill `apply` would have refused with no explanation of
-why it was never compiled.
-
-## P0 — doctor never loaded the files every command depends on  ✅ shipped 0.5.29
-
-**Finding.** `doctor` reported `0 fail` on a home whose `redaction.yaml` contained a
-regex that does not compile and whose `bindings.yaml` was corrupt. Both stop real
-work: an uncompilable dictionary halts every masking command (the loader's own rule:
-a dictionary that cannot be compiled is not a reason to mask less), and a corrupt
-bindings table stops `adopt`. The diagnostic command passed while nothing could run.
+**Non-Goals.** Do not auto-apply synthesized skills without human review; do not replace Nowledge Mem's own single-memory crystal creation.
 
 **Acceptance.**
-- an invalid dictionary is a `fail` row naming the pattern, and "no dictionary
-  configured" stays `ok`
-- a corrupt bindings table is a `fail` row naming the file
-- doctor's summary stops saying `0 fail` on such a home, and a test asserts the
-  loader itself fails on the same fixture (so the check cannot pass by accident)
-- ✅ shipped 0.5.29
+- Multi-project fixture test (≥3 synthetic projects sharing 2 cross-project principles plus project-specific noise) extracts the 2 portable principles with ≥2 provenance links each and rejects 100% of single-project leaks from global output.
+- Dry-run / `--json` contract, L1/L2 redaction, privacy fail-closed, and transactional adopt + rollback tests pass.
+- Real dogfooding verification confirms synthesized candidates are clean, genuinely cross-project, and free of single-project trivia.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P1 — doctor never parsed the ledgers half the commands read  ✅ shipped 0.5.30
+---
 
-**Finding.** Same shape as the previous doctor gap, one layer deeper: `outcome`
-exits 2 on a corrupt `outcomes.jsonl`, `trial status` exits 1 on a corrupt verdict
-ledger, and doctor reported `0 fail` on that same home. The bug class is "a state
-file grew a reader and the diagnosis did not", and it had now produced four
-separate defects.
+## P0 — Benchmark-Driven Cognitive Collision & Workflow Retro (`collider retro`)  ⏳ open
 
-**Acceptance.**
-- one table-driven check parses every ledger and store a command reads; a corrupt
-  one is a `fail` naming the store, a healthy home prints one `ok` line
-- the test asserts the loaders themselves fail on the fixtures, then asserts doctor
-  exits 2
-- ✅ shipped 0.5.30
+**Problem.** Current Stage 1 discards every smooth, error-free session, and Stage 2 can only emit micro-patches. As a result, Memory Collider cannot detect the *Local Optimum Trap* (recurring routines that succeed without errors yet lag behind high-bar external engineering methodologies), producing `0` upstream methodology upgrades in real usage.
 
-## P1 — the doctor gaps were a habit, not four accidents  ✅ shipped 0.5.31
+**Scope.**
+- Implement **Mode B output** (Cognitive Diff / Workflow Retro) via `collider retro` alongside existing reactive `collider collide`:
+  - Inputs: user's domain habits (`GraphSnapshot` communities/crystals + representative recent session patterns — **explicitly including smooth, zero-error recurring workflows**), current canonical skills/rules, recurring audit violations, and curated external methodology benchmarks (upstream playbooks or peer OKF packs).
+  - Support **Upstream Pack Onboarding Triage** (`collider retro --upstream <name>`) to classify newly subscribed external packs into four progressive-adoption buckets (*Already Internalized*, *High-Value Gap / Pilot*, *Heavy / Needs Adaptation*, *Not Applicable*) before anything is compiled to targets.
+  - Outputs: a human-first, evidence-backed Markdown + `--json` Cognitive Diff report organized into five actionable sections:
+    1. **Structural Workflow Gaps** (local habit pattern vs named external benchmark clause, with concrete behavioral contrast)
+    2. **Mature Cross-Project Principles & Steering Vocabulary** (candidates ready for `synthesize` / promotion, plus concise named principles useful for human steering)
+    3. **Structural Escalation Candidates** (recurring violations that should graduate from Markdown prose to tests, lints, types, or verification scripts)
+    4. **Stale / Mis-scoped Rules** (global rules polluted by single-project details or long-term `unobserved` auto-triggered rules to demote/prune)
+    5. **Optional Follow-Up Actions** (explicit pilot/promotion/adoption hooks, never forced bulk installs or unsupervised auto-rewrites)
+- Enforce a strict **Anti-Fluff Verification Gate** tailored to Mode B:
+  - Every finding must cite **≥2 local evidence pointers** (communities, crystals, or threads) and a **verbatim/anchored external benchmark reference**.
+  - Generic textbook advice without concrete local behavioral contrast is dropped; zero genuine gaps produces an explicit quiet report.
+- Run all external benchmark text through `internal/upstream/scan.go` before any LLM sees it, and enforce existing privacy/redaction/budget controls.
+- Document `collider retro` and its flags in `docs/reference.zh.md` and `docs/reference.en.md`.
 
-**Finding.** Four defects shipped of one shape: a state file grew a reader and the
-diagnosis did not follow (skills dropped silently, warnings printed twice,
-`redaction.yaml`/`bindings.yaml` unloaded, ledgers unparsed). Each was fixed by
-hand, which is how a fifth happens.
-
-**Acceptance.**
-- an enumerator walks every package outside `cli` and lists every
-  `func X(home string) (T, error)` — the shape of a store loader — and the test
-  fails when one is not covered by doctor's tables
-- the enumerator is proven to see the tree (a floor on how many it finds) and to
-  catch a new one: adding `watermark.LoadExtra` fails the test naming it
-- ✅ shipped 0.5.31 — which also found a fifth real defect while wiring it: a corrupt
-  team manifest reported the same "run `collider team pull`" warn as an absent one
-
-## P0 — export shipped skills the compiler refused  ✅ shipped 0.5.32
-
-**Finding.** `collider status` printed `invalid: name "Bad_Name" ...` and `apply`
-refused to compile it, but `collider export` wrote that skill into the rulesync tree
-and exited 0. `export` validated only that the name was a safe **directory** name.
-
-The exported tree is somebody else's input — `rulesync`, then whatever harness reads
-its output — so a file the specification rejects is an error delivered to a reader
-that cannot report back. Second instance of the same shape as `adopt` bypassing the
-`compatibility` bound: *a write path with its own weaker gate*.
+**Non-Goals.** Do not weaken Stage 1/2 reactive `collider collide` guardrails or convert `retro` into unsupervised auto-rewriting.
 
 **Acceptance.**
-- `export` calls `compile.ValidateFrontmatter`, the gate the compiler uses
-- non-conforming name, missing description, `compatibility > 500` are all refused,
-  the message points at `collider status`, and nothing is written
-- ✅ shipped 0.5.32
+- Fixture test with smooth, zero-error sessions exhibiting a known suboptimal pattern (e.g., code-first without reproducible test/spec verification) collided against an external methodology benchmark surfaces the exact gap with ≥2 local citations + benchmark anchor.
+- Negative control fixture (workflow already follows the benchmark) produces an empty/quiet retro report (anti-fluff circuit breaker verified).
+- Security scan, privacy fail-closed, L1/L2 redaction, budget pre-check, and `--json` contract tests pass.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P1 — "how much is pending" was computed twice  ✅ shipped 0.5.33
+---
 
-**Finding.** `collider status` counts the files a compile would write and tells the
-reader to run `apply`; `apply` decides whether it has work by counting the same
-thing — with a different rule (one counted a `refuse` row, the other did not). They
-happened to agree today, and would part company the moment either changed its mind
-about a plan action. Same shape as the five defects above: one decision, two
-implementations.
+## P1 — Benchmark-Only Subscriptions, Pilot Lifecycle & Manual-Invocation-Aware Auditing  ⏳ open
 
-**Acceptance.**
-- `compile.PendingDrift` is the single predicate; `status` and `apply` both call it
-- the rule is pinned by a unit test (a refusal and a skip are not pending work)
-- an end-to-end test parses the number `status` **prints** and compares it with the
-  rows `apply --dry-run` would write, so the user-facing claim is the one compared
-- ✅ shipped 0.5.33
+**Problem.** Real dogfooding showed `94.5%` (`1,309 / 1,385`) `unobserved` audit verdicts because unbound upstream skills were rotated against unrelated engineering sessions. Furthermore, stress-testing against large real-world packs (e.g., 60-skill multi-tier suites like `pstack`) revealed two structural gaps: (1) subscriptions lack an explicit `benchmark`-only role vs `pilot`/`active` lifecycle, risking bulk target pollution; (2) skills declaring `disable-model-invocation: true` (explicit slash commands and on-demand leaf principles) can be misjudged as `trigger_mismatch` or auto-pruned as `unobserved`.
 
-## P1 — doctor checked the target directory, not the skill in it  ✅ shipped 0.5.34
-
-**Finding.** With a target directory that is an ordinary directory holding
-`<dir>/<skill>` as a symlink into another package, `doctor` printed the target as
-`ok` while `compile.Plan` skipped that skill. The diagnosis answered a different
-question from the one the compile asks.
-
-**Acceptance.**
-- doctor lints the per-skill path for the two directory layouts
-  (`claude_code`, `agents_standard`) and names the skill, the link target and the
-  policy
-- the test asserts the compile really does skip the fixture, then that doctor's rows
-  contain a symlink row
-- ✅ shipped 0.5.34
-
-## P0 — a partial rollback exited 0  ✅ shipped 0.5.35
-
-**Finding.** `collider rollback` preserves a file edited after the apply (correct — it
-holds a hand edit) and then exited **0** with `0 restored, 2 removed`. The apply path
-already refuses partial success for exactly this reason, in its own words: a partial
-run reporting ok lets scripts treat "didn't get written" as "already in effect".
-Rollback had the softer half of the same rule.
+**Scope.**
+- Introduce explicit upstream/skill adoption lifecycle roles:
+  - `benchmark`: synced, scanned, and available to `collider retro` / triage, but **never compiled to targets** and **excluded from passive `collider audit` rotation**.
+  - `pilot`: small-batch adopted skills (typically 3–5) tracked with observation window metrics before promoting to `active` or retiring via rollback.
+  - `active` / `ignored`: promoted canonical skills vs explicitly skipped upstream entries.
+- Add curated, opt-in engineering methodology benchmark presets/guidance for `collider init` (keeping zero network access during tests).
+- Parse and respect `disable-model-invocation: true` across `internal/skill/catalog.go`, `internal/collide/`, and `internal/audit/`:
+  - Never emit spurious `trigger_mismatch` proposals for intentionally manual skills.
+  - Exclude manual-only skills from passive `unobserved` bloat-prune penalties; track explicit invocation signals separately.
+- **Stop always-on prose/rule targets from silently inverting a manual skill into an always-on rule.**
+  Measured on a real 58-skill pack ([experiment](experiments/2026-12-09-pstack-benchmark-ingest.md)):
+  a skill-dir target preserves `disable-model-invocation: true`, while `agents_md` strips the
+  frontmatter and inlines the body into the always-resident preamble, and `cursor` strips the flag
+  while hardcoding `globs: ["**/*"]`. 57 of that pack's 58 skills declare the flag; bulk-inlining
+  them into `AGENTS.md` costs ~37.8k resident tokens in `mode: full` (41.9k with frontmatter), or
+  ~14.1k tokens with 26/58 skills truncated under the default 300-token `guardrails_summary` cap.
+  An always-on target (`agents_md`, `cursor`) must either **refuse** a manual-invocation skill with
+  a named reason, or emit a bounded index that points at the skill directory instead of copying the body.
+- Mark flat `trial harvest` global dumping into `user-preferences` as legacy/discouraged in CLI help and manuals, guiding users toward `collider synthesize` and scope-clean skills.
 
 **Acceptance.**
-- skipped files are counted, still preserved, still named
-- any skip makes the rollback exit 2 with a message naming what was left behind
-- a complete rollback still exits 0 (tested both ways)
-- ✅ shipped 0.5.35
+- Config and audit rotation tests prove `benchmark`-role upstreams never plan target writes and never inflate passive `unobserved` verdicts; `unobserved` ratio drops sharply on realistic multi-upstream fixtures.
+- Fixtures containing `disable-model-invocation: true` skills verify zero false `trigger_mismatch` or passive `rule_bloat_prune` verdicts.
+- A manual-invocation skill compiled to an always-on target (`agents_md`, `cursor`) either refuses with a named reason or produces a bounded index; a test fails if its body is silently inlined as always-on.
+- The quarantine path is exercised against a real pack: blocking findings still exit 2 and write nothing.
+- Existing `audit` ledger compatibility (`audit_verdicts.jsonl`, `audit_violations.jsonl`, `rule_bloat_prune`) remains intact.
+- Updated docs (`docs/reference.zh.md`, `docs/reference.en.md`) pass command-surface and anchor tests.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P0 — trigger install overwrote a hand-edited file  ✅ shipped 0.5.36
+---
 
-**Finding.** `trigger status` said `stale … Install it with: collider trigger install
---force`, and plain `trigger install` replaced the file anyway — there was no `--force`
-flag at all, and `Install` had no way to refuse. A hand edit in that file disappeared
-silently, which is the one thing every other write path in this tool preserves.
+## P1 — Skill Pack Dependency Graph & Harness Portability Analysis  ⏳ open
 
-**Acceptance.**
-- `trigger install` gains `--force`; without it, an existing file that differs from the
-  embedded copy is refused (exit 2) and left byte-identical
-- `--force` replaces it; an identical file stays a no-op
-- ✅ shipped 0.5.36
+**Problem.** Real multi-tier engineering skill packs are not flat collections of independent Markdown files: hub orchestrators reference sibling skills (`../<name>/SKILL.md`), repo-level `agents/` definitions, helper `scripts/`, and harness-specific plugins or directories (e.g., `.cursor/skills/`, host-specific model rules). `internal/skill/catalog.go` currently treats each `SKILL.md` as isolated, so partial adoption silently creates broken links or cross-harness runtime failures.
 
-## P2 — `--help` printed a command where a value belongs  ✅ shipped 0.5.37
-
-**Finding.** pflag treats the first word of a usage string as the flag's argument
-name, so `--days` "trace window handed to `collider patrol`" rendered as:
-
-```
---days collider patrol   trace window handed to …
-```
-
-A reader is shown a command to run where a number belongs. The usage string had been
-copied from a flag that legitimately named the subcommand.
+**Scope.**
+- Add a lightweight static analyzer during `sync`, `retro` triage, and `adopt` that extracts:
+  - **Intra-pack skill references** (relative `../<skill>/SKILL.md` paths, named bundled skills, sibling `agents/` / `playbooks/` / `references/` dependencies).
+  - **External plugin & harness coupling markers** (hardcoded single-harness paths such as `.cursor/skills/`, host-only plugins, or target-specific rule files).
+- Classify skills into **Standalone Leaf** (safe for isolated `pilot` adoption) vs **Composite / Hub** (requires bundled dependencies or manual adaptation) and surface dependency/portability findings in CLI output and `--json`.
+- When adopting a coupled skill across targets, warn before creating broken links and support preserve-zone local portability adaptations that survive upstream three-way merges.
 
 **Acceptance.**
-- the usage reads as a value and `--help` prints `--days int … (default 7)`
-- a package-wide test fails on any flag usage string containing a backtick, since
-  every usage in this CLI describes a value
-- ✅ shipped 0.5.37
+- Fixture test modeling a multi-tier pack (hub orchestrator + sibling leaf principles + host-specific plugin/path refs) accurately builds the dependency graph, distinguishes standalone leaves from composite hubs, and flags every host-coupling marker.
+- Adopting a hub without its dependencies emits an explicit actionable warning (and structured `--json` field) rather than silently shipping broken references.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P2 — schedule accepted a trace window that cannot work  ✅ shipped 0.5.38
+---
 
-**Finding.** `schedule install` validated `--hour` and `--interval` and not `--days`,
-so `--days 0` and `--days -3` installed a plist carrying `"0"`. The timer runs
-unattended; a window nobody defined is a scheduler that reports a quiet week forever.
+## P1 — Subgraph OKF Export, Harness Adapter Packaging & Community Diff (`collider subgraph`)  ⏳ open
 
-**Acceptance.**
-- `--days` below 1 is refused with the bound in the message, like its neighbours
-- the default window still installs
-- ✅ shipped 0.5.38
+**Problem.** `internal/upstream/okf.go` only parses external OKF files one-way. The original peer-exchange vision — slicing a vertical domain subgraph out of a local knowledge graph into an anonymized **Subgraph OKF → Harness Adapter** bundle, and diffing peer OKF bundles against a local community — does not exist yet.
 
-## P2 — a missing stamp was answered as a missing skill  ✅ shipped 0.5.39
-
-**Finding.** `collider rollback 20260101T000000Z` answered `no backup for skill
-"20260101T000000Z" in <stamps>`: a value shaped like a stamp but with no manifest fell
-through to the skill path, so the reader was told to look for a skill where a stamp
-belongs.
+**Scope.**
+- Add `collider subgraph export`:
+  - Select a slice by `--community`, `--label`, `--entity`, or `--space` from `GraphSnapshot`.
+  - Run mandatory L1/L2 redaction + PII/project-path scrubbing + public-hygiene checks before writing output (fail-closed if unredacted secrets or private path shapes remain).
+  - Emit a self-contained OKF bundle (`index.md` / manifest, `crystals/`, `procedures/`, `skills/`, provenance & trust metadata) and optionally compile a multi-harness adapter directory (`.claude/skills`, `.cursor/rules`, `AGENTS.md` snippet).
+- Add `collider subgraph diff`:
+  - Scan an external/peer OKF bundle through `internal/upstream/scan.go`.
+  - Compare it structurally against a matching local community / canonical skills, highlighting complementary procedures, conflicting rules, and upgrade candidates.
+- Document commands and flags in `docs/reference.zh.md` and `docs/reference.en.md`.
 
 **Acceptance.**
-- a stamp-shaped argument with no manifest is answered as a missing rollback point and
-  points at `collider history`
-- a real skill name keeps its older answer (a different mistake, a different sentence)
-- ✅ shipped 0.5.39
+- Round-trip test: export a synthetic multi-note domain subgraph → verify zero private path/secret leakage → re-ingest via `internal/upstream/okf.go` without loss → compile into target harness adapters.
+- `subgraph diff` fixture test distinguishes: (a) missing high-value peer procedure, (b) already-covered local practice, and (c) local environment conflict.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P0 — apply wrote wherever the report said  ✅ shipped 0.5.40
+---
 
-**Finding.** `apply` took `item.Path` from the report verbatim. A report whose accepted
-collision named `/tmp/victim.txt`, with a matching `base_hash`, was written — the file
-was replaced with the report's `patched` text. Reports are files: they can be edited or
-handed to a colleague, and `apply` is the one write path whose promise is "a verified
-patch you can trust".
+## P1 — Value-Quality Eval Suite (Cognitive Lift & Cross-Project Synthesis Benchmarks)  ⏳ open
 
-**Acceptance.**
-- a non-`new_rule` patch must resolve inside `<home>/canonical/`; anything else is
-  refused by name, the file is untouched, and the run exits 2
-- the boundary itself is tested: sibling prefix (`canonical-evil`), traversal and an
-  absolute path outside are all rejected
-- ✅ shipped 0.5.40
+**Problem.** The `v0.5` golden eval (`collider eval` / `phase0/evals/golden_cases.json`) validates only the **safety floor** (anti-hallucination and anti-bloat on negative friction traces). Because value quality was never measured, autonomous runs optimized plumbing instead of insight quality.
 
-## P1 — doctor could not be consumed by a script  ✅ shipped 0.5.26
-
-**Finding.** Every other surface speaks `--json`; `doctor` printed a table. An agent
-or a scheduler asking "is this install healthy" had to scrape padded columns, and
-the padded columns move when a check name grows.
+**Scope.**
+- Extend the evaluation harness (keeping existing 50-case safety eval + `--bloat` untouched and green) with a dedicated **value-quality benchmark suite** covering:
+  1. **Cross-project synthesis purity:** must extract true multi-project principles and reject single-project leaks.
+  2. **Zero-error workflow retro:** must detect concrete suboptimal habits against an external rubric with grounded multi-evidence citations.
+  3. **Anti-fluff negative controls:** must stay silent when a workflow already satisfies the benchmark or lacks multi-session evidence.
+  4. **Subgraph diff accuracy:** must separate genuine peer upgrades from local environment overrides.
+- Support both deterministic mock/structural CI checks (no network/keys) and optional live-model scoring reports (untracked, matching existing `last_real_eval.json` hygiene rules).
 
 **Acceptance.**
-- `doctor --json` emits one document `{home, checks:[{name,status,detail}], summary:{ok,warn,fail}}`
-- a failing check still emits the document and still exits 2 (the broken day is the day a consumer must not get prose)
-- the case is registered in the JSON contract test, which the cobra audit now enforces
-- ✅ shipped 0.5.26
+- New value-eval suite runs in mock mode under `make check` and fails measurably when synthesis purity checks, zero-error habit detection, or anti-fluff gates are disabled (reverse-verified).
+- `TestPromptsMatchThePhase0Copy` and `TestEmbeddedSetMatchesPhase0` remain green.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P2 — an agent cannot ask for install health over MCP  ✅ shipped 0.5.27
+---
 
-**Finding.** The MCP surface exposes patrol, trials, verdicts and the two write
-tools, but not the diagnosis. An agent that just wrote a rule cannot ask whether
-the install is healthy — it would have to shell out, which is exactly what the MCP
-endpoint exists to avoid.
+## P2 — Graph-Aware Upstream Three-Way Skill Evolution  ⏳ open
 
-**Acceptance.**
-- a read-only `install_health` tool returns the same checks `doctor` reports, with
-  the same statuses
-  ✅ `collectChecks` is the one implementation; a test asserts the tool's document
-  matches `doctor --json` check-for-check and summary-for-summary
-- `TestMCPAdvertisedToolsAreExactlyTheDispatchedOnes` still holds (both lists move)
-- the schema marks it `readOnlyHint: true`
+**Problem.** Even with tracked upstreams (`Base` vs `Upstream` vs `Local`), real-world upgrades (`upstream_upgrade`) stayed at `0` because evolution relied exclusively on short-window error traces rather than combining upstream methodology evolution with local overrides, graph crystals, and multi-week behavioral evidence.
 
-## P2 — an upstream skill that breaks the spec has no route home  ✅ shipped 0.5.28
-
-**Finding.** `doctor` now names upstream skills that break the specification (this
-machine's `anthropic-skills/claude-api` has a 1068-character description against a
-1024 limit), and `apply` refuses to compile them. Refusing is right — the file is
-not portable — but the user is left with a skill they cannot use and no way to say
-so upstream. `collider contribute` is the existing route for a patch; a
-specification violation is a different kind of report (a trim, not a rule).
-
-**Acceptance.** Either a documented one-liner that fixes the copy in `canonical/`
-without hand-editing (and records it as a local override), or an explicit note in
-the reference that the answer is upstream. Decide from evidence, not preference.
-
-**Decision: the answer is upstream, and the reason is structural.** Trimming the
-upstream body so it compiles would publish a local copy that differs from upstream,
-and the next `sync` overturns it — the same argument the ledger makes against
-editing a target by hand. Both manuals now say so, and name the two real routes
-(subscribe to a repaired version, or `adopt` a local copy you then own).
-
-## Research notes (2026-12-06)
-
-- **Agent Skills is a standard now.** Anthropic published the format on
-  2025-12-18; by March 2026 OpenAI, Microsoft, JetBrains, Cursor, Gemini CLI,
-  Goose and 25+ others shipped compatible clients. Any skill this tool compiles
-  must satisfy the published frontmatter rules, not our recollection of them.
-  Source: [specification](https://agentskills.io/specification.md),
-  [index](https://agentskills.io/llms.txt).
-- **MCP lifecycle.** `initialize` negotiates a protocol version; the server
-  answers with what it supports, the client decides. Version strings live in the
-  specification, not in the server's defaults.
-  Source: [lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle.md).
-- **Prior art, and where this tool differs.** `vercel-labs/skills` owns discovery
-  and installation; `backpass` treats AGENTS.md as weights and transcripts as a
-  loss signal; `skilldrift` files an issue per drifted skill; Driftproof tests
-  skills against prompts. None of them own the *lifecycle*: subscribe upstream →
-  compile to many targets → collide with real friction → gate → roll back. That
-  is this project's claim, and the eval harness is what makes it auditable.
-
-## P2 — the record lagged the releases  ✅ shipped 0.5.41
-
-**Finding.** Twelve shipped blocks sat unticked: the version mark lived only in the PR
-body, so the roadmap claimed work was outstanding that had shipped up to eleven
-versions earlier. A progress report read off this file was wrong.
+**Scope.**
+- Close the full Git-style cognitive merge loop: `(Base + Upstream diff) × (Local Override + Preserve Zones) × (Graph Crystals + Real Sessions)` so upstream methodology improvements trigger evidence-backed, preserve-zone-safe upgrade proposals — even when local sessions did not hit hard errors, provided local workflow evidence shows the upstream upgrade closes a real gap.
+- Ensure upgrades can flow seamlessly from `collider retro` / `collider subgraph diff` into the existing human-gated `collider apply` transactional pipeline and `collider rollback`.
 
 **Acceptance.**
-- every `## P<n>` heading carries exactly one of `✅ shipped x.y.z` or `⏳ open`
-- a test fails on a bare heading, so the record cannot drift from the releases again
+- End-to-end fixture test demonstrates a tracked upstream adding a new engineering check, local skill holding custom preserve-zone constraints, and local graph/sessions lacking that check → produces a preserve-zone-intact `upstream_upgrade` patch that applies cleanly and rolls back cleanly.
+- Negative fixture where local graph/sessions already practice the check produces zero spurious churn.
+- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
 
-## P0 — the MCP surface spoke one protocol era, and the wrong one  ✅ shipped 0.5.42
+---
 
-**Finding (2026-12-06 research round).** MCP is now **dual-era**. The current revision
-is `2026-07-28`, a *modern* one: there is no negotiation handshake, every request
-declares its revision in `_meta["io.modelcontextprotocol/protocolVersion"]`, and a
-server that cannot speak it **MUST** answer `UnsupportedProtocolVersionError`
-(`-32022`, `data: {supported, requested}`). Legacy is the `initialize` handshake,
-`2025-11-25` and earlier.
+## How an Execution Turn Works in `v0.6`
 
-`collider mcp` was legacy-only and **ignored `_meta`**: a modern request was answered in
-an older revision, which is exactly the silent downgrade the specification forbids — the
-client believes it is talking `2026-07-28` while the server behaves as `2025-06-18`.
+1. Read [`AGENTS.md`](../AGENTS.md), [`docs/NORTH_STAR.md`](NORTH_STAR.md), and [`docs/DRIFT_AUDIT.md`](DRIFT_AUDIT.md) and pass the **4-question Pre-Work Alignment Gate**.
+2. Check actual repo state (`git status`, `git log -5`, `git tag --sort=-v:refname | head -3`) — never assume state from prose.
+3. Pick the highest-priority `⏳ open` block above (`P0` → `P1` → `P2`). Break large milestones into vertical, verifiable slices rather than sprawling rewrites.
+4. Implement + write regression and output-quality tests; reverse-verify key gates by disabling the check and confirming the test fails.
+5. Run the full verification gate (clear `TMPDIR` on macOS if it sits under `/Users`):
+   ```bash
+   make check
+   make cross
+   ./scripts/check_public_hygiene.sh
+   git diff --check
+   ```
+6. Update `docs/reference.zh.md` and `docs/reference.en.md` for any CLI/flag additions, refresh `docs/spec-versions.json` when due, and tick a completed block here with `✅ shipped x.y.z` only after its acceptance criteria are measured and released.
 
-**Acceptance.**
-- a request declaring `2026-07-28` is served with no handshake
-- a request declaring an unknown revision gets `-32022` with `supported` and
-  `requested`, and no result
-- a legacy client with no `_meta` keeps the handshake path unchanged
-- both directions tested; reverse-verified by disabling the check
-- ✅ shipped 0.5.42
+## Definition of Done (`v0.6`)
 
-## P1 — nothing forced a re-read of the external specifications  ✅ shipped 0.5.43
-
-**Finding.** Two protocol revisions landed inside one working day: the Agent Skills spec
-was read and implemented (0.5.21–0.5.23), then MCP turned out to have moved to a
-`2026-07-28` "modern" era that the server did not speak (0.5.42). Both were found by
-remembering to go and look, which is not a mechanism — this repo has already shipped
-five defects of the shape "one decision, two implementations", and a research habit is
-the same fragility with a friendlier name.
-
-**Acceptance.**
-- `docs/spec-versions.json` records the revisions this tool speaks, the source URL, and
-  the date each was last read
-- a test fails when the record disagrees with the code, and also when `verified_at` is
-  older than the window — a stale record is the same failure as a wrong one
-- `doctor` prints the revisions this binary speaks, so a connection refusal has an answer
-- ✅ shipped 0.5.43
-
-## P2 — an empty cluster set was blamed on the catalog  ✅ shipped 0.5.44
-
-**Finding.** Two states reached one branch: a run whose clusters recalled no skill, and
-a run with **no clusters at all**. Both printed "skill recall returned nothing; check
-that `collider sync` has snapshotted upstreams". In the second case recall never ran —
-the catalog was fine — and a resumed checkpoint that carried no clusters is how that
-state is reached most often.
-
-**Acceptance.**
-- zero clusters names that state, and does not mention `collider sync`
-- a resume says the checkpoint carried no clusters
-- the cluster-with-no-recall case keeps its original warning
-- ✅ shipped 0.5.44
-
-## P2 — the evidence window showed "nothing" for "unreadable"  ✅ shipped 0.5.45
-
-**Finding.** `appui.LoadSnapshot` skipped unparseable lines in silence, so a corrupt
-`trials.jsonl` or `audit_verdicts.jsonl` rendered as an empty panel — the same output as
-a machine where nothing had ever run. The CLI already names these files (`doctor`, and
-`outcome` exits 2); the window did not.
-
-**Acceptance.**
-- a ledger line that cannot be read is counted and named in `Snapshot.Warnings`
-- the overview renders those warnings instead of showing a shorter list silently
-- a fresh home warns about nothing
-- ✅ shipped 0.5.45
-
-## A — keep hunting: test one unverified assumption per turn  ⏳ open
-
-The 25 versions shipped so far each came from *actually running* an assumption nobody
-had checked — the resume gate, the budget gate, the report path, the protocol era. A
-backlog item written from reading code has never once produced one.
-
-Untested assumptions still on the list, in the order they would hurt most:
-- `patrol` end to end: does an unattended run really do `sync → collide → audit`, and
-  does a failure reach a human, or does it fail into a log nobody reads?
-- `team pull` against a real remote: drift enforcement, a manifest that moved under the
-  member, and what a member sees when the org repo is unreachable.
-- `mem push` round trip against the local Nowledge Mem server: does a rejected proposal
-  come back as rejected, or as silence?
-
-## B — lift the thinnest package: `internal/appui` at ~43%  ⏳ open
-
-The evidence window is the lowest-covered package in the repo and the least tested by
-behaviour. Its pure helpers now have tables, but the views do not: trend, funnel, drill
-down, empty states. A wrong number there is a quiet lie in the one place a human goes to
-check the machine's work — the same class as the ledger warnings just fixed.
-
-Deliberately second: it is breadth, not depth, and the last six defects all came from
-path A.
-
-## P1 — the installed timer was stale and status said "loaded: yes"  ✅ shipped 0.5.46
-
-**Found by reading the install's own data, not the code.** The patrol log ends with
-`last successful run 115h0m0s ago (< 144h throttle); skipping` — five fires in a row.
-The installed plist fires **daily at 09:00** but carries `--throttle-hours 144`, a flag
-this release's `install` no longer writes: it was written on 2026-12-04 by an older
-binary. Net effect: a "daily" timer that runs about once every six days, and the only
-place that says so is a log line nobody reads.
-
-The tool had no way to notice: `schedule status` printed `loaded: yes` and the raw plist.
-
-**Acceptance.**
-- status compares the artifact's flags with the ones this release writes and reports
-  `stale` naming each unexpected flag
-- a stale throttle is explained in effect ("a daily timer runs about once every 6 days")
-- an artifact that matches is reported as matching, and a differing `--days` is not
-  mistaken for staleness (it is an install-time choice)
-- ✅ shipped 0.5.46
-
-## P2 — "runs every weekly at 09:00"  ✅ shipped 0.5.47
-
-The interval is a key, not a part of speech. Both install paths printed it straight into
-a sentence:
-
-```
-installed …/com.memory-collider.patrol.plist
-runs every weekly at 09:00, log: …
-```
-
-**Acceptance.** `daily` reads "every day", `weekly` reads "every Monday", on both
-`schedule install` and the task-scheduler path, with a test that fails on the doubled
-adverb. ✅ shipped 0.5.47
-
-## P1 — the timer recorded the symlink, not the binary  ✅ shipped 0.5.48, reverted 0.5.49
-
-`os.Executable` reports the path the process was **invoked as**, not the file — measured
-through a link it printed the link while `EvalSymlinks` printed the target. A package
-manager points `bin/<name>` at a versioned directory and repoints that link on upgrade,
-so `schedule install` run through `brew`'s link writes a timer that dies at the next
-upgrade: launchd keeps the label loaded and fails to exec it forever.
-
-**Acceptance.** the installed timer names the resolved file; a plain path is left alone;
-a test asserts both, and fails when the resolution is removed. ✅ shipped 0.5.48
-
-## P0 — 0.5.48's symlink fix was itself the bug  ✅ shipped 0.5.49
-
-Shipped in 0.5.48 on the theory that a symlinked entry point can go stale. Measured
-against the package manager it was written for, the opposite holds:
-
-```
-$ ls /opt/homebrew/Caskroom/memory-collider/
-0.5.47/                      # 0.3.3/ was DELETED by the upgrade
-```
-
-brew's link target is `Caskroom/<name>/<version>/<binary>`, and every upgrade deletes the
-old version directory and creates a new one. Resolving therefore writes a path that is
-**guaranteed** to vanish at the next upgrade — strictly worse than doing nothing. The
-stable artifact is the entry link `/opt/homebrew/bin/<name>`, which brew repoints and
-which survives.
-
-**Acceptance.**
-- the installed path is the invoked path, absolute, unresolved
-- a test simulates an upgrade (delete old cell, create new, repoint link) and asserts the
-  written path still exists afterwards
-- that test fails when `EvalSymlinks` is put back
-- ✅ shipped 0.5.49 (revert)
-
-## P1 — a failed patrol left no record in the very log it pointed at  ✅ shipped 0.5.50
-
-`patrol` never wrote its own log. It printed to stderr and relied on the caller's
-redirect, which exists only when launchd (or crontab, or the task scheduler) started it.
-A manual run, a diagnostic re-run, or a `collider patrol` from a terminal left **no
-trace at all** — while the failure notification told the reader to
-
-> see reports/patrol.log or rerun `collider patrol` in a terminal
-
-for a line that was never written. Success reached the log; failure did not, which is the
-one case anyone needs the log for. Same shape as the ledger warnings and the stale timer:
-a system that reports "nothing" for "unreadable".
-
-**Acceptance.**
-- every failing patrol path appends one line to `reports/patrol.log`, with cause
-- the log is appended to, never truncated
-- an unwritable log does not turn one failure into another
-- ✅ shipped 0.5.50
-
-## P1 — a description rewrite can change a skill's subject, and five measures failed to catch it  ⛔ abandoned
-
-A real stage-2 patch rewrote `user-preferences`' description — a global skill carrying
-**thirteen** unrelated cross-project rules — to describe only the "organize a progress
-update" rule. Every existing checker passed: trigger matching matched the evidence,
-`frontmatterProblem` only demanded a non-empty description, and the other twelve rules
-silently stopped being announced to anything that routes on it.
-
-Five measures were built and tested against **all five legitimate `trigger_mismatch`
-golden cases plus the real offender**. Every one failed to separate them:
-
-| measure | legitimate cases | the offender | verdict |
-|---|---|---|---|
-| term survival ≥ 50% | 37.5% – 44.4% | 41% | the offender sits *inside* the legal band |
-| lost terms anchored in the body | 1 anchored | 1 anchored | indistinguishable |
-| new description's rule coverage | 25% – 100% | 15.4% | too close; any floor is a coin flip |
-| coverage delta (new − old) | +0% – +40% | +15.4% | offender is inside the band |
-| mean rule-pair Jaccard (cohesion) | 0.000 – 0.036 | 0.0034 | `pos_11` scores 0.0 and is legitimate |
-
-**Why they all failed.** The five legitimate fixes share one shape — the old description
-is *too narrow* (`Use only when cutting scheduled bi-weekly minor releases.`) and the fix
-*widens* it. Widening necessarily discards the narrow qualifier, so a legitimate fix
-loses **more** of the old wording (37.5%) than the offender does (41%). The distinguishing
-fact is the *direction* of the scope change, which term statistics cannot see. Matching on
-`Use only for/when` would separate them today, but that is fitting this assessor's
-phrasing, not a rule: a model that writes "applies solely to Python tracebacks" defeats it.
-
-**Conclusion.** This needs semantic judgement of whether a description's scope still
-covers the body's rule set. Token statistics cannot supply it. Not shipped — a checker
-that half-works is worse than none, because it makes people believe the class is guarded.
-The offending patch was never applied.
-
-**What to do instead, if this returns.** Ask the stage-2 model, in the same call, to
-restate which body rules its new description still announces, and refuse when the answer
-omits rules that exist. That is a comprehension question with a verifiable answer, not a
-similarity threshold.
-
-## P2 — an unplaceable verdict row vanished from two of the three views  ✅ shipped 0.5.51
-
-`audit_verdicts.jsonl` is read once and counted three ways. A row whose `ts` does not
-parse reached the per-rule totals and the log, but not the trend chart or the skill
-table — the two places a reader actually looks. The same ledger counted twice, the counts
-disagreeing, and nothing saying why. The install's current 1385 rows all parse, so this
-had not bitten yet; it is the same shape as the pinned binary and the silent ledger skip.
-
-**Acceptance.** unplaceable rows are counted, named in `Snapshot.Warnings` with the views
-they are missing from, and a fully timed ledger still warns about nothing.
-✅ shipped 0.5.51
-
-## P1 — doctor passed an install that enforcement had blocked  ✅ shipped 0.5.52
-
-Tested `team pull` end to end against a real git repository. Pull, drift detection and
-`team status` all work, and `sync` is correctly refused while drifted. But the diagnosis
-disagreed with the machine:
-
-```
-$ collider team status                 → drift: 1 difference(s)
-$ collider sync                        → exit 2
-$ collider collide --days 1            → exit 1
-$ collider doctor                      → exit 0, team row = WARN
-```
-
-With `enforce: true`, a drifted upstream list stops every command that reads the upstream
-set. `checkTeamManifest` already distinguishes "no manifest" (warn) from "manifest
-unreadable" (fail) on exactly this reasoning — that a corrupt pinned manifest is a state
-an enforced team cannot start from. Drift is the same kind of state and was the one left
-as a warning, so `doctor` exited 0 on an install that could do nothing.
-
-**Acceptance.**
-- enforcement on + drift → `fail`, naming `collider team pull`
-- enforcement off + same drift → `warn`, and `sync` is not blocked
-- the test asserts the cause first (sync really is refused), then the severity
-- ✅ shipped 0.5.52
-
-## How a loop turn works
-
-1. `git status`, `git log -3`, `git tag --sort=-v:refname | head -3` — never
-   assume the tree is where this file says it is.
-2. Take the first open block above (P0, then P1s, then P2s).
-3. Verify the finding still reproduces before fixing it. A stale backlog item is
-   worth deleting, not implementing.
-4. Fix + test; reverse-verify by re-introducing the defect and watching the test
-   fail.
-5. `make check` equivalents: `make fmt vet test race`, `collider eval`,
-   phase0 unittest, `make cross`, `scripts/check_public_hygiene.sh`,
-   `git diff --check` (clear `TMPDIR` — a TMPDIR under `/Users` trips
-   `TestProjectFilterDoesNotTreatATitleAsADirectory`).
-6. PR → CI → squash merge → release PR → `~/.config/alma/scripts/mc-release.sh x.y.z`.
-   Before the release PR, re-read the two external specifications and refresh
-   `docs/spec-versions.json` (see the block below): the record expires after 90 days
-   and `TestSpecVersionsAreFresh` fails the build when it does.
-   Branch protection requires the ten checks **and** an up-to-date branch
-   (`strict: true`), so after any other merge run `gh pr update-branch <n>` and wait
-   for the fresh run — a merge that raced a green run fails with "10 of 10 required
-   status checks are expected" and must be retried.
-   The wrapper exports `GITHUB_TOKEN=$(gh auth token)`; plain `make release` fails in
-   a shell that has no token, and the overnight loop must not depend on one.
-7. Tick the block here with the shipped version, and record anything learned.
-
-## Definition of done
-
-All P0 and P1 blocks ticked with a shipped version, worktree clean, latest tag
-equal to HEAD, `make check` green, and every remaining P2 either ticked or
-explicitly marked *not doing* with the reason.
+All `P0` and `P1` blocks above are ticked with measured release versions (or explicitly `⛔ abandoned` with `**Conclusion.**` and empirical evidence), `make check` / `make cross` / `scripts/check_public_hygiene.sh` are green, and real-world dogfooding demonstrates non-zero cognitive lift against the North Star metrics in [`docs/NORTH_STAR.md`](NORTH_STAR.md).
