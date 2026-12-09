@@ -89,7 +89,7 @@ collider synthesize --input snapshot.json --adopt --yes --force
 
 ```bash
 collider retro --space default --days 7 --benchmark ./playbooks/tdd.md --out retro.md
-collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --json
+collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --emit-report upgrades.json --json
 ```
 
 - `collider subgraph` — 子图 OKF 导出与同伴知识包差分：
