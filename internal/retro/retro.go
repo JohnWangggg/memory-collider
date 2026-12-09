@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
@@ -154,6 +155,7 @@ type Input struct {
 	Sessions        []SessionSummary
 	Benchmarks      []Benchmark
 	CanonicalSkills []CanonicalSkill
+	TrackedSkills   []TrackedSkill
 	Violations      []ViolationSummary
 	UnobservedRules []UnobservedRule
 }
@@ -184,6 +186,7 @@ type Report struct {
 	StructuralEscalations []StructuralEscalation `json:"structural_escalations"`
 	StaleRules            []StaleRule            `json:"stale_rules"`
 	FollowUpActions       []FollowUpAction       `json:"follow_up_actions"`
+	UpgradeProposals      []collide.Accepted     `json:"upgrade_proposals,omitempty"`
 	Triage                []TriageEntry          `json:"triage,omitempty"`
 	DroppedFindings       []DroppedFinding       `json:"dropped_findings,omitempty"`
 	Usage                 llm.Usage              `json:"usage,omitempty"`
@@ -448,11 +451,15 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	if dropped != nil {
 		report.DroppedFindings = dropped
 	}
+	if upgrades := ComputeThreeWayUpgrades(in.TrackedSkills, safeSnap, safeSessions); len(upgrades) > 0 {
+		report.UpgradeProposals = upgrades
+	}
 	report.Quiet = len(report.StructuralGaps) == 0 &&
 		len(report.MaturePrinciples) == 0 &&
 		len(report.StructuralEscalations) == 0 &&
 		len(report.StaleRules) == 0 &&
-		len(report.Triage) == 0
+		len(report.Triage) == 0 &&
+		len(report.UpgradeProposals) == 0
 	return report, nil
 }
 

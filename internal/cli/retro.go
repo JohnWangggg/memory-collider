@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/johnwangggg/memory-collider/internal/audit"
+	"github.com/johnwangggg/memory-collider/internal/collide"
 	"github.com/johnwangggg/memory-collider/internal/config"
 	"github.com/johnwangggg/memory-collider/internal/llm"
 	"github.com/johnwangggg/memory-collider/internal/mem"
@@ -40,6 +41,7 @@ func newRetroCmd() *cobra.Command {
 	cmd.Flags().String("graph", "", "JSON file containing a pre-exported graph snapshot")
 	cmd.Flags().String("sessions", "", "JSON file containing pre-exported session summaries")
 	cmd.Flags().String("out", "", "write the Markdown Cognitive Diff report to this file")
+	cmd.Flags().String("emit-report", "", "write three-way upstream upgrade proposals as a collider apply JSON report")
 	cmd.Flags().Bool("json", false, "emit the retro report as a single JSON document on stdout")
 	return cmd
 }
@@ -58,6 +60,7 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 	graphPath, _ := flags.GetString("graph")
 	sessionsPath, _ := flags.GetString("sessions")
 	outPath, _ := flags.GetString("out")
+	emitReportPath, _ := flags.GetString("emit-report")
 	asJSON, _ := flags.GetBool("json")
 
 	engineName := cfg.Routing.CollisionEngine
@@ -85,8 +88,9 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	// 4. Load canonical skills, recurring audit violations, and unobserved rules.
+	// 4. Load canonical skills, tracked three-way skills, recurring audit violations, and unobserved rules.
 	canonicalSkills := loadRetroCanonicalSkills(home)
+	trackedSkills := loadRetroTrackedSkills(home)
 	violations, unobserved := loadRetroAuditSignals(home, canonicalSkills)
 
 	// 5. Load redaction engine.
@@ -119,6 +123,7 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 		Sessions:        sessions,
 		Benchmarks:      benchmarks,
 		CanonicalSkills: canonicalSkills,
+		TrackedSkills:   trackedSkills,
 		Violations:      violations,
 		UnobservedRules: unobserved,
 	}, retro.Options{
@@ -139,6 +144,20 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 			return withCode(1, "write --out %s: %v", outPath, err)
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "  report written to %s\n", outPath)
+	}
+	if strings.TrimSpace(emitReportPath) != "" {
+		applyReport := collide.Report{
+			GeneratedAt: report.GeneratedAt,
+			Accepted:    report.UpgradeProposals,
+		}
+		rawReport, marshalErr := json.MarshalIndent(applyReport, "", "  ")
+		if marshalErr != nil {
+			return withCode(1, "marshal --emit-report: %v", marshalErr)
+		}
+		if err := paths.WriteFile(emitReportPath, rawReport, 0o600); err != nil {
+			return withCode(1, "write --emit-report %s: %v", emitReportPath, err)
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "  apply report written to %s (%d upgrade proposal(s))\n", emitReportPath, len(report.UpgradeProposals))
 	}
 
 	if asJSON {
@@ -386,6 +405,33 @@ func loadRetroCanonicalSkills(home string) []retro.CanonicalSkill {
 			Scope:                  sk.Scope,
 			Description:            sk.Description,
 			DisableModelInvocation: sk.DisableModelInvocation,
+		})
+	}
+	return out
+}
+
+func loadRetroTrackedSkills(home string) []retro.TrackedSkill {
+	bases, err := skill.LoadBases(home)
+	if err != nil || len(bases) == 0 {
+		return nil
+	}
+	catalog, err := skill.AttachLocal(home, bases)
+	if err != nil {
+		return nil
+	}
+	var out []retro.TrackedSkill
+	for _, sk := range catalog {
+		if !sk.HasLocal || sk.Base == "" || sk.UpstreamBody == "" || sk.Base == sk.UpstreamBody {
+			continue
+		}
+		out = append(out, retro.TrackedSkill{
+			Name:         sk.Name,
+			Scope:        sk.Scope,
+			Upstream:     sk.Upstream,
+			LocalPath:    sk.LocalPath,
+			Base:         sk.Base,
+			UpstreamBody: sk.UpstreamBody,
+			Local:        sk.Local,
 		})
 	}
 	return out
