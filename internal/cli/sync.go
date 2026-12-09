@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/johnwangggg/memory-collider/internal/paths"
+	"github.com/johnwangggg/memory-collider/internal/skill"
 	"github.com/johnwangggg/memory-collider/internal/upstream"
 )
 
@@ -82,9 +83,14 @@ func runSync(cmd *cobra.Command, _ []string) error {
 	}
 
 	if asJSON {
+		bases, _ := skill.LoadBases(home)
+		byUpstream := map[string][]skill.Skill{}
+		for _, b := range bases {
+			byUpstream[strings.ToLower(b.Upstream)] = append(byUpstream[strings.ToLower(b.Upstream)], b)
+		}
 		payload := make([]map[string]any, 0, len(results))
 		for _, res := range results {
-			payload = append(payload, map[string]any{
+			row := map[string]any{
 				"upstream":     res.Fetched.Name,
 				"type":         res.Fetched.Type,
 				"commit":       res.Fetched.Commit,
@@ -94,7 +100,16 @@ func runSync(cmd *cobra.Command, _ []string) error {
 				"alerts":       res.Alerts,
 				"quarantined":  res.Quarantined,
 				"error":        syncErrorText(res.Error),
-			})
+			}
+			if upSkills := byUpstream[strings.ToLower(res.Fetched.Name)]; len(upSkills) > 0 {
+				g := skill.AnalyzePack(upSkills)
+				row["pack_graph"] = map[string]any{
+					"hubs":           g.Hubs,
+					"leaves":         g.Leaves,
+					"coupled_skills": g.CoupledSkills,
+				}
+			}
+			payload = append(payload, row)
 		}
 		// One object rather than a bare array: the document has room to grow
 		// (dry_run now, a summary later) without breaking every consumer.
