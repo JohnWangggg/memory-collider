@@ -82,6 +82,13 @@ collider synthesize --input snapshot.json --adopt --select atomic-manifest-write
 collider synthesize --input snapshot.json --adopt --yes --force
 ```
 
+- `collider retro` — Mode B 认知差分与工作流复盘：将用户真实工作习惯（**显式包含零报错的顺畅日常会话**）与 Nowledge Mem 图谱上下文，对照外部高标准方法论基准或已订阅上游包进行碰撞，输出五段式证据报告（结构性工作流差距、成熟跨项目原则与 Steering 词汇、结构化升级候选、过时/越界规则、可选后续动作）。支持 `--upstream <name>` 在编译前对外部上游包执行四象限准入分诊；所有外部基准文本在进入 LLM 前强制经由 `internal/upstream/scan.go` 静态安全扫描，并启用 Anti-Fluff 校验闸门（至少 ≥2 条本地图谱/会话引用 + 逐字外部基准锚点，无真实差距时输出安静报告）：
+
+```bash
+collider retro --space default --days 7 --benchmark ./playbooks/tdd.md --out retro.md
+collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --json
+```
+
 6. `collider apply [report]` — 写 `canonical/` 并**编译到四个目标端**。写入前重新哈希目标文件：报告生成后有人改过就拒写（退出码 2）。每个被覆盖的文件都先备份，**canonical 与四个目标共用同一个 `history/<stamp>/manifest.json`**——两个 stamp 意味着 `collider rollback` 只能还原一半，而留下的那一半正好是带补丁的。报告为空、甚至还没有报告，而 `canonical/` 领先于目标端时，`apply` 会把这份待编译收尾并返回 0：`collider status` 里那句 `N file(s) to compile; run `collider apply`` 指的就是它，而在此之前照做只会得到 `no reports yet`。带 `--filter` / `--only` / `--id` 时不这么做——显式选择某一批碰撞，不该顺带编译整棵树。
    交互复核默认是 bubbletea TUI：终端宽度 ≥96 列时自动切**双栏**（左列表、右详情与彩色 diff），列表行用 `· / + / - / ~` 单字符表示 pending/accept/skip/ignore，保证一行一条不换行错位；窄终端退回单栏。`--gui` 改用原生桌面窗口复核：同一个预渲染 `Item`、同一批 accept / skip / ignore / mem / hand-edit 语义，GUI 只展示并回传 Decision；账本、备份与编译仍全部归 `apply` 调用方。
 

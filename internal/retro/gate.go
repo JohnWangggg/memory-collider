@@ -1,0 +1,301 @@
+package retro
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/johnwangggg/memory-collider/internal/mem"
+)
+
+// Valid triage buckets for Upstream Pack Onboarding Triage.
+const (
+	BucketAlreadyInternalized = "already_internalized"
+	BucketHighValueGapPilot   = "high_value_gap_pilot"
+	BucketHeavyNeedsAdapt     = "heavy_needs_adaptation"
+	BucketNotApplicable       = "not_applicable"
+)
+
+type retroGroundIndex struct {
+	communities map[string]bool
+	crystals    map[string]bool
+	threads     map[string]bool
+	benchmarks  map[string]string // lower(name) -> normalized body
+	manualSkill map[string]bool   // lower(skillName) -> disable-model-invocation
+}
+
+func newGroundIndex(snap mem.GraphSnapshot, sessions []SessionSummary, benchmarks []Benchmark, canonical []CanonicalSkill) retroGroundIndex {
+	idx := retroGroundIndex{
+		communities: make(map[string]bool, len(snap.Communities)),
+		crystals:    make(map[string]bool, len(snap.Crystals)),
+		threads:     make(map[string]bool, len(sessions)),
+		benchmarks:  make(map[string]string, len(benchmarks)),
+		manualSkill: make(map[string]bool),
+	}
+	for _, c := range snap.Communities {
+		if id := strings.TrimSpace(c.ID); id != "" {
+			idx.communities[id] = true
+		}
+	}
+	for _, c := range snap.Crystals {
+		if id := strings.TrimSpace(c.ID); id != "" {
+			idx.crystals[id] = true
+		}
+	}
+	for _, s := range sessions {
+		if id := strings.TrimSpace(s.ThreadID); id != "" {
+			idx.threads[id] = true
+		}
+	}
+	for _, b := range benchmarks {
+		key := strings.ToLower(strings.TrimSpace(b.Name))
+		if key != "" {
+			idx.benchmarks[key] = normalizeText(b.Body)
+		}
+	}
+	for _, sk := range canonical {
+		if sk.DisableModelInvocation {
+			idx.manualSkill[strings.ToLower(strings.TrimSpace(sk.Name))] = true
+		}
+	}
+	return idx
+}
+
+// ApplyAntiFluffGate verifies every Mode B finding against real local evidence
+// and verbatim/anchored external benchmark clauses. Generic textbook advice
+// without concrete local behavioral contrast or grounded citations is dropped.
+func ApplyAntiFluffGate(raw llmRetroResponse, snap mem.GraphSnapshot, sessions []SessionSummary, benchmarks []Benchmark, canonical []CanonicalSkill) (gated llmRetroResponse, dropped []DroppedFinding) {
+	idx := newGroundIndex(snap, sessions, benchmarks, canonical)
+
+	// 1. Structural Workflow Gaps: require >= 2 distinct grounded local citations,
+	// a grounded external benchmark anchor, and concrete behavioral contrast.
+	for _, gap := range raw.StructuralGaps {
+		gap.Title = strings.TrimSpace(gap.Title)
+		gap.LocalHabit = strings.TrimSpace(gap.LocalHabit)
+		gap.BenchmarkName = strings.TrimSpace(gap.BenchmarkName)
+		gap.BenchmarkAnchor = strings.TrimSpace(gap.BenchmarkAnchor)
+		gap.Contrast = strings.TrimSpace(gap.Contrast)
+
+		if gap.LocalHabit == "" || gap.Contrast == "" {
+			dropped = append(dropped, DroppedFinding{
+				Section: "structural_gaps",
+				Title:   gap.Title,
+				Reason:  "generic_without_contrast",
+				Detail:  "finding lacks concrete local habit or behavioral contrast",
+			})
+			continue
+		}
+
+		validCitations, distinctKeys := filterGroundedCitations(gap.LocalCitations, idx)
+		if len(distinctKeys) < 2 {
+			dropped = append(dropped, DroppedFinding{
+				Section: "structural_gaps",
+				Title:   gap.Title,
+				Reason:  "insufficient_local_citations",
+				Detail:  fmt.Sprintf("requires >= 2 distinct grounded local evidence pointers, found %d", len(distinctKeys)),
+			})
+			continue
+		}
+
+		if !anchorMatchesBenchmark(gap.BenchmarkName, gap.BenchmarkAnchor, idx.benchmarks) {
+			dropped = append(dropped, DroppedFinding{
+				Section: "structural_gaps",
+				Title:   gap.Title,
+				Reason:  "ungrounded_benchmark_anchor",
+				Detail:  fmt.Sprintf("benchmark anchor %q was not found in benchmark %q", gap.BenchmarkAnchor, gap.BenchmarkName),
+			})
+			continue
+		}
+
+		gap.LocalCitations = validCitations
+		gated.StructuralGaps = append(gated.StructuralGaps, gap)
+	}
+
+	// 2. Mature Cross-Project Principles: require >= 2 grounded local citations.
+	for _, p := range raw.MaturePrinciples {
+		p.Title = strings.TrimSpace(p.Title)
+		p.SteeringTerm = strings.TrimSpace(p.SteeringTerm)
+		p.Summary = strings.TrimSpace(p.Summary)
+		validCitations, distinctKeys := filterGroundedCitations(p.LocalCitations, idx)
+		if p.Title == "" || len(distinctKeys) < 2 {
+			dropped = append(dropped, DroppedFinding{
+				Section: "mature_principles",
+				Title:   p.Title,
+				Reason:  "insufficient_local_citations",
+				Detail:  fmt.Sprintf("mature principle requires >= 2 grounded local citations, found %d", len(distinctKeys)),
+			})
+			continue
+		}
+		p.LocalCitations = validCitations
+		gated.MaturePrinciples = append(gated.MaturePrinciples, p)
+	}
+
+	// 3. Structural Escalation Candidates: require concrete target + proposal.
+	for _, esc := range raw.StructuralEscalations {
+		esc.RuleText = strings.TrimSpace(esc.RuleText)
+		esc.Proposal = strings.TrimSpace(esc.Proposal)
+		esc.EscalationTarget = normalizeEscalationTarget(esc.EscalationTarget)
+		if esc.RuleText == "" || esc.Proposal == "" || esc.EscalationTarget == "" {
+			dropped = append(dropped, DroppedFinding{
+				Section: "structural_escalations",
+				Title:   esc.SkillName,
+				Reason:  "incomplete_escalation",
+				Detail:  "escalation candidate must specify rule_text, escalation_target (test|lint|type|script), and proposal",
+			})
+			continue
+		}
+		gated.StructuralEscalations = append(gated.StructuralEscalations, esc)
+	}
+
+	// 4. Stale / Mis-scoped Rules: never flag disable-model-invocation skills as unobserved auto rules.
+	for _, stale := range raw.StaleRules {
+		stale.SkillName = strings.TrimSpace(stale.SkillName)
+		stale.Reason = strings.ToLower(strings.TrimSpace(stale.Reason))
+		if stale.Reason == "unobserved_auto_rule" && idx.manualSkill[strings.ToLower(stale.SkillName)] {
+			dropped = append(dropped, DroppedFinding{
+				Section: "stale_rules",
+				Title:   stale.SkillName,
+				Reason:  "manual_invocation_protected",
+				Detail:  "skill declares disable-model-invocation: true and must not be pruned as unobserved",
+			})
+			continue
+		}
+		if stale.SkillName == "" || stale.Reason == "" {
+			continue
+		}
+		gated.StaleRules = append(gated.StaleRules, stale)
+	}
+
+	// 5. Optional Follow-Up Actions.
+	for _, act := range raw.FollowUpActions {
+		act.Kind = strings.TrimSpace(act.Kind)
+		act.Target = strings.TrimSpace(act.Target)
+		act.Rationale = strings.TrimSpace(act.Rationale)
+		if act.Kind == "" || act.Target == "" {
+			continue
+		}
+		gated.FollowUpActions = append(gated.FollowUpActions, act)
+	}
+
+	// 6. Upstream Pack Onboarding Triage.
+	for _, entry := range raw.Triage {
+		entry.BenchmarkName = strings.TrimSpace(entry.BenchmarkName)
+		entry.Bucket = normalizeTriageBucket(entry.Bucket)
+		entry.Rationale = strings.TrimSpace(entry.Rationale)
+		if entry.BenchmarkName == "" || entry.Bucket == "" {
+			continue
+		}
+		if len(idx.benchmarks) > 0 {
+			if _, ok := idx.benchmarks[strings.ToLower(entry.BenchmarkName)]; !ok {
+				dropped = append(dropped, DroppedFinding{
+					Section: "triage",
+					Title:   entry.BenchmarkName,
+					Reason:  "unknown_benchmark",
+					Detail:  fmt.Sprintf("triage entry references unknown benchmark %q", entry.BenchmarkName),
+				})
+				continue
+			}
+		}
+		validCitations, _ := filterGroundedCitations(entry.LocalCitations, idx)
+		entry.LocalCitations = validCitations
+		gated.Triage = append(gated.Triage, entry)
+	}
+
+	return gated, dropped
+}
+
+func filterGroundedCitations(items []EvidencePointer, idx retroGroundIndex) ([]EvidencePointer, []string) {
+	seen := map[string]bool{}
+	var valid []EvidencePointer
+	var keys []string
+	for _, ptr := range items {
+		ptr.Kind = strings.ToLower(strings.TrimSpace(ptr.Kind))
+		ptr.ID = strings.TrimSpace(ptr.ID)
+		ptr.Quote = strings.TrimSpace(ptr.Quote)
+		if ptr.ID == "" {
+			continue
+		}
+		grounded := false
+		switch ptr.Kind {
+		case "community":
+			grounded = idx.communities[ptr.ID]
+		case "crystal":
+			grounded = idx.crystals[ptr.ID]
+		case "thread", "session":
+			ptr.Kind = "thread"
+			grounded = idx.threads[ptr.ID]
+		default:
+			// Infer kind if model omitted it but ID is grounded.
+			switch {
+			case idx.communities[ptr.ID]:
+				ptr.Kind = "community"
+				grounded = true
+			case idx.crystals[ptr.ID]:
+				ptr.Kind = "crystal"
+				grounded = true
+			case idx.threads[ptr.ID]:
+				ptr.Kind = "thread"
+				grounded = true
+			}
+		}
+		if !grounded {
+			continue
+		}
+		key := ptr.Kind + ":" + ptr.ID
+		if !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+			valid = append(valid, ptr)
+		}
+	}
+	sort.Strings(keys)
+	return valid, keys
+}
+
+func anchorMatchesBenchmark(name, anchor string, benchmarks map[string]string) bool {
+	normAnchor := normalizeText(anchor)
+	if len(normAnchor) < 6 {
+		return false
+	}
+	if len(benchmarks) == 0 {
+		return false
+	}
+	if body, ok := benchmarks[strings.ToLower(strings.TrimSpace(name))]; ok {
+		return strings.Contains(body, normAnchor)
+	}
+	// Fallback: check if anchor appears verbatim in any supplied benchmark.
+	for _, body := range benchmarks {
+		if strings.Contains(body, normAnchor) {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeText(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+func normalizeEscalationTarget(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "test", "lint", "type", "script":
+		return strings.ToLower(strings.TrimSpace(s))
+	default:
+		return ""
+	}
+}
+
+func normalizeTriageBucket(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case BucketAlreadyInternalized, "already internalized":
+		return BucketAlreadyInternalized
+	case BucketHighValueGapPilot, "high-value gap / pilot", "high_value_gap", "pilot":
+		return BucketHighValueGapPilot
+	case BucketHeavyNeedsAdapt, "heavy / needs adaptation", "needs_adaptation":
+		return BucketHeavyNeedsAdapt
+	case BucketNotApplicable, "not applicable":
+		return BucketNotApplicable
+	default:
+		return ""
+	}
+}

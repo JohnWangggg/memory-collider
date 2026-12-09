@@ -59,6 +59,7 @@ func jsonContractCases() []jsonContractCase {
 		{"contribute", []string{"contribute", "--json"}, []string{"report", "contributions"}, prepareContributeCase},
 		{"team-pull", []string{"team", "pull", "--json"}, []string{"manifest", "added"}, prepareTeamPullCase},
 		{"synthesize", []string{"synthesize", "--json"}, []string{"space_id", "global_candidates", "rejected"}, prepareSynthesizeCase},
+		{"retro", []string{"retro", "--json"}, []string{"mode", "quiet", "structural_gaps"}, prepareRetroCase},
 	}
 }
 
@@ -251,6 +252,30 @@ func prepareSynthesizeCase(t *testing.T, home string) []string {
 	t.Cleanup(srv.Close)
 	pointGateways(t, home, srv.URL)
 	return []string{"--input", inputPath}
+}
+
+func prepareRetroCase(t *testing.T, home string) []string {
+	t.Helper()
+	snap := mem.GraphSnapshot{
+		SpaceID:     "default",
+		Communities: []mem.Community{{ID: "c1", Name: "backend", Summary: "Fast code-first shipping"}},
+	}
+	rawSnap, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphPath := filepath.Join(home, "retro-graph.json")
+	if err := os.WriteFile(graphPath, rawSnap, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bmPath := filepath.Join(home, "tdd.md")
+	if err := os.WriteFile(bmPath, []byte("---\nname: tdd\ndescription: test first\n---\nWrite a failing test first.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := mockSynthesizeLLMServer(t, `{"structural_gaps":[],"mature_principles":[],"structural_escalations":[],"stale_rules":[],"follow_up_actions":[]}`)
+	t.Cleanup(srv.Close)
+	pointGateways(t, home, srv.URL)
+	return []string{"--graph", graphPath, "--benchmark", bmPath}
 }
 
 // contractGateway answers Stage 1 with one cluster and Stage 2 with an empty
