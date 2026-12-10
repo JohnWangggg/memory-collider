@@ -220,6 +220,9 @@ func formatSingleStepMarkdown(r Report) string {
 		if p.Redaction.Total() > 0 {
 			fmt.Fprintf(&b, "- Redaction: %d sensitive span(s) masked\n", p.Redaction.Total())
 		}
+		if p.SilenceReason != "" {
+			fmt.Fprintf(&b, "- Status: quiet (`%s`)\n", p.SilenceReason)
+		}
 		b.WriteString("\nPass `--gateway <local-gateway>` to generate a verifiable single-step card without persistent writes.\n")
 		return b.String()
 	}

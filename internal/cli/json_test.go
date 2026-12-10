@@ -277,7 +277,7 @@ func prepareRetroCase(t *testing.T, home string) []string {
 	srv := mockSynthesizeLLMServer(t, `{"structural_gaps":[],"mature_principles":[],"structural_escalations":[],"stale_rules":[],"follow_up_actions":[]}`)
 	t.Cleanup(srv.Close)
 	pointGateways(t, home, srv.URL)
-	return []string{"--graph", graphPath, "--benchmark", bmPath}
+	return []string{"--full", "--graph", graphPath, "--benchmark", bmPath}
 }
 
 func prepareSubgraphExportCase(t *testing.T, home string) []string {

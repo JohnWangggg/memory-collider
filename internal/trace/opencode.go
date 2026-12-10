@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -28,6 +30,15 @@ type OpenCodeOptions struct {
 	// ThreadID narrows the read to one session, so a named-thread run does not
 	// walk every session in the store first.
 	ThreadID string
+	// ProjectDir, when non-empty, restricts reads to sessions whose canonical
+	// directory matches canonical(ProjectDir) exactly (never subdirectories,
+	// sibling prefixes like /repo2, relative paths, or unresolvable paths).
+	// Filtering runs on session metadata BEFORE applying Limit.
+	ProjectDir string
+	// NoSidecar guarantees SQLite read-only access never creates -wal/-shm
+	// sidecar files next to DBPath (uses immutable=1 when no -wal exists, and
+	// fails closed if a -wal exists without an accompanying -shm).
+	NoSidecar bool
 }
 
 // LoadOpenCode reads sessions straight from opencode's SQLite store.
@@ -59,7 +70,24 @@ func LoadOpenCode(opts OpenCodeOptions) ([]Thread, []string, error) {
 	// Read-only twice over: mode=ro for the connection, query_only for any statement
 	// that reached the connection by another path. This file is opencode's live
 	// store, and a patrol has no business writing to it.
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(3000)&_pragma=query_only(1)")
+	fileURI := sqliteFileURI(path)
+	dsn := fileURI + "?mode=ro&_pragma=busy_timeout(3000)&_pragma=query_only(1)"
+	if opts.NoSidecar {
+		walExists, walErr := fileExists(path + "-wal")
+		if walErr != nil {
+			return nil, nil, fmt.Errorf("opencode db %s: inspect wal: %w", path, walErr)
+		}
+		if walExists {
+			// Refuse read-only open when an active -wal file exists: ordinary
+			// mode=ro has a TOCTOU race where SQLite may create/recreate -shm,
+			// while immutable=1 would skip WAL locking and uncheckpointed writes.
+			return nil, nil, fmt.Errorf("opencode db %s has an active -wal file; refusing read-only open to guarantee zero sidecar creation", path)
+		}
+		// No active WAL file: immutable=1 guarantees SQLite will never create
+		// -wal or -shm sidecar files next to the source database.
+		dsn = fileURI + "?mode=ro&immutable=1&_pragma=query_only(1)"
+	}
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, nil, fmt.Errorf("opencode db %s: %w", path, err)
 	}
@@ -115,11 +143,21 @@ func openCodeSessions(db *sql.DB, opts OpenCodeOptions) ([]openCodeSession, erro
 		conditions = append(conditions, "time_updated >= ?")
 		args = append(args, time.Now().AddDate(0, 0, -opts.Days).UnixMilli())
 	}
+	var targetDir string
+	if opts.ProjectDir != "" {
+		resolved, err := canonicalExistingDir(opts.ProjectDir)
+		if err != nil {
+			return nil, fmt.Errorf("opencode project dir %q: %w", opts.ProjectDir, err)
+		}
+		targetDir = resolved
+	}
 	if len(conditions) > 0 {
 		query += " where " + strings.Join(conditions, " and ")
 	}
 	query += ` order by time_updated desc`
-	if opts.Limit > 0 {
+	// When filtering by ProjectDir, filter session metadata BEFORE applying
+	// Limit so newer sessions from other projects cannot crowd out matches.
+	if opts.Limit > 0 && targetDir == "" {
 		query += fmt.Sprintf(` limit %d`, opts.Limit)
 	}
 	rows, err := db.Query(query, args...)
@@ -136,10 +174,78 @@ func openCodeSessions(db *sql.DB, opts OpenCodeOptions) ([]openCodeSession, erro
 		if err := rows.Scan(&session.id, &session.title, &session.cwd, &updated, &session.messages); err != nil {
 			return nil, fmt.Errorf("opencode sessions: %w", err)
 		}
+		if targetDir != "" {
+			sessionDir, ok := canonicalSessionDir(session.cwd)
+			if !ok || sessionDir != targetDir {
+				continue
+			}
+		}
 		session.updated = time.UnixMilli(updated)
 		out = append(out, session)
+		if targetDir != "" && opts.Limit > 0 && len(out) >= opts.Limit {
+			break
+		}
 	}
 	return out, rows.Err()
+}
+
+func sqliteFileURI(path string) string {
+	slashed := filepath.ToSlash(path)
+	if !strings.HasPrefix(slashed, "/") {
+		// Windows drive paths like C:/... become file:///C:/...
+		slashed = "/" + slashed
+	}
+	u := &url.URL{Scheme: "file", Path: slashed}
+	return u.String()
+}
+
+func fileExists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+// canonicalExistingDir resolves an absolute directory path as-is (preserving
+// trailing spaces if any) through symlinks, verifies it is a directory, and cleans it.
+func canonicalExistingDir(raw string) (string, error) {
+	if raw == "" || !filepath.IsAbs(raw) {
+		return "", fmt.Errorf("must be an absolute path")
+	}
+	resolved, err := filepath.EvalSymlinks(raw)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("not a directory")
+	}
+	return filepath.Clean(resolved), nil
+}
+
+// canonicalSessionDir resolves a session's stored directory metadata verbatim
+// (no whitespace trimming). Empty, relative, missing, non-directory, or
+// unresolvable paths return ok=false and are skipped.
+func canonicalSessionDir(raw string) (string, bool) {
+	if raw == "" || !filepath.IsAbs(raw) {
+		return "", false
+	}
+	resolved, err := filepath.EvalSymlinks(raw)
+	if err != nil {
+		return "", false
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.IsDir() {
+		return "", false
+	}
+	return filepath.Clean(resolved), true
 }
 
 func openCodeThread(db *sql.DB, session openCodeSession, maxMessages int) (Thread, error) {

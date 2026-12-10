@@ -86,14 +86,16 @@ collider synthesize --input snapshot.json --adopt --yes --force
 ```
 
 - `collider retro` — Mode B Cognitive Diff and Workflow Retro:
-  - **Zero-Mem Single-Step Mode (`--input <file>` / `--stdin` / `--gateway <local-name>`)**: works without `config.yaml` or Nowledge Mem for zero-network local preview on explicit UTF-8 text or `retro-input/v1` JSON (0 persistent writes, no raw text echo, preserves middle-of-thread rework spans); with an explicit local loopback `--gateway`, collides against the pinned `rework-v1` rubric to emit at most one verbatim-verified single-step card or an explicit silence status (`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`). Generic imports without verified remote authorization fail closed (exit code `2`) against remote gateways.
-  - **Full Mode & Upstream Triage**: collides the user's real working habits (**explicitly including smooth, zero-error recurring routines**) and Nowledge Mem graph context against curated external methodology benchmarks or subscribed upstream packs, producing a five-section evidence-backed report (Structural Workflow Gaps, Mature Cross-Project Principles & Steering Vocabulary, Structural Escalation Candidates, Stale / Mis-scoped Rules, Optional Follow-Up Actions). Supports `--upstream <name>` for four-bucket onboarding triage before anything is compiled; runs every external benchmark through `internal/upstream/scan.go` before any LLM call and enforces the Anti-Fluff Verification Gate (requiring ≥2 independent grounded local citations + verbatim quote and external benchmark anchor, emitting a quiet report when no genuine gaps exist):
+  - **Default Zero-Mem Single-Step Mode (bare / `--input <file>` / `--stdin` / `--current-project --source opencode` / `--gateway <local-name>`)**: works without `config.yaml` or Nowledge Mem with 0 persistent writes and stdout-only output (rejects `--out`). Bare `collider retro` returns `insufficient_evidence` immediately without reading stdin, probing sources, or touching the network; explicit UTF-8 text, `retro-input/v1` JSON, or `--current-project --source opencode` (strict canonical exact-directory match with zero SQLite WAL sidecar creation) defaults to a zero-network local preview (no raw text echo, preserves middle-of-thread rework spans and L1/L2 redaction stats). With an explicit local loopback `--gateway`, collides against the pinned `rework-v1` rubric to emit at most one verbatim-verified single-step card or an explicit silence status (`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`); remote/non-loopback gateways always fail closed with `blocked_by_privacy` (exit code `2`).
+  - **Full Mode & Upstream Triage (explicit `--full`)**: pass `--full` to run the v0.6 multi-section Cognitive Diff report or four-bucket upstream pack triage (`--upstream`, `--graph`, `--sessions`, `--benchmark`, `--emit-report`, `--out`, `--space`); runs every external benchmark through `internal/upstream/scan.go` before any LLM call and enforces the Anti-Fluff Verification Gate (requiring ≥2 independent grounded local citations + verbatim quote and external benchmark anchor, emitting a quiet report when no genuine gaps exist):
 
 ```bash
+collider retro --json
 collider retro --input ./notes/pr-rework.txt --json
+collider retro --current-project --source opencode --json
 cat ./notes/pr-rework.txt | collider retro --stdin --gateway local-ollama --json
-collider retro --space default --source claude-code,omp,cursor --days 7 --benchmark ./playbooks/tdd.md --out retro.md
-collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --emit-report upgrades.json --json
+collider retro --full --space default --source claude-code,omp,cursor --days 7 --benchmark ./playbooks/tdd.md --out retro.md
+collider retro --full --upstream superpowers --graph snapshot.json --sessions sessions.json --emit-report upgrades.json --json
 ```
 
 - `collider subgraph` — Subgraph OKF export, multi-harness adapter packaging, and peer OKF diffing:
