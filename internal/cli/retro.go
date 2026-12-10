@@ -43,17 +43,27 @@ func newRetroCmd() *cobra.Command {
 	cmd.Flags().String("sessions", "", "JSON file containing pre-exported session summaries")
 	cmd.Flags().String("out", "", "write the Markdown Cognitive Diff report to this file")
 	cmd.Flags().String("emit-report", "", "write three-way upstream upgrade proposals as a collider apply JSON report")
+	cmd.Flags().String("input", "", "explicit UTF-8 text or retro-input/v1 JSON file for zero-Mem single-step retro")
+	cmd.Flags().Bool("stdin", false, "read explicit UTF-8 text or retro-input/v1 JSON from stdin for zero-Mem single-step retro")
+	cmd.Flags().String("gateway", "", "explicit local loopback gateway name for single-step retro (omit for zero-network preview)")
 	cmd.Flags().Bool("json", false, "emit the retro report as a single JSON document on stdout")
 	return cmd
 }
 
 func runRetro(cmd *cobra.Command, _ []string) error {
+	flags := cmd.Flags()
+	inputPath, _ := flags.GetString("input")
+	useStdin, _ := flags.GetBool("stdin")
+	gatewayFlag, _ := flags.GetString("gateway")
+	if flags.Changed("input") || useStdin {
+		return runNarrowRetro(cmd, flags.Changed("input"), strings.TrimSpace(inputPath), useStdin, strings.TrimSpace(gatewayFlag))
+	}
+
 	cfg, home, err := loadConfig(cmd)
 	if err != nil {
 		return err
 	}
 
-	flags := cmd.Flags()
 	spaceFlag, _ := flags.GetString("space")
 	sourceFlag, _ := flags.GetString("source")
 	days, _ := flags.GetInt("days")
@@ -66,6 +76,9 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 	asJSON, _ := flags.GetBool("json")
 
 	engineName := cfg.Routing.CollisionEngine
+	if strings.TrimSpace(gatewayFlag) != "" {
+		engineName = strings.TrimSpace(gatewayFlag)
+	}
 	gw, ok := cfg.Gateways[engineName]
 	if !ok {
 		return withCode(2, "routing.collision_engine names unknown gateway %q", engineName)
@@ -284,6 +297,10 @@ func summarizeThreadForRetro(th trace.Thread) retro.SessionSummary {
 	if lastAssistant != "" && lastAssistant != summary {
 		summary = summary + " -> " + lastAssistant
 	}
+	reworkSpans := extractReworkSpans(th.Messages)
+	if outcome == "smooth" && len(reworkSpans) > 0 {
+		outcome = "mixed"
+	}
 	return retro.SessionSummary{
 		ThreadID:     th.ID,
 		Project:      th.ProjectHint,
@@ -291,6 +308,7 @@ func summarizeThreadForRetro(th trace.Thread) retro.SessionSummary {
 		Outcome:      outcome,
 		Summary:      trimExcerpt(summary, 420),
 		Excerpt:      firstUser,
+		ReworkSpans:  reworkSpans,
 		MessageCount: len(th.Messages),
 		ErrorCount:   errCount,
 	}

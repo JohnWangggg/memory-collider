@@ -74,6 +74,26 @@ func settleProjects(cmd *cobra.Command, home string, threads []trace.Thread, gat
 	return withheld, nil
 }
 
+// checkProjectsReadOnly evaluates the project privacy registry without writing
+// anything back to disk, preserving the zero-write invariant for narrow entries.
+func checkProjectsReadOnly(home string, names []string, remote bool) (map[string]bool, error) {
+	registry, err := projects.Load(home)
+	if err != nil {
+		return nil, withCode(2, "%v", err)
+	}
+	verdicts, settleErr := projects.Settle(registry, names, remote)
+	if settleErr != nil {
+		return nil, withCode(2, "privacy: %v", settleErr)
+	}
+	withheld := map[string]bool{}
+	for _, verdict := range verdicts {
+		if verdict.Withheld {
+			withheld[projects.Key(verdict.Project)] = true
+		}
+	}
+	return withheld, nil
+}
+
 // threadWithheld reports whether one thread belongs to a project the run must
 // keep home. The unattributed sentinel covers threads with no project hint: they
 // settle under it, so they withhold under it too.

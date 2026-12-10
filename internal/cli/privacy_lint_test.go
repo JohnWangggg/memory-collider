@@ -17,6 +17,7 @@ import (
 // the --from-stage1 resume leaked confirmed-local clusters to Stage 2. The rule
 // used to live in prose, and prose does not fail a build.
 var privacyPredicates = map[string]string{
+	"checkProjectsReadOnly":    "answers the project privacy verdict without persisting registry changes",
 	"filterWithheldThreads":    "drops the threads a remote run must keep home",
 	"settleProjects":           "answers which projects are locked, and stops a remote run for an unconfirmed one",
 	"settleCheckpointProjects": "answers the same for a --from-stage1 checkpoint",

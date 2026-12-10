@@ -25,14 +25,15 @@ import (
 // SessionSummary is a compact representation of a recent working session,
 // explicitly including smooth, zero-error recurring workflows.
 type SessionSummary struct {
-	ThreadID     string `json:"thread_id"`
-	Project      string `json:"project,omitempty"`
-	SpaceID      string `json:"space_id,omitempty"`
-	Outcome      string `json:"outcome"` // "smooth" | "friction" | "mixed"
-	Summary      string `json:"summary"`
-	Excerpt      string `json:"excerpt,omitempty"`
-	MessageCount int    `json:"message_count,omitempty"`
-	ErrorCount   int    `json:"error_count"`
+	ThreadID     string   `json:"thread_id"`
+	Project      string   `json:"project,omitempty"`
+	SpaceID      string   `json:"space_id,omitempty"`
+	Outcome      string   `json:"outcome"` // "smooth" | "friction" | "mixed"
+	Summary      string   `json:"summary"`
+	Excerpt      string   `json:"excerpt,omitempty"`
+	ReworkSpans  []string `json:"rework_spans,omitempty"`
+	MessageCount int      `json:"message_count,omitempty"`
+	ErrorCount   int      `json:"error_count"`
 }
 
 // Benchmark is one external methodology document or upstream skill used as a
@@ -149,7 +150,8 @@ type DroppedFinding struct {
 
 // Input bundles all local and external context for one retro run.
 type Input struct {
-	Mode            string // "retro" (default) | "triage"
+	Mode            string // "retro" (default) | "triage" | "single_step"
+	SourceCategory  string
 	UpstreamName    string
 	Graph           mem.GraphSnapshot
 	Sessions        []SessionSummary
@@ -170,10 +172,16 @@ type Options struct {
 // Report is the Mode B Cognitive Diff / Workflow Retro output.
 type Report struct {
 	Mode                  string                 `json:"mode"`
+	Status                string                 `json:"status,omitempty"`
+	SourceCategory        string                 `json:"source_category,omitempty"`
 	SpaceID               string                 `json:"space_id"`
 	UpstreamName          string                 `json:"upstream_name,omitempty"`
+	RubricVersion         string                 `json:"rubric_version,omitempty"`
 	GeneratedAt           string                 `json:"generated_at"`
 	Quiet                 bool                   `json:"quiet"`
+	SilenceReason         string                 `json:"silence_reason,omitempty"`
+	Preview               *SingleStepPreview     `json:"preview,omitempty"`
+	SingleStepCard        *SingleStepCard        `json:"single_step_card,omitempty"`
 	SessionsAnalyzed      int                    `json:"sessions_analyzed"`
 	SmoothSessions        int                    `json:"smooth_sessions"`
 	BenchmarksScanned     int                    `json:"benchmarks_scanned"`
@@ -337,11 +345,21 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	}
 
 	// Step 2: Static security scan on all external benchmark text before any LLM sees it.
-	cleanBenchmarks, alerts, quarantined, scanErr := scanBenchmarks(in.Benchmarks)
+	inputBenchmarks := in.Benchmarks
+	rubricVersion := ""
+	if mode == ModeSingleStep {
+		if len(inputBenchmarks) == 0 {
+			inputBenchmarks = []Benchmark{DefaultReworkRubric()}
+			rubricVersion = DefaultReworkRubricVersion
+		} else {
+			rubricVersion = strings.TrimSpace(inputBenchmarks[0].Name)
+		}
+	}
+	cleanBenchmarks, alerts, quarantined, scanErr := scanBenchmarks(inputBenchmarks)
 	if scanErr != nil {
 		return Report{}, fmt.Errorf("scan benchmarks: %w", scanErr)
 	}
-	if len(in.Benchmarks) > 0 && len(cleanBenchmarks) == 0 {
+	if len(inputBenchmarks) > 0 && len(cleanBenchmarks) == 0 {
 		return Report{}, ErrAllBenchmarksQuarantined
 	}
 	enrichBenchmarkPortability(cleanBenchmarks)
@@ -355,6 +373,10 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	smoothCount := 0
 	for _, sess := range in.Sessions {
 		copySess := sess
+		if len(sess.ReworkSpans) > 0 {
+			copySess.ReworkSpans = make([]string, len(sess.ReworkSpans))
+			copy(copySess.ReworkSpans, sess.ReworkSpans)
+		}
 		if opts.RedactionEngine != nil {
 			maskedSummary, st1 := opts.RedactionEngine.Redact(copySess.Summary)
 			copySess.Summary = maskedSummary
@@ -363,6 +385,11 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 				maskedExcerpt, st2 := opts.RedactionEngine.Redact(copySess.Excerpt)
 				copySess.Excerpt = maskedExcerpt
 				redactStats.Add(st2)
+			}
+			for i, span := range copySess.ReworkSpans {
+				maskedSpan, st3 := opts.RedactionEngine.Redact(span)
+				copySess.ReworkSpans[i] = maskedSpan
+				redactStats.Add(st3)
 			}
 		}
 		if copySess.ErrorCount == 0 || strings.EqualFold(copySess.Outcome, "smooth") {
@@ -373,13 +400,16 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 
 	report := Report{
 		Mode:                  mode,
+		Status:                singleStepStatus(mode, SingleStepStatusSilent),
+		SourceCategory:        in.SourceCategory,
 		SpaceID:               safeSnap.SpaceID,
 		UpstreamName:          in.UpstreamName,
+		RubricVersion:         rubricVersion,
 		GeneratedAt:           time.Now().UTC().Format(time.RFC3339),
 		Quiet:                 true,
 		SessionsAnalyzed:      len(safeSessions),
 		SmoothSessions:        smoothCount,
-		BenchmarksScanned:     len(in.Benchmarks),
+		BenchmarksScanned:     len(inputBenchmarks),
 		BenchmarksUsed:        len(cleanBenchmarks),
 		QuarantinedBenchmarks: quarantined,
 		SecurityAlerts:        alerts,
@@ -393,7 +423,12 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 		DroppedFindings:       []DroppedFinding{},
 	}
 
-	if len(cleanBenchmarks) == 0 && len(safeSnap.Communities) == 0 && len(safeSnap.Crystals) == 0 && len(safeSessions) == 0 {
+	if mode == ModeSingleStep {
+		if len(safeSessions) == 0 && len(safeSnap.Communities) == 0 && len(safeSnap.Crystals) == 0 {
+			report.SilenceReason = SilenceInsufficientEvidence
+			return report, nil
+		}
+	} else if len(cleanBenchmarks) == 0 && len(safeSnap.Communities) == 0 && len(safeSnap.Crystals) == 0 && len(safeSessions) == 0 {
 		return report, nil
 	}
 
@@ -419,12 +454,36 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 		return Report{}, fmt.Errorf("marshal retro payload: %w", err)
 	}
 
-	raw, err := stage.Call(ctx, SystemPrompt, string(payloadBytes), safeSnap.SpaceID)
+	sysPrompt := SystemPrompt
+	if mode == ModeSingleStep {
+		sysPrompt = SingleStepSystemPrompt
+	}
+	raw, err := stage.Call(ctx, sysPrompt, string(payloadBytes), safeSnap.SpaceID)
 	if err != nil {
 		return Report{}, err
 	}
 	if reporter, ok := stage.(llm.UsageReporter); ok {
 		report.Usage = reporter.UsageReport()
+	}
+
+	if mode == ModeSingleStep {
+		parsedCard, parseErr := parseLLMSingleStepResponse(raw)
+		if parseErr != nil {
+			return Report{}, fmt.Errorf("parse single-step retro response: %w", parseErr)
+		}
+		card, silenceReason, dropped := ApplySingleStepGate(parsedCard, rubricVersion, safeSnap, safeSessions, cleanBenchmarks)
+		if dropped != nil {
+			report.DroppedFindings = dropped
+		}
+		if card != nil {
+			report.SingleStepCard = card
+			report.Status = SingleStepStatusCard
+			report.Quiet = false
+		} else {
+			report.SilenceReason = silenceReason
+			report.Quiet = true
+		}
+		return report, nil
 	}
 
 	parsed, err := parseLLMRetroResponse(raw)
@@ -567,6 +626,9 @@ func parseLLMRetroResponse(raw json.RawMessage) (llmRetroResponse, error) {
 
 // FormatMarkdown renders the human-first Mode B Cognitive Diff report.
 func FormatMarkdown(r Report) string {
+	if r.Mode == ModeSingleStep {
+		return formatSingleStepMarkdown(r)
+	}
 	var b strings.Builder
 	title := "Cognitive Diff & Workflow Retro"
 	if r.Mode == "triage" && r.UpstreamName != "" {
