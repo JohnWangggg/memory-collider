@@ -37,6 +37,7 @@ func TestP2ThreeWayEvolutionApplyAndRollback(t *testing.T) {
 
 	applyReportPath := filepath.Join(home, "upgrades.json")
 	stdout, _, err := runCLIForTest("--home", home, "retro",
+		"--full",
 		"--graph", graphPath,
 		"--emit-report", applyReportPath,
 		"--json",

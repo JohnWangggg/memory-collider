@@ -99,86 +99,161 @@ func containsReworkSignal(s string) bool {
 	return false
 }
 
-func runNarrowRetro(cmd *cobra.Command, inputChanged bool, inputPath string, useStdin bool, gatewayName string) error {
+func runNarrowRetro(cmd *cobra.Command) error {
 	flags := cmd.Flags()
-	if inputChanged && useStdin {
-		return withCode(2, "--input and --stdin are mutually exclusive")
+
+	// 1. Validate ALL flag combinations BEFORE any config, disk, or network I/O.
+	for _, fullOnly := range []string{"graph", "sessions", "upstream", "benchmark", "emit-report", "space"} {
+		if flags.Changed(fullOnly) {
+			return withCode(2, "--%s requires --full (single-step mode is now the default)", fullOnly)
+		}
+	}
+	if flags.Changed("out") {
+		return withCode(2, "--out is not allowed in single-step mode (0 persistent writes, stdout only; redirect stdout or pass --full)")
+	}
+
+	inputChanged := flags.Changed("input")
+	inputPath, _ := flags.GetString("input")
+	inputPath = strings.TrimSpace(inputPath)
+	useStdin, _ := flags.GetBool("stdin")
+	currentProject, _ := flags.GetBool("current-project")
+	sourceChanged := flags.Changed("source")
+	sourceFlag, _ := flags.GetString("source")
+	sourceNorm := strings.ToLower(strings.TrimSpace(sourceFlag))
+	gatewayChanged := flags.Changed("gateway")
+	gatewayName, _ := flags.GetString("gateway")
+	gatewayName = strings.TrimSpace(gatewayName)
+	days, _ := flags.GetInt("days")
+	asJSON, _ := flags.GetBool("json")
+
+	sourceCount := 0
+	if inputChanged {
+		sourceCount++
+	}
+	if useStdin {
+		sourceCount++
+	}
+	if currentProject {
+		sourceCount++
+	}
+	if sourceCount > 1 {
+		return withCode(2, "--input, --stdin, and --current-project are mutually exclusive")
 	}
 	if inputChanged && inputPath == "" {
 		return withCode(2, "--input path must not be empty")
 	}
-	for _, forbidden := range []string{"graph", "sessions", "upstream", "benchmark", "emit-report"} {
-		val, _ := flags.GetString(forbidden)
-		if strings.TrimSpace(val) != "" {
-			return withCode(2, "--%s cannot be combined with --input/--stdin single-step mode", forbidden)
-		}
+	if gatewayChanged && gatewayName == "" {
+		return withCode(2, "--gateway must not be empty")
 	}
-	asJSON, _ := flags.GetBool("json")
-	outPath, _ := flags.GetString("out")
+	if currentProject {
+		if !sourceChanged || sourceNorm != "opencode" {
+			return withCode(2, "--current-project requires --source opencode")
+		}
+	} else if sourceChanged {
+		return withCode(2, "--source in single-step mode requires --current-project --source opencode (or pass --full)")
+	}
 
+	// 2. Truly bare `collider retro` (no input source AND no --gateway):
+	// never reads config, stdin, local stores, or network; 0 persistent writes.
+	if sourceCount == 0 && gatewayName == "" {
+		report := buildSingleStepPreviewReport(
+			"none",
+			retro.SourceCategoryUnknown,
+			0, 0, 0,
+			[]string{"no input source specified; pass --input <file>, --stdin, or --current-project --source opencode"},
+			redact.Stats{},
+			retro.SilenceInsufficientEvidence,
+		)
+		return writeRetroOutput(cmd, report, "", asJSON)
+	}
+
+	// 3. Load optional config (fail-closed on broken YAML or enforced team state).
 	cfg, home, cfgExists, err := loadConfigOptional(cmd)
 	if err != nil {
 		return err
 	}
 
-	// Read-only project registry check (0 persistent writes).
-	if _, projErr := checkProjectsReadOnly(home, []string{projects.Unattributed}, false); projErr != nil {
-		return projErr
+	// 4. Validate explicit --gateway privacy BEFORE any input I/O (including stdin)
+	// or empty-source short-circuiting so remote/non-loopback gateways always fail
+	// closed immediately with blocked_by_privacy (exit 2).
+	var gw config.Gateway
+	if gatewayName != "" {
+		if !cfgExists || cfg == nil {
+			return withCode(2, "--gateway %q requires %s (omit --gateway for zero-config local preview)", gatewayName, paths.ConfigFile(home))
+		}
+		var ok bool
+		gw, ok = cfg.Gateways[gatewayName]
+		if !ok {
+			return withCode(2, "unknown gateway %q", gatewayName)
+		}
+		if remoteGateway(gw) || !isLoopbackBaseURL(gw.BaseURL) {
+			return withCode(2, "%s: single-step mode refuses remote/non-loopback gateways; use a local loopback gateway or omit --gateway for preview", retro.SilenceBlockedByPrivacy)
+		}
 	}
 
+	// 5. No input source with a verified local gateway: 0 model calls, honest insufficient_evidence.
+	if sourceCount == 0 {
+		report := buildSingleStepPreviewReport(
+			"none",
+			retro.SourceCategoryUnknown,
+			0, 0, 0,
+			[]string{"no input source specified; pass --input <file>, --stdin, or --current-project --source opencode"},
+			redact.Stats{},
+			retro.SilenceInsufficientEvidence,
+		)
+		return writeRetroOutput(cmd, report, "", asJSON)
+	}
+
+	// 6. Load redaction engine (never writes anything to disk).
 	redactEngine, err := loadNarrowRedactionEngine(cfg, home)
 	if err != nil {
 		return err
 	}
 
-	sessions, inputKind, sourceCategory, evidenceSources, omitted, omitReasons, err := loadNarrowRetroInput(cmd, inputPath, useStdin)
+	// 7. Load authorized single-source input.
+	var (
+		sessions        []retro.SessionSummary
+		inputKind       string
+		sourceCategory  string
+		evidenceSources int
+		omitted         int
+		omitReasons     []string
+	)
+	if currentProject {
+		sessions, inputKind, sourceCategory, evidenceSources, omitted, omitReasons, err = loadNarrowCurrentProjectOpenCode(cfg, home, days)
+	} else {
+		// Read-only project registry check (0 persistent writes).
+		if _, projErr := checkProjectsReadOnly(home, []string{projects.Unattributed}, false); projErr != nil {
+			return projErr
+		}
+		sessions, inputKind, sourceCategory, evidenceSources, omitted, omitReasons, err = loadNarrowRetroInput(cmd, inputPath, useStdin)
+	}
 	if err != nil {
 		return err
 	}
 
-	// Zero-network preview mode when no explicit --gateway is requested.
+	// 8. Zero-network preview mode when no explicit --gateway is requested.
 	if gatewayName == "" {
-		var redactStats redact.Stats
-		for _, s := range sessions {
-			if redactEngine != nil {
-				_, st1 := redactEngine.Redact(s.Summary)
-				redactStats.Add(st1)
-				if s.Excerpt != "" {
-					_, st2 := redactEngine.Redact(s.Excerpt)
-					redactStats.Add(st2)
-				}
-				for _, sp := range s.ReworkSpans {
-					_, st3 := redactEngine.Redact(sp)
-					redactStats.Add(st3)
-				}
-			}
-		}
+		redactStats := countPreviewRedaction(redactEngine, sessions)
 		silence := ""
 		if len(sessions) == 0 {
 			silence = retro.SilenceInsufficientEvidence
 		}
+		report := buildSingleStepPreviewReport(inputKind, sourceCategory, evidenceSources, len(sessions), omitted, omitReasons, redactStats, silence)
+		return writeRetroOutput(cmd, report, "", asJSON)
+	}
+
+	// 9. No evidence with a verified local gateway => 0 model calls, honest insufficient_evidence.
+	if len(sessions) == 0 {
 		report := retro.Report{
-			Mode:             retro.ModeSingleStep,
-			Status:           retro.SingleStepStatusPreview,
-			SourceCategory:   sourceCategory,
-			RubricVersion:    retro.DefaultReworkRubricVersion,
-			GeneratedAt:      time.Now().UTC().Format(time.RFC3339),
-			Quiet:            true,
-			SilenceReason:    silence,
-			SessionsAnalyzed: len(sessions),
-			Redaction:        redactStats,
-			Preview: &retro.SingleStepPreview{
-				InputKind:        inputKind,
-				SourceCategory:   sourceCategory,
-				RubricVersion:    retro.DefaultReworkRubricVersion,
-				EvidenceSources:  evidenceSources,
-				SelectedSessions: len(sessions),
-				OmittedItems:     omitted,
-				OmitReasons:      omitReasons,
-				WillSend:         false,
-				Redaction:        redactStats,
-				SilenceReason:    silence,
-			},
+			Mode:                  retro.ModeSingleStep,
+			Status:                retro.SingleStepStatusSilent,
+			SourceCategory:        sourceCategory,
+			RubricVersion:         retro.DefaultReworkRubricVersion,
+			GeneratedAt:           time.Now().UTC().Format(time.RFC3339),
+			Quiet:                 true,
+			SilenceReason:         retro.SilenceInsufficientEvidence,
+			SessionsAnalyzed:      0,
 			StructuralGaps:        []retro.StructuralGap{},
 			MaturePrinciples:      []retro.MaturePrinciple{},
 			StructuralEscalations: []retro.StructuralEscalation{},
@@ -187,21 +262,7 @@ func runNarrowRetro(cmd *cobra.Command, inputChanged bool, inputPath string, use
 			Triage:                []retro.TriageEntry{},
 			DroppedFindings:       []retro.DroppedFinding{},
 		}
-		return writeRetroOutput(cmd, report, outPath, asJSON)
-	}
-
-	// Explicit --gateway generation: requires a valid config and a verified
-	// local loopback gateway (generic --input/--stdin imports carry no trusted
-	// remote project authorization).
-	if !cfgExists || cfg == nil {
-		return withCode(2, "--gateway %q requires %s (omit --gateway for zero-config local preview)", gatewayName, paths.ConfigFile(home))
-	}
-	gw, ok := cfg.Gateways[gatewayName]
-	if !ok {
-		return withCode(2, "unknown gateway %q", gatewayName)
-	}
-	if remoteGateway(gw) || !isLoopbackBaseURL(gw.BaseURL) {
-		return withCode(2, "%s: generic --input/--stdin imports have no verified remote project authorization; use a local loopback gateway or omit --gateway for preview", retro.SilenceBlockedByPrivacy)
+		return writeRetroOutput(cmd, report, "", asJSON)
 	}
 
 	tracker := llm.NewBudgetTracker(llm.Budget{
@@ -227,7 +288,114 @@ func runNarrowRetro(cmd *cobra.Command, inputChanged bool, inputPath string, use
 		}
 		return withCode(1, "retro: %v", err)
 	}
-	return writeRetroOutput(cmd, report, outPath, asJSON)
+	return writeRetroOutput(cmd, report, "", asJSON)
+}
+
+func buildSingleStepPreviewReport(inputKind, sourceCategory string, evidenceSources, selectedSessions, omitted int, omitReasons []string, redactStats redact.Stats, silence string) retro.Report {
+	return retro.Report{
+		Mode:             retro.ModeSingleStep,
+		Status:           retro.SingleStepStatusPreview,
+		SourceCategory:   sourceCategory,
+		RubricVersion:    retro.DefaultReworkRubricVersion,
+		GeneratedAt:      time.Now().UTC().Format(time.RFC3339),
+		Quiet:            true,
+		SilenceReason:    silence,
+		SessionsAnalyzed: selectedSessions,
+		Redaction:        redactStats,
+		Preview: &retro.SingleStepPreview{
+			InputKind:        inputKind,
+			SourceCategory:   sourceCategory,
+			RubricVersion:    retro.DefaultReworkRubricVersion,
+			EvidenceSources:  evidenceSources,
+			SelectedSessions: selectedSessions,
+			OmittedItems:     omitted,
+			OmitReasons:      omitReasons,
+			WillSend:         false,
+			Redaction:        redactStats,
+			SilenceReason:    silence,
+		},
+		StructuralGaps:        []retro.StructuralGap{},
+		MaturePrinciples:      []retro.MaturePrinciple{},
+		StructuralEscalations: []retro.StructuralEscalation{},
+		StaleRules:            []retro.StaleRule{},
+		FollowUpActions:       []retro.FollowUpAction{},
+		Triage:                []retro.TriageEntry{},
+		DroppedFindings:       []retro.DroppedFinding{},
+	}
+}
+
+func countPreviewRedaction(redactEngine *redact.Engine, sessions []retro.SessionSummary) redact.Stats {
+	var redactStats redact.Stats
+	if redactEngine == nil {
+		return redactStats
+	}
+	for _, s := range sessions {
+		_, st1 := redactEngine.Redact(s.Summary)
+		redactStats.Add(st1)
+		if s.Excerpt != "" {
+			_, st2 := redactEngine.Redact(s.Excerpt)
+			redactStats.Add(st2)
+		}
+		for _, sp := range s.ReworkSpans {
+			_, st3 := redactEngine.Redact(sp)
+			redactStats.Add(st3)
+		}
+	}
+	return redactStats
+}
+
+func loadNarrowCurrentProjectOpenCode(cfg *config.Config, home string, days int) (sessions []retro.SessionSummary, inputKind string, sourceCategory string, evidenceSources int, omitted int, omitReasons []string, err error) {
+	inputKind = "opencode:current-project"
+	sourceCategory = retro.SourceCategoryExportedChat
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, inputKind, sourceCategory, 0, 0, nil, withCode(2, "resolve current working directory: %v", err)
+	}
+	if _, projErr := checkProjectsReadOnly(home, []string{cwd}, false); projErr != nil {
+		return nil, inputKind, sourceCategory, 0, 0, nil, projErr
+	}
+
+	dbPath := config.Default(home).LocalSources.OpenCode.DBPath
+	if cfg != nil && strings.TrimSpace(cfg.LocalSources.OpenCode.DBPath) != "" {
+		dbPath = strings.TrimSpace(cfg.LocalSources.OpenCode.DBPath)
+	}
+	if days <= 0 {
+		days = 7
+	}
+	const maxSessions = 20
+	threads, skipped, loadErr := trace.LoadOpenCode(trace.OpenCodeOptions{
+		DBPath:      dbPath,
+		Days:        days,
+		Limit:       maxSessions,
+		MinMessages: 1,
+		MaxMessages: 40,
+		ProjectDir:  cwd,
+		NoSidecar:   true,
+	})
+	if loadErr != nil {
+		return nil, inputKind, sourceCategory, 0, 0, nil, withCode(2, "read opencode current-project sessions: %v", loadErr)
+	}
+	if len(skipped) > 0 {
+		omitted += len(skipped)
+		omitReasons = append(omitReasons, "skipped_unparseable_opencode_session")
+	}
+	if len(threads) == 0 {
+		return nil, inputKind, sourceCategory, 0, omitted, omitReasons, nil
+	}
+	threads, _ = trace.Dedupe(threads)
+	sessions = make([]retro.SessionSummary, 0, len(threads))
+	for i, th := range threads {
+		sum := summarizeThreadForRetro(th)
+		// Assign opaque internal IDs and drop raw filesystem paths so untrusted
+		// metadata never bypasses redaction or leaks in preview/output.
+		sum.ThreadID = fmt.Sprintf("opencode-session-%d", i+1)
+		sum.Project = ""
+		sum.SpaceID = ""
+		sum.Outcome = normalizeNarrowOutcome(sum.Outcome)
+		sessions = append(sessions, sum)
+	}
+	return sessions, inputKind, sourceCategory, len(sessions), omitted, omitReasons, nil
 }
 
 func writeRetroOutput(cmd *cobra.Command, report retro.Report, outPath string, asJSON bool) error {

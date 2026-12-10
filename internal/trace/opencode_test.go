@@ -383,3 +383,171 @@ func TestOpenCodePartsStayWithTheirMessage(t *testing.T) {
 		t.Fatalf("the parts lost their order: %v", grouped[first])
 	}
 }
+
+func TestLoadOpenCodeProjectDirExactMatchAndLimit(t *testing.T) {
+	fixture := newOpenCodeFixture(t)
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	repoSub := filepath.Join(repo, "sub")
+	repoSibling := filepath.Join(root, "repo2")
+	for _, dir := range []string{repo, repoSub, repoSibling} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repoLink := filepath.Join(root, "repo-link")
+	if err := os.Symlink(repo, repoLink); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	addSession := func(id, dir string, updated time.Time, text string) {
+		t.Helper()
+		if _, err := fixture.db.Exec(`insert into session (id, title, directory, time_created, time_updated)
+			values (?, ?, ?, ?, ?)`, id, id, dir, updated.UnixMilli(), updated.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+		m := fixture.message(t, id, "user", updated)
+		fixture.part(t, id, m, map[string]any{"type": "text", "text": text}, updated)
+	}
+
+	now := time.Now()
+	// Newer sessions in OTHER directories must not crowd out matches when Limit=2.
+	addSession("ses_other_1", repoSibling, now, "sibling prefix repo2")
+	addSession("ses_other_2", repoSub, now.Add(-1*time.Minute), "nested subdirectory")
+	addSession("ses_other_3", "relative/path", now.Add(-2*time.Minute), "relative dir")
+	addSession("ses_other_4", "", now.Add(-3*time.Minute), "empty dir")
+	addSession("ses_other_5", filepath.Join(root, "does-not-exist"), now.Add(-4*time.Minute), "missing dir")
+	// Matching sessions (older than the 5 non-matching rows above):
+	addSession("ses_match_exact", repo, now.Add(-10*time.Minute), "exact repo match")
+	addSession("ses_match_symlink", repoLink, now.Add(-11*time.Minute), "symlink repo match")
+	addSession("ses_match_older", repo, now.Add(-20*time.Minute), "older repo match trimmed by Limit")
+
+	threads, _, err := LoadOpenCode(OpenCodeOptions{
+		DBPath:      fixture.path,
+		Days:        7,
+		Limit:       2,
+		MinMessages: 1,
+		ProjectDir:  repo,
+		NoSidecar:   true,
+	})
+	if err != nil {
+		t.Fatalf("LoadOpenCode: %v", err)
+	}
+	if len(threads) != 2 {
+		t.Fatalf("got %d threads, want 2 (filter before Limit): %+v", len(threads), threads)
+	}
+	gotIDs := map[string]bool{}
+	for _, th := range threads {
+		gotIDs[th.ID] = true
+	}
+	if !gotIDs["opencode-ses_match_exact"] || !gotIDs["opencode-ses_match_symlink"] {
+		t.Fatalf("expected exact + symlink matches only, got %v", gotIDs)
+	}
+
+	// Unmatched directory returns 0 threads cleanly.
+	other := filepath.Join(root, "empty-proj")
+	if err := os.MkdirAll(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	none, _, err := LoadOpenCode(OpenCodeOptions{
+		DBPath:      fixture.path,
+		Days:        7,
+		Limit:       5,
+		MinMessages: 1,
+		ProjectDir:  other,
+		NoSidecar:   true,
+	})
+	if err != nil {
+		t.Fatalf("LoadOpenCode unmatched: %v", err)
+	}
+	if len(none) != 0 {
+		t.Fatalf("expected 0 threads for unmatched dir, got %d", len(none))
+	}
+}
+
+func TestLoadOpenCodeNoSidecarWALSafety(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "opencode.db")
+	db, err := sql.Open("sqlite", "file:"+dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA journal_mode=WAL;`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(openCodeSchema); err != nil {
+		t.Fatal(err)
+	}
+	proj := t.TempDir()
+	now := time.Now().UnixMilli()
+	if _, err := db.Exec(`insert into session (id, title, directory, time_created, time_updated) values ('ses_wal', 't', ?, ?, ?)`, proj, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`insert into message (id, session_id, time_created, time_updated, data) values ('m1', 'ses_wal', ?, ?, '{"role":"user"}')`, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`insert into part (id, message_id, session_id, time_created, time_updated, data) values ('p1', 'm1', 'ses_wal', ?, ?, '{"type":"text","text":"had to redo"}')`, now, now); err != nil {
+		t.Fatal(err)
+	}
+	// Cleanly close so WAL is checkpointed and sidecar files are removed.
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(dbPath + "-wal")
+	_ = os.Remove(dbPath + "-shm")
+
+	// 1. No -wal present: NoSidecar=true opens with immutable=1 and creates zero sidecars.
+	threads, _, err := LoadOpenCode(OpenCodeOptions{
+		DBPath:      dbPath,
+		Days:        7,
+		Limit:       5,
+		MinMessages: 1,
+		ProjectDir:  proj,
+		NoSidecar:   true,
+	})
+	if err != nil {
+		t.Fatalf("LoadOpenCode WAL no-sidecar: %v", err)
+	}
+	if len(threads) != 1 {
+		t.Fatalf("got %d threads, want 1", len(threads))
+	}
+	if _, err := os.Stat(dbPath + "-wal"); !os.IsNotExist(err) {
+		t.Fatalf("NoSidecar created -wal sidecar")
+	}
+	if _, err := os.Stat(dbPath + "-shm"); !os.IsNotExist(err) {
+		t.Fatalf("NoSidecar created -shm sidecar")
+	}
+
+	// 2. Active -wal (even if -shm also exists): must refuse to guarantee zero sidecar creation.
+	if err := os.WriteFile(dbPath+"-wal", []byte("stub-wal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = LoadOpenCode(OpenCodeOptions{
+		DBPath:      dbPath,
+		Days:        7,
+		Limit:       5,
+		MinMessages: 1,
+		ProjectDir:  proj,
+		NoSidecar:   true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "active -wal") {
+		t.Fatalf("expected error refusing active -wal db, got %v", err)
+	}
+	if _, err := os.Stat(dbPath + "-shm"); !os.IsNotExist(err) {
+		t.Fatalf("refused open still created -shm sidecar")
+	}
+	if err := os.WriteFile(dbPath+"-shm", []byte("stub-shm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = LoadOpenCode(OpenCodeOptions{
+		DBPath:      dbPath,
+		Days:        7,
+		Limit:       5,
+		MinMessages: 1,
+		ProjectDir:  proj,
+		NoSidecar:   true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "active -wal") {
+		t.Fatalf("expected error refusing active -wal even when -shm exists, got %v", err)
+	}
+}
