@@ -218,3 +218,72 @@ func TestThreadViewKeepsTheTail(t *testing.T) {
 		t.Fatalf("the view must keep the newest messages: %q", view)
 	}
 }
+
+// TestMultiSkillRulesNeverCollideOnIndex is the regression test for the
+// cross-skill index collision bug: appending ExtractRules outputs from two
+// skills must never stamp one skill's violation onto another skill's rule.
+func TestMultiSkillRulesNeverCollideOnIndex(t *testing.T) {
+	skillA := `---
+name: alpha-skill
+description: Alpha rules
+---
+## Rules
+- Never skip the alpha dry-run check.
+- Always record alpha validation output.
+`
+	skillB := `---
+name: beta-skill
+description: Beta rules
+---
+## Rules
+- Always back up the old directory before writing a fresh target.
+- Never delete files in place without a rollback path.
+`
+	// Intentionally mirror the CLI loop that appends ExtractRules per skill.
+	var rules []Rule
+	rules = append(rules, ExtractRules("alpha-skill", skillA)...)
+	rules = append(rules, ExtractRules("beta-skill", skillB)...)
+	if len(rules) != 4 {
+		t.Fatalf("expected 4 combined rules, got %d", len(rules))
+	}
+
+	rawPayload, err := Payload(rules, auditThread(), 60, 300)
+	if err != nil {
+		t.Fatalf("payload: %v", err)
+	}
+	var parsed struct {
+		Rules []struct {
+			Index int    `json:"rule_index"`
+			Skill string `json:"skill"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal([]byte(rawPayload), &parsed); err != nil {
+		t.Fatalf("unmarshal payload: %v", err)
+	}
+	seen := map[int]string{}
+	for _, item := range parsed.Rules {
+		if prev, dup := seen[item.Index]; dup {
+			t.Fatalf("duplicate rule_index %d shared by %q and %q", item.Index, prev, item.Skill)
+		}
+		seen[item.Index] = item.Skill
+	}
+
+	// Only rule_index 2 (beta-skill's first rule) is violated; alpha-skill's
+	// rule 0 must remain unobserved, never cross-contaminated.
+	verdicts := []Verdict{
+		{RuleIndex: 2, Verdict: Violated, ThreadID: "omp-1", Quote: "我先改一下断言试试", Note: "deleted in place"},
+	}
+	report := Aggregate(rules, verdicts)
+	violated := 0
+	for _, rv := range report.Rules {
+		if rv.Verdict == Violated {
+			violated++
+			if rv.Rule.Skill != "beta-skill" {
+				t.Fatalf("violation leaked onto unrelated skill %q: %+v", rv.Rule.Skill, rv)
+			}
+		}
+	}
+	if violated != 1 {
+		t.Fatalf("expected exactly 1 violated rule (beta-skill), got %d: %+v", violated, report.Rules)
+	}
+}

@@ -193,6 +193,7 @@ func runAudit(cmd *cobra.Command, _ []string) error {
 	if len(rules) == 0 {
 		return withCode(2, "no bullet rules found in any skill; audit needs rules written as bullets")
 	}
+	rules = audit.ReindexRules(rules)
 
 	tracker := llm.NewBudgetTracker(llm.Budget{
 		MaxTokensPerRun:  cfg.Routing.Budgets.MaxTokensPerRun,
@@ -207,6 +208,7 @@ func runAudit(cmd *cobra.Command, _ []string) error {
 // the budget tracker so a multi-project rotation shares one budget across all
 // its projects — five projects must not cost five allowances.
 func judgeAndRecord(ctx context.Context, cmd *cobra.Command, cfg *config.Config, home string, rules []audit.Rule, skillsText []string, threads []trace.Thread, useGate bool, tracker *llm.BudgetTracker, asJSON bool) error {
+	rules = audit.ReindexRules(rules)
 	judgeName := cfg.Routing.CollisionEngine
 	if override, err := cmd.Flags().GetString("judge"); err == nil && override != "" {
 		if _, ok := cfg.Gateways[override]; !ok {

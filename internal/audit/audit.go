@@ -223,10 +223,25 @@ func truncateRunes(text string, max int) string {
 	return string(runes[:max]) + "…"
 }
 
+// ReindexRules returns a copy of rules with unique 0-based indices matching
+// slice positions. Callers that concatenate ExtractRules outputs from multiple
+// skills must reindex before judging or aggregating; Payload, JudgeThreads, and
+// Aggregate also enforce this invariant defensively so verdicts can never bleed
+// across skills that share a local rule index.
+func ReindexRules(rules []Rule) []Rule {
+	out := make([]Rule, len(rules))
+	for i, rule := range rules {
+		rule.Index = i
+		out[i] = rule
+	}
+	return out
+}
+
 // Payload builds the user payload for one thread: every rule once, the thread
 // after. One call per thread keeps the cost proportional to what was read
 // rather than to the square of rules times threads.
 func Payload(rules []Rule, thread trace.Thread, maxMessages, maxRunes int) (string, error) {
+	rules = ReindexRules(rules)
 	type ruleView struct {
 		Index   int    `json:"rule_index"`
 		Skill   string `json:"skill"`
@@ -295,6 +310,7 @@ func threadText(thread trace.Thread) []string {
 // that the model tried to say something it cannot prove, because that is
 // exactly the behaviour the rest of the pipeline exists to catch.
 func JudgeThreads(ctx context.Context, stage StageFunc, rules []Rule, threads []trace.Thread, spaceID string, maxMessages, maxRunes int) ([]Verdict, error) {
+	rules = ReindexRules(rules)
 	var out []Verdict
 	for _, thread := range threads {
 		payload, err := Payload(rules, thread, maxMessages, maxRunes)
@@ -338,6 +354,7 @@ func JudgeThreads(ctx context.Context, stage StageFunc, rules []Rule, threads []
 // broken is a broken rule, because the sessions that followed it may simply
 // never have stressed it.
 func Aggregate(rules []Rule, verdicts []Verdict) Report {
+	rules = ReindexRules(rules)
 	byRule := map[int][]Verdict{}
 	discarded := 0
 	for _, verdict := range verdicts {
