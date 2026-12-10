@@ -85,9 +85,13 @@ collider synthesize --input snapshot.json --adopt --select atomic-manifest-write
 collider synthesize --input snapshot.json --adopt --yes --force
 ```
 
-- `collider retro` — Mode B Cognitive Diff and Workflow Retro: collides the user's real working habits (**explicitly including smooth, zero-error recurring routines**) and Nowledge Mem graph context against curated external methodology benchmarks or subscribed upstream packs, producing a five-section evidence-backed report (Structural Workflow Gaps, Mature Cross-Project Principles & Steering Vocabulary, Structural Escalation Candidates, Stale / Mis-scoped Rules, Optional Follow-Up Actions). Supports `--upstream <name>` for four-bucket onboarding triage before anything is compiled; runs every external benchmark through `internal/upstream/scan.go` before any LLM call and enforces the Anti-Fluff Verification Gate (requiring ≥2 grounded local citations + verbatim external benchmark anchor, emitting a quiet report when no genuine gaps exist):
+- `collider retro` — Mode B Cognitive Diff and Workflow Retro:
+  - **Zero-Mem Single-Step Mode (`--input <file>` / `--stdin` / `--gateway <local-name>`)**: works without `config.yaml` or Nowledge Mem for zero-network local preview on explicit UTF-8 text or `retro-input/v1` JSON (0 persistent writes, no raw text echo, preserves middle-of-thread rework spans); with an explicit local loopback `--gateway`, collides against the pinned `rework-v1` rubric to emit at most one verbatim-verified single-step card or an explicit silence status (`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`). Generic imports without verified remote authorization fail closed (exit code `2`) against remote gateways.
+  - **Full Mode & Upstream Triage**: collides the user's real working habits (**explicitly including smooth, zero-error recurring routines**) and Nowledge Mem graph context against curated external methodology benchmarks or subscribed upstream packs, producing a five-section evidence-backed report (Structural Workflow Gaps, Mature Cross-Project Principles & Steering Vocabulary, Structural Escalation Candidates, Stale / Mis-scoped Rules, Optional Follow-Up Actions). Supports `--upstream <name>` for four-bucket onboarding triage before anything is compiled; runs every external benchmark through `internal/upstream/scan.go` before any LLM call and enforces the Anti-Fluff Verification Gate (requiring ≥2 independent grounded local citations + verbatim quote and external benchmark anchor, emitting a quiet report when no genuine gaps exist):
 
 ```bash
+collider retro --input ./notes/pr-rework.txt --json
+cat ./notes/pr-rework.txt | collider retro --stdin --gateway local-ollama --json
 collider retro --space default --source claude-code,omp,cursor --days 7 --benchmark ./playbooks/tdd.md --out retro.md
 collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --emit-report upgrades.json --json
 ```

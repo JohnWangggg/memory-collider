@@ -17,34 +17,43 @@ const (
 )
 
 type retroGroundIndex struct {
-	communities map[string]bool
-	crystals    map[string]bool
-	threads     map[string]bool
-	benchmarks  map[string]string // lower(name) -> normalized body
-	manualSkill map[string]bool   // lower(skillName) -> disable-model-invocation
+	communities    map[string]string   // id -> verbatim text with whitespace normalized only
+	crystals       map[string]string   // id -> verbatim text with whitespace normalized only
+	crystalSources map[string][]string // crystal id -> source ids (e.g. thread ids)
+	threads        map[string]string   // id -> verbatim text with whitespace normalized only
+	benchmarks     map[string]string   // lower(name) -> case-folded whitespace-normalized body
+	manualSkill    map[string]bool     // lower(skillName) -> disable-model-invocation
 }
 
 func newGroundIndex(snap mem.GraphSnapshot, sessions []SessionSummary, benchmarks []Benchmark, canonical []CanonicalSkill) retroGroundIndex {
 	idx := retroGroundIndex{
-		communities: make(map[string]bool, len(snap.Communities)),
-		crystals:    make(map[string]bool, len(snap.Crystals)),
-		threads:     make(map[string]bool, len(sessions)),
-		benchmarks:  make(map[string]string, len(benchmarks)),
-		manualSkill: make(map[string]bool),
+		communities:    make(map[string]string, len(snap.Communities)),
+		crystals:       make(map[string]string, len(snap.Crystals)),
+		crystalSources: make(map[string][]string, len(snap.Crystals)),
+		threads:        make(map[string]string, len(sessions)),
+		benchmarks:     make(map[string]string, len(benchmarks)),
+		manualSkill:    make(map[string]bool),
 	}
 	for _, c := range snap.Communities {
 		if id := strings.TrimSpace(c.ID); id != "" {
-			idx.communities[id] = true
+			idx.communities[id] = normalizeWhitespace(c.Name + " " + c.Summary)
 		}
 	}
 	for _, c := range snap.Crystals {
 		if id := strings.TrimSpace(c.ID); id != "" {
-			idx.crystals[id] = true
+			idx.crystals[id] = normalizeWhitespace(c.Title + " " + c.Body)
+			for _, src := range c.Sources {
+				if sid := strings.TrimSpace(src.ID); sid != "" {
+					idx.crystalSources[id] = append(idx.crystalSources[id], sid)
+				}
+			}
 		}
 	}
 	for _, s := range sessions {
 		if id := strings.TrimSpace(s.ThreadID); id != "" {
-			idx.threads[id] = true
+			parts := []string{s.Summary, s.Excerpt}
+			parts = append(parts, s.ReworkSpans...)
+			idx.threads[id] = normalizeWhitespace(strings.Join(parts, " "))
 		}
 	}
 	for _, b := range benchmarks {
@@ -205,7 +214,21 @@ func ApplyAntiFluffGate(raw llmRetroResponse, snap mem.GraphSnapshot, sessions [
 }
 
 func filterGroundedCitations(items []EvidencePointer, idx retroGroundIndex) ([]EvidencePointer, []string) {
+	return filterGroundedCitationsStrict(items, idx, false)
+}
+
+// filterGroundedCitationsStrict verifies each citation against the ground index:
+//  1. The referenced ID must exist in the supplied local evidence.
+//  2. If requireQuote is true, a non-empty verbatim quote (>=6 normalized chars)
+//     must appear in that source's normalized text. Even when requireQuote is
+//     false, any supplied quote of >=6 normalized chars is still checked
+//     verbatim so confabulated quotes cannot pass.
+//  3. Independent-event deduplication: a thread and a Crystal derived from that
+//     same thread (or two Crystals sharing the same underlying source ID) count
+//     as ONE independent event, never two.
+func filterGroundedCitationsStrict(items []EvidencePointer, idx retroGroundIndex, requireQuote bool) ([]EvidencePointer, []string) {
 	seen := map[string]bool{}
+	seenEvents := map[string]bool{}
 	var valid []EvidencePointer
 	var keys []string
 	for _, ptr := range items {
@@ -215,41 +238,97 @@ func filterGroundedCitations(items []EvidencePointer, idx retroGroundIndex) ([]E
 		if ptr.ID == "" {
 			continue
 		}
-		grounded := false
+		var (
+			sourceText string
+			grounded   bool
+		)
 		switch ptr.Kind {
 		case "community":
-			grounded = idx.communities[ptr.ID]
+			sourceText, grounded = idx.communities[ptr.ID]
 		case "crystal":
-			grounded = idx.crystals[ptr.ID]
+			sourceText, grounded = idx.crystals[ptr.ID]
 		case "thread", "session":
 			ptr.Kind = "thread"
-			grounded = idx.threads[ptr.ID]
+			sourceText, grounded = idx.threads[ptr.ID]
 		default:
 			// Infer kind if model omitted it but ID is grounded.
 			switch {
-			case idx.communities[ptr.ID]:
+			case hasKey(idx.communities, ptr.ID):
 				ptr.Kind = "community"
-				grounded = true
-			case idx.crystals[ptr.ID]:
+				sourceText, grounded = idx.communities[ptr.ID]
+			case hasKey(idx.crystals, ptr.ID):
 				ptr.Kind = "crystal"
-				grounded = true
-			case idx.threads[ptr.ID]:
+				sourceText, grounded = idx.crystals[ptr.ID]
+			case hasKey(idx.threads, ptr.ID):
 				ptr.Kind = "thread"
-				grounded = true
+				sourceText, grounded = idx.threads[ptr.ID]
 			}
 		}
 		if !grounded {
 			continue
 		}
-		key := ptr.Kind + ":" + ptr.ID
-		if !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-			valid = append(valid, ptr)
+
+		// Verbatim quote check against the referenced source's actual text.
+		// Only whitespace is normalized: case or wording changes are not quotes.
+		normQuote := normalizeWhitespace(ptr.Quote)
+		if requireQuote {
+			if len(normQuote) < 6 || !strings.Contains(sourceText, normQuote) {
+				continue
+			}
+		} else if len(normQuote) >= 6 && !strings.Contains(sourceText, normQuote) {
+			continue
 		}
+
+		key := ptr.Kind + ":" + ptr.ID
+		if seen[key] {
+			continue
+		}
+
+		// Independent-event provenance check: prevent a thread and its derived
+		// crystal (or crystals sharing a source) from counting as two events.
+		eventIDs := provenanceEventKeys(ptr.Kind, ptr.ID, idx)
+		duplicateEvent := false
+		for _, ek := range eventIDs {
+			if seenEvents[ek] {
+				duplicateEvent = true
+				break
+			}
+		}
+		if duplicateEvent {
+			continue
+		}
+
+		seen[key] = true
+		for _, ek := range eventIDs {
+			seenEvents[ek] = true
+		}
+		keys = append(keys, key)
+		valid = append(valid, ptr)
 	}
 	sort.Strings(keys)
 	return valid, keys
+}
+
+func hasKey(m map[string]string, k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
+func provenanceEventKeys(kind, id string, idx retroGroundIndex) []string {
+	if kind == "thread" {
+		return []string{"src:" + id}
+	}
+	if kind == "crystal" {
+		if srcs := idx.crystalSources[id]; len(srcs) > 0 {
+			out := make([]string, 0, len(srcs)+1)
+			out = append(out, "crystal:"+id)
+			for _, s := range srcs {
+				out = append(out, "src:"+s)
+			}
+			return out
+		}
+	}
+	return []string{kind + ":" + id}
 }
 
 func anchorMatchesBenchmark(name, anchor string, benchmarks map[string]string) bool {
@@ -273,7 +352,14 @@ func anchorMatchesBenchmark(name, anchor string, benchmarks map[string]string) b
 }
 
 func normalizeText(s string) string {
-	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+	return strings.ToLower(normalizeWhitespace(s))
+}
+
+// normalizeWhitespace only folds runs of whitespace. Verbatim evidence checks
+// use this, not normalizeText, so a changed case or wording is never treated as
+// a quote from the source.
+func normalizeWhitespace(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func normalizeEscalationTarget(s string) string {

@@ -85,9 +85,13 @@ collider synthesize --input snapshot.json --adopt --select atomic-manifest-write
 collider synthesize --input snapshot.json --adopt --yes --force
 ```
 
-- `collider retro` — Mode B 认知差分与工作流复盘：将用户真实工作习惯（**显式包含零报错的顺畅日常会话**）与 Nowledge Mem 图谱上下文，对照外部高标准方法论基准或已订阅上游包进行碰撞，输出五段式证据报告（结构性工作流差距、成熟跨项目原则与 Steering 词汇、结构化升级候选、过时/越界规则、可选后续动作）。支持 `--upstream <name>` 在编译前对外部上游包执行四象限准入分诊；所有外部基准文本在进入 LLM 前强制经由 `internal/upstream/scan.go` 静态安全扫描，并启用 Anti-Fluff 校验闸门（至少 ≥2 条本地图谱/会话引用 + 逐字外部基准锚点，无真实差距时输出安静报告）：
+- `collider retro` — Mode B 认知差分与工作流复盘：
+  - **Zero-Mem 单步模式（`--input <file>` / `--stdin` / `--gateway <local-name>`）**：无需配置 `config.yaml` 或 Nowledge Mem 即可对显式传入的 UTF-8 文本或 `retro-input/v1` JSON 做零网络本地预览（0 持久写入、不回显敏感原文、保留会话中段返工片段）；传入本地 loopback `--gateway` 时对照内置版本化短基准 `rework-v1` 输出最多 1 张经过逐字引语校验的单步试用卡或诚实沉默状态（`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`），未知归属的通用导入默认拒绝发往远端网关（退出码 `2`）。
+  - **完整模式与上游分诊**：将用户真实工作习惯（**显式包含零报错的顺畅日常会话**）与 Nowledge Mem 图谱上下文，对照外部高标准方法论基准或已订阅上游包进行碰撞，输出五段式证据报告（结构性工作流差距、成熟跨项目原则与 Steering 词汇、结构化升级候选、过时/越界规则、可选后续动作）。支持 `--upstream <name>` 在编译前对外部上游包执行四象限准入分诊；所有外部基准文本在进入 LLM 前强制经由 `internal/upstream/scan.go` 静态安全扫描，并启用 Anti-Fluff 校验闸门（至少 ≥2 条独立本地图谱/会话引用 + 逐字引语与外部基准锚点，无真实差距时输出安静报告）：
 
 ```bash
+collider retro --input ./notes/pr-rework.txt --json
+cat ./notes/pr-rework.txt | collider retro --stdin --gateway local-ollama --json
 collider retro --space default --source claude-code,omp,cursor --days 7 --benchmark ./playbooks/tdd.md --out retro.md
 collider retro --upstream superpowers --graph snapshot.json --sessions sessions.json --emit-report upgrades.json --json
 ```

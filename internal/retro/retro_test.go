@@ -251,3 +251,141 @@ func TestRunPrivacyFailClosedAndRedaction(t *testing.T) {
 		t.Fatalf("expected redaction stats > 0")
 	}
 }
+
+func TestApplyAntiFluffGateRejectsConfabulatedQuote(t *testing.T) {
+	in := smoothSuboptimalFixture()
+	raw := llmRetroResponse{
+		StructuralGaps: []StructuralGap{
+			{
+				ID:              "gap-fake-quote",
+				Title:           "Confabulated local quote",
+				LocalHabit:      "Skips tests",
+				BenchmarkName:   "test-driven-development",
+				BenchmarkAnchor: "Write a failing reproducible test before writing production code.",
+				Contrast:        "Writes code first.",
+				LocalCitations: []EvidencePointer{
+					{Kind: "thread", ID: "sess-smooth-1", Quote: "this exact sentence never appeared anywhere in session one"},
+					{Kind: "thread", ID: "sess-smooth-2", Quote: "Added webhook signature parser directly without writing a spec/failing test"},
+				},
+			},
+		},
+	}
+	gated, dropped := ApplyAntiFluffGate(raw, in.Graph, in.Sessions, in.Benchmarks, in.CanonicalSkills)
+	if len(gated.StructuralGaps) != 0 {
+		t.Fatalf("confabulated quote must not pass verbatim gate: %+v", gated.StructuralGaps)
+	}
+	if len(dropped) != 1 || dropped[0].Reason != "insufficient_local_citations" {
+		t.Fatalf("expected drop for insufficient_local_citations, got %+v", dropped)
+	}
+}
+
+func TestApplyAntiFluffGateRejectsThreadAndDerivedCrystalDoubleCount(t *testing.T) {
+	in := smoothSuboptimalFixture()
+	// Mark crys-fast-ship as derived from sess-smooth-1.
+	in.Graph.Crystals[0].Sources = []mem.CrystalSource{{ID: "sess-smooth-1"}}
+	raw := llmRetroResponse{
+		StructuralGaps: []StructuralGap{
+			{
+				ID:              "gap-double-count",
+				Title:           "Same event cited twice via thread and derived crystal",
+				LocalHabit:      "Codes directly without tests",
+				BenchmarkName:   "test-driven-development",
+				BenchmarkAnchor: "Write a failing reproducible test before writing production code.",
+				Contrast:        "Codes directly instead of writing a failing test first.",
+				LocalCitations: []EvidencePointer{
+					{Kind: "thread", ID: "sess-smooth-1", Quote: "Implemented payment retry handler directly without a failing test first"},
+					{Kind: "crystal", ID: "crys-fast-ship", Quote: "Features are implemented directly and checked manually"},
+				},
+			},
+		},
+	}
+	gated, dropped := ApplyAntiFluffGate(raw, in.Graph, in.Sessions, in.Benchmarks, in.CanonicalSkills)
+	if len(gated.StructuralGaps) != 0 {
+		t.Fatalf("thread + derived crystal must count as 1 independent event, not 2: %+v", gated.StructuralGaps)
+	}
+	if len(dropped) != 1 || dropped[0].Reason != "insufficient_local_citations" {
+		t.Fatalf("expected drop for insufficient_local_citations, got %+v", dropped)
+	}
+}
+
+func TestRunSingleStepCardAndHonestSilence(t *testing.T) {
+	sess := []SessionSummary{
+		{
+			ThreadID:    "input-1",
+			Outcome:     "mixed",
+			Summary:     "Drafted weekly update, then had to revise twice because owner and deadline were missing.",
+			ReworkSpans: []string{"[2:user] Wait, we forgot owner and deadline again, please redo section 2."},
+		},
+	}
+
+	// 1. Valid verbatim quote + rubric anchor => 1 SingleStepCard with SingleSource=true.
+	stage := &stubStage{
+		response: `{
+			"card": {
+				"step_to_change": "Confirm owner and deadline before drafting the weekly update body.",
+				"why": "Two revisions were spent adding missing owner and deadline fields.",
+				"how_to_verify": "Zero post-draft revisions for missing owner or deadline next week.",
+				"rubric_anchor": "Confirm scope, acceptance criteria, and key fields before drafting or coding.",
+				"evidence": [
+					{"kind": "thread", "id": "input-1", "quote": "forgot owner and deadline again, please redo section 2"}
+				]
+			},
+			"silence_reason": ""
+		}`,
+	}
+	report, err := Run(context.Background(), stage, Input{Mode: ModeSingleStep, Sessions: sess}, Options{})
+	if err != nil {
+		t.Fatalf("Run single_step: %v", err)
+	}
+	if report.Quiet || report.SingleStepCard == nil {
+		t.Fatalf("expected 1 single-step card, got quiet=%v silence=%q dropped=%+v", report.Quiet, report.SilenceReason, report.DroppedFindings)
+	}
+	if report.RubricVersion != DefaultReworkRubricVersion || !report.SingleStepCard.SingleSource {
+		t.Fatalf("unexpected card metadata: rubric=%q card=%+v", report.RubricVersion, report.SingleStepCard)
+	}
+	if !strings.Contains(FormatMarkdown(report), "Step To Try Once") {
+		t.Fatalf("expected single-step markdown heading, got:\n%s", FormatMarkdown(report))
+	}
+
+	// 2. Confabulated quote => dropped and downgraded to insufficient_evidence.
+	badStage := &stubStage{
+		response: `{
+			"card": {
+				"step_to_change": "Confirm owner first.",
+				"why": "Avoids rework.",
+				"how_to_verify": "Fewer edits.",
+				"rubric_anchor": "Confirm scope, acceptance criteria, and key fields before drafting or coding.",
+				"evidence": [
+					{"kind": "thread", "id": "input-1", "quote": "completely invented quote not in input"}
+				]
+			}
+		}`,
+	}
+	badReport, err := Run(context.Background(), badStage, Input{Mode: ModeSingleStep, Sessions: sess}, Options{})
+	if err != nil {
+		t.Fatalf("Run bad single_step: %v", err)
+	}
+	if !badReport.Quiet || badReport.SingleStepCard != nil || badReport.SilenceReason != SilenceInsufficientEvidence {
+		t.Fatalf("expected insufficient_evidence silence, got quiet=%v reason=%q card=%+v", badReport.Quiet, badReport.SilenceReason, badReport.SingleStepCard)
+	}
+
+	// 3. Explicit model silence => no_worthwhile_change.
+	quietStage := &stubStage{response: `{"card": null, "silence_reason": "no_worthwhile_change"}`}
+	quietReport, err := Run(context.Background(), quietStage, Input{Mode: ModeSingleStep, Sessions: sess}, Options{})
+	if err != nil {
+		t.Fatalf("Run quiet single_step: %v", err)
+	}
+	if !quietReport.Quiet || quietReport.SilenceReason != SilenceNoWorthwhileChange {
+		t.Fatalf("expected no_worthwhile_change, got quiet=%v reason=%q", quietReport.Quiet, quietReport.SilenceReason)
+	}
+
+	// 4. Empty input => 0 LLM calls + insufficient_evidence.
+	emptyStage := &stubStage{response: `{}`}
+	emptyReport, err := Run(context.Background(), emptyStage, Input{Mode: ModeSingleStep}, Options{})
+	if err != nil {
+		t.Fatalf("Run empty single_step: %v", err)
+	}
+	if emptyStage.calls != 0 || !emptyReport.Quiet || emptyReport.SilenceReason != SilenceInsufficientEvidence {
+		t.Fatalf("expected 0 calls and insufficient_evidence, got calls=%d quiet=%v reason=%q", emptyStage.calls, emptyReport.Quiet, emptyReport.SilenceReason)
+	}
+}

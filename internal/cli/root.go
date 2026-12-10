@@ -133,6 +133,44 @@ func loadConfig(cmd *cobra.Command) (*config.Config, string, error) {
 	return cfg, home, nil
 }
 
+// loadConfigOptional loads config.yaml when present, or returns exists=false
+// ONLY when config.yaml truly does not exist and no enforced team state is
+// present in home. Broken YAML, unreadable files, dangling symlinks, or team
+// state without config fail closed with exit code 2.
+func loadConfigOptional(cmd *cobra.Command) (*config.Config, string, bool, error) {
+	home, err := resolveHome(cmd)
+	if err != nil {
+		return nil, "", false, err
+	}
+	cfgPath := paths.ConfigFile(home)
+	if _, lerr := os.Lstat(cfgPath); lerr != nil {
+		if !os.IsNotExist(lerr) {
+			return nil, home, false, withCode(2, "inspect %s: %v", cfgPath, lerr)
+		}
+		if _, terr := os.Stat(team.StatePath(home)); terr == nil {
+			return nil, home, false, withCode(2, "team enforcement state exists at %s without %s; refusing to bypass team policy", team.StatePath(home), cfgPath)
+		} else if !os.IsNotExist(terr) {
+			return nil, home, false, withCode(2, "inspect team state %s: %v", team.StatePath(home), terr)
+		}
+		return nil, home, false, nil
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return nil, home, false, withCode(2, "%v", err)
+	}
+	problems := cfg.Validate()
+	for _, p := range problems {
+		fmt.Fprintf(cmd.ErrOrStderr(), "  %s\n", p)
+	}
+	if config.HasErrors(problems) {
+		return nil, home, false, withCode(2, "%s has %d blocking problem(s)", cfgPath, countErrors(problems))
+	}
+	if err := checkTeam(cmd, cfg, home); err != nil {
+		return nil, home, false, err
+	}
+	return cfg, home, true, nil
+}
+
 // checkTeam refuses to run while an enforced organization manifest disagrees with
 // the working config. It lives in loadConfig, not in one command, so a new command
 // cannot forget it and quietly read a rule set the team did not approve.
