@@ -389,3 +389,64 @@ func TestRunSingleStepCardAndHonestSilence(t *testing.T) {
 		t.Fatalf("expected 0 calls and insufficient_evidence, got calls=%d quiet=%v reason=%q", emptyStage.calls, emptyReport.Quiet, emptyReport.SilenceReason)
 	}
 }
+
+func TestSingleFieldQuoteAndDuplicateContentImportDedupe(t *testing.T) {
+	// 1. Cross-field spliced quote (tail of Summary + head of Excerpt) must be rejected.
+	sess := []SessionSummary{
+		{
+			ThreadID: "input-session-1",
+			Outcome:  "mixed",
+			Summary:  "Alpha summary ends here.",
+			Excerpt:  "Beta excerpt starts here.",
+		},
+		{
+			ThreadID: "input-session-2",
+			Outcome:  "mixed",
+			Summary:  "Alpha summary ends here.",
+			Excerpt:  "Beta excerpt starts here.",
+		},
+	}
+	splicedStage := &stubStage{
+		response: `{
+			"card": {
+				"step_to_change": "Check fields first.",
+				"why": "Avoid rework.",
+				"how_to_verify": "Zero edits.",
+				"rubric_anchor": "Confirm scope, acceptance criteria, and key fields before drafting or coding.",
+				"evidence": [
+					{"kind": "thread", "id": "input-session-1", "quote": "ends here. Beta excerpt"}
+				]
+			}
+		}`,
+	}
+	rep, err := Run(context.Background(), splicedStage, Input{Mode: ModeSingleStep, Sessions: sess}, Options{})
+	if err != nil {
+		t.Fatalf("Run spliced: %v", err)
+	}
+	if !rep.Quiet || rep.SingleStepCard != nil || rep.SilenceReason != SilenceInsufficientEvidence {
+		t.Fatalf("cross-field spliced quote must be rejected, got quiet=%v card=%+v", rep.Quiet, rep.SingleStepCard)
+	}
+
+	// 2. Identical content imported under two different IDs must still count as SingleSource=true.
+	dupStage := &stubStage{
+		response: `{
+			"card": {
+				"step_to_change": "Check fields first.",
+				"why": "Avoid rework.",
+				"how_to_verify": "Zero edits.",
+				"rubric_anchor": "Confirm scope, acceptance criteria, and key fields before drafting or coding.",
+				"evidence": [
+					{"kind": "thread", "id": "input-session-1", "quote": "Alpha summary ends here."},
+					{"kind": "thread", "id": "input-session-2", "quote": "Alpha summary ends here."}
+				]
+			}
+		}`,
+	}
+	dupRep, err := Run(context.Background(), dupStage, Input{Mode: ModeSingleStep, Sessions: sess}, Options{})
+	if err != nil {
+		t.Fatalf("Run duplicate content: %v", err)
+	}
+	if dupRep.SingleStepCard == nil || !dupRep.SingleStepCard.SingleSource || len(dupRep.SingleStepCard.Evidence) != 1 {
+		t.Fatalf("duplicate content under two IDs must collapse to 1 source, got %+v", dupRep.SingleStepCard)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"regexp"
@@ -237,6 +238,38 @@ func New(name string, gw config.Gateway, privacySpaces []string) *Client {
 		Spaces:  spaces,
 		key:     key,
 		keyErr:  err,
+	}
+}
+
+// SetLoopbackOnly hardens the HTTP client so requests can never leave the
+// loopback interface via HTTP proxies, redirects, or DNS rebinding.
+func (c *Client) SetLoopbackOnly() {
+	if c == nil || c.http == nil {
+		return
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	tr := &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, fmt.Errorf("%w: invalid loopback address %q", ErrPrivacy, addr)
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil || len(ips) == 0 {
+				return nil, fmt.Errorf("%w: resolve loopback host %q: %v", ErrPrivacy, host, err)
+			}
+			for _, ip := range ips {
+				if !ip.IP.IsLoopback() {
+					return nil, fmt.Errorf("%w: host %q resolved to non-loopback IP %s", ErrPrivacy, host, ip.IP.String())
+				}
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+		},
+	}
+	c.http.Transport = tr
+	c.http.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return fmt.Errorf("%w: redirects are disabled for loopback-only gateway", ErrPrivacy)
 	}
 }
 

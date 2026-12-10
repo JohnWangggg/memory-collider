@@ -392,3 +392,28 @@ func TestSummarizeThreadForRetroPreservesMiddleRework(t *testing.T) {
 		t.Fatalf("expected mixed outcome when middle rework spans exist without hard tool errors, got %q", sum.Outcome)
 	}
 }
+
+func TestRetroNarrowBlankInputAndLoopbackRedirectBlocked(t *testing.T) {
+	// 1. Explicit blank --input "" must fail closed with code 2 (never fall back to full mode).
+	emptyHome := t.TempDir()
+	_, _, err := runCLIForTest("--home", emptyHome, "retro", "--input", "   ", "--json")
+	if err == nil || exitStatus(io.Discard, err) != 2 || !strings.Contains(err.Error(), "--input path must not be empty") {
+		t.Fatalf("expected exit code 2 for blank --input, got %v", err)
+	}
+
+	// 2. Local loopback gateway returning a 302 redirect must be blocked by SetLoopbackOnly.
+	redirectSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://example.invalid/leak", http.StatusFound)
+	}))
+	defer redirectSrv.Close()
+
+	home, _, _ := setupSynthesizeHome(t, redirectSrv.URL, true, nil)
+	inFile := filepath.Join(t.TempDir(), "rework.txt")
+	if err := os.WriteFile(inFile, []byte("Had to redo PR after missing test.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = runCLIForTest("--home", home, "retro", "--input", inFile, "--gateway", "judge", "--json")
+	if err == nil || exitStatus(io.Discard, err) != 2 || !strings.Contains(strings.ToLower(err.Error()), "redirect") {
+		t.Fatalf("expected exit code 2 privacy block on loopback redirect, got %v", err)
+	}
+}

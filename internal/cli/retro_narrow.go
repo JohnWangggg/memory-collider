@@ -99,10 +99,13 @@ func containsReworkSignal(s string) bool {
 	return false
 }
 
-func runNarrowRetro(cmd *cobra.Command, inputPath string, useStdin bool, gatewayName string) error {
+func runNarrowRetro(cmd *cobra.Command, inputChanged bool, inputPath string, useStdin bool, gatewayName string) error {
 	flags := cmd.Flags()
-	if inputPath != "" && useStdin {
+	if inputChanged && useStdin {
 		return withCode(2, "--input and --stdin are mutually exclusive")
+	}
+	if inputChanged && inputPath == "" {
+		return withCode(2, "--input path must not be empty")
 	}
 	for _, forbidden := range []string{"graph", "sessions", "upstream", "benchmark", "emit-report"} {
 		val, _ := flags.GetString(forbidden)
@@ -207,6 +210,7 @@ func runNarrowRetro(cmd *cobra.Command, inputPath string, useStdin bool, gateway
 	})
 	llmClient := llm.New(gatewayName, gw, cfg.Routing.PrivacySpaces)
 	llmClient.SetBudgetTracker(tracker)
+	llmClient.SetLoopbackOnly()
 
 	report, err := retro.Run(cmd.Context(), llmClient, retro.Input{
 		Mode:           retro.ModeSingleStep,
@@ -318,10 +322,9 @@ func loadNarrowRetroInput(cmd *cobra.Command, inputPath string, useStdin bool) (
 		}
 		sourceCategory = normalizeNarrowSourceCategory(parsed.SourceCategory)
 		for i, s := range parsed.Sessions {
-			id := strings.TrimSpace(s.ThreadID)
-			if id == "" {
-				id = fmt.Sprintf("input-session-%d", i+1)
-			}
+			// Always assign opaque internal IDs so untrusted/sensitive raw
+			// thread_id strings never bypass redaction or leak in preview/output.
+			id := fmt.Sprintf("input-session-%d", i+1)
 			if len(s.Messages) > 0 {
 				th := trace.Thread{ID: id, Messages: s.Messages}
 				sum := summarizeThreadForRetro(th)
@@ -340,13 +343,10 @@ func loadNarrowRetroInput(cmd *cobra.Command, inputPath string, useStdin bool) (
 			}
 			if body == "" {
 				omitted++
-				omitReasons = append(omitReasons, fmt.Sprintf("session %s has empty content", id))
+				omitReasons = append(omitReasons, "empty_session_content")
 				continue
 			}
-			outcome := strings.TrimSpace(s.Outcome)
-			if outcome == "" {
-				outcome = "mixed"
-			}
+			outcome := normalizeNarrowOutcome(s.Outcome)
 			sessions = append(sessions, retro.SessionSummary{
 				ThreadID: id,
 				Outcome:  outcome,
@@ -387,6 +387,17 @@ func normalizeNarrowSourceCategory(raw string) string {
 		return strings.ToLower(strings.TrimSpace(raw))
 	default:
 		return retro.SourceCategoryUnknown
+	}
+}
+
+func normalizeNarrowOutcome(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "smooth":
+		return "smooth"
+	case "friction":
+		return "friction"
+	default:
+		return "mixed"
 	}
 }
 

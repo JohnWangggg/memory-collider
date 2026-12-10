@@ -55,8 +55,8 @@ func runRetro(cmd *cobra.Command, _ []string) error {
 	inputPath, _ := flags.GetString("input")
 	useStdin, _ := flags.GetBool("stdin")
 	gatewayFlag, _ := flags.GetString("gateway")
-	if strings.TrimSpace(inputPath) != "" || useStdin {
-		return runNarrowRetro(cmd, strings.TrimSpace(inputPath), useStdin, strings.TrimSpace(gatewayFlag))
+	if flags.Changed("input") || useStdin {
+		return runNarrowRetro(cmd, flags.Changed("input"), strings.TrimSpace(inputPath), useStdin, strings.TrimSpace(gatewayFlag))
 	}
 
 	cfg, home, err := loadConfig(cmd)

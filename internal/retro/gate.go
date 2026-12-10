@@ -1,6 +1,8 @@
 package retro
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -17,31 +19,33 @@ const (
 )
 
 type retroGroundIndex struct {
-	communities    map[string]string   // id -> verbatim text with whitespace normalized only
-	crystals       map[string]string   // id -> verbatim text with whitespace normalized only
-	crystalSources map[string][]string // crystal id -> source ids (e.g. thread ids)
-	threads        map[string]string   // id -> verbatim text with whitespace normalized only
-	benchmarks     map[string]string   // lower(name) -> case-folded whitespace-normalized body
-	manualSkill    map[string]bool     // lower(skillName) -> disable-model-invocation
+	communities       map[string][]string // id -> individual verbatim fields (whitespace normalized only)
+	crystals          map[string][]string // id -> individual verbatim fields (whitespace normalized only)
+	crystalSources    map[string][]string // crystal id -> source ids (e.g. thread ids)
+	threads           map[string][]string // id -> individual verbatim fields (whitespace normalized only)
+	threadContentHash map[string]string   // id -> sha256 of normalized content (dedupes duplicated imports)
+	benchmarks        map[string]string   // lower(name) -> case-folded whitespace-normalized body
+	manualSkill       map[string]bool     // lower(skillName) -> disable-model-invocation
 }
 
 func newGroundIndex(snap mem.GraphSnapshot, sessions []SessionSummary, benchmarks []Benchmark, canonical []CanonicalSkill) retroGroundIndex {
 	idx := retroGroundIndex{
-		communities:    make(map[string]string, len(snap.Communities)),
-		crystals:       make(map[string]string, len(snap.Crystals)),
-		crystalSources: make(map[string][]string, len(snap.Crystals)),
-		threads:        make(map[string]string, len(sessions)),
-		benchmarks:     make(map[string]string, len(benchmarks)),
-		manualSkill:    make(map[string]bool),
+		communities:       make(map[string][]string, len(snap.Communities)),
+		crystals:          make(map[string][]string, len(snap.Crystals)),
+		crystalSources:    make(map[string][]string, len(snap.Crystals)),
+		threads:           make(map[string][]string, len(sessions)),
+		threadContentHash: make(map[string]string, len(sessions)),
+		benchmarks:        make(map[string]string, len(benchmarks)),
+		manualSkill:       make(map[string]bool),
 	}
 	for _, c := range snap.Communities {
 		if id := strings.TrimSpace(c.ID); id != "" {
-			idx.communities[id] = normalizeWhitespace(c.Name + " " + c.Summary)
+			idx.communities[id] = nonEmptyVerbatimFields(c.Name, c.Summary)
 		}
 	}
 	for _, c := range snap.Crystals {
 		if id := strings.TrimSpace(c.ID); id != "" {
-			idx.crystals[id] = normalizeWhitespace(c.Title + " " + c.Body)
+			idx.crystals[id] = nonEmptyVerbatimFields(c.Title, c.Body)
 			for _, src := range c.Sources {
 				if sid := strings.TrimSpace(src.ID); sid != "" {
 					idx.crystalSources[id] = append(idx.crystalSources[id], sid)
@@ -51,9 +55,15 @@ func newGroundIndex(snap mem.GraphSnapshot, sessions []SessionSummary, benchmark
 	}
 	for _, s := range sessions {
 		if id := strings.TrimSpace(s.ThreadID); id != "" {
-			parts := []string{s.Summary, s.Excerpt}
-			parts = append(parts, s.ReworkSpans...)
-			idx.threads[id] = normalizeWhitespace(strings.Join(parts, " "))
+			rawFields := make([]string, 0, 2+len(s.ReworkSpans))
+			rawFields = append(rawFields, s.Summary, s.Excerpt)
+			rawFields = append(rawFields, s.ReworkSpans...)
+			fields := nonEmptyVerbatimFields(rawFields...)
+			idx.threads[id] = fields
+			if len(fields) > 0 {
+				sum := sha256.Sum256([]byte(strings.Join(fields, "\x00")))
+				idx.threadContentHash[id] = hex.EncodeToString(sum[:8])
+			}
 		}
 	}
 	for _, b := range benchmarks {
@@ -68,6 +78,25 @@ func newGroundIndex(snap mem.GraphSnapshot, sessions []SessionSummary, benchmark
 		}
 	}
 	return idx
+}
+
+func nonEmptyVerbatimFields(items ...string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if norm := normalizeWhitespace(item); norm != "" {
+			out = append(out, norm)
+		}
+	}
+	return out
+}
+
+func containsInAnyField(fields []string, normQuote string) bool {
+	for _, f := range fields {
+		if strings.Contains(f, normQuote) {
+			return true
+		}
+	}
+	return false
 }
 
 // ApplyAntiFluffGate verifies every Mode B finding against real local evidence
@@ -239,43 +268,43 @@ func filterGroundedCitationsStrict(items []EvidencePointer, idx retroGroundIndex
 			continue
 		}
 		var (
-			sourceText string
-			grounded   bool
+			sourceFields []string
+			grounded     bool
 		)
 		switch ptr.Kind {
 		case "community":
-			sourceText, grounded = idx.communities[ptr.ID]
+			sourceFields, grounded = idx.communities[ptr.ID]
 		case "crystal":
-			sourceText, grounded = idx.crystals[ptr.ID]
+			sourceFields, grounded = idx.crystals[ptr.ID]
 		case "thread", "session":
 			ptr.Kind = "thread"
-			sourceText, grounded = idx.threads[ptr.ID]
+			sourceFields, grounded = idx.threads[ptr.ID]
 		default:
 			// Infer kind if model omitted it but ID is grounded.
 			switch {
-			case hasKey(idx.communities, ptr.ID):
+			case hasFieldKey(idx.communities, ptr.ID):
 				ptr.Kind = "community"
-				sourceText, grounded = idx.communities[ptr.ID]
-			case hasKey(idx.crystals, ptr.ID):
+				sourceFields, grounded = idx.communities[ptr.ID]
+			case hasFieldKey(idx.crystals, ptr.ID):
 				ptr.Kind = "crystal"
-				sourceText, grounded = idx.crystals[ptr.ID]
-			case hasKey(idx.threads, ptr.ID):
+				sourceFields, grounded = idx.crystals[ptr.ID]
+			case hasFieldKey(idx.threads, ptr.ID):
 				ptr.Kind = "thread"
-				sourceText, grounded = idx.threads[ptr.ID]
+				sourceFields, grounded = idx.threads[ptr.ID]
 			}
 		}
 		if !grounded {
 			continue
 		}
 
-		// Verbatim quote check against the referenced source's actual text.
+		// Verbatim quote check within a single source field (prevents cross-field splicing).
 		// Only whitespace is normalized: case or wording changes are not quotes.
 		normQuote := normalizeWhitespace(ptr.Quote)
 		if requireQuote {
-			if len(normQuote) < 6 || !strings.Contains(sourceText, normQuote) {
+			if len(normQuote) < 6 || !containsInAnyField(sourceFields, normQuote) {
 				continue
 			}
-		} else if len(normQuote) >= 6 && !strings.Contains(sourceText, normQuote) {
+		} else if len(normQuote) >= 6 && !containsInAnyField(sourceFields, normQuote) {
 			continue
 		}
 
@@ -285,7 +314,7 @@ func filterGroundedCitationsStrict(items []EvidencePointer, idx retroGroundIndex
 		}
 
 		// Independent-event provenance check: prevent a thread and its derived
-		// crystal (or crystals sharing a source) from counting as two events.
+		// crystal (or duplicated imports with identical content) from counting as two events.
 		eventIDs := provenanceEventKeys(ptr.Kind, ptr.ID, idx)
 		duplicateEvent := false
 		for _, ek := range eventIDs {
@@ -309,14 +338,18 @@ func filterGroundedCitationsStrict(items []EvidencePointer, idx retroGroundIndex
 	return valid, keys
 }
 
-func hasKey(m map[string]string, k string) bool {
+func hasFieldKey(m map[string][]string, k string) bool {
 	_, ok := m[k]
 	return ok
 }
 
 func provenanceEventKeys(kind, id string, idx retroGroundIndex) []string {
 	if kind == "thread" {
-		return []string{"src:" + id}
+		keys := []string{"src:" + id}
+		if h := idx.threadContentHash[id]; h != "" {
+			keys = append(keys, "content:"+h)
+		}
+		return keys
 	}
 	if kind == "crystal" {
 		if srcs := idx.crystalSources[id]; len(srcs) > 0 {
