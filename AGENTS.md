@@ -2,24 +2,23 @@
 
 > **Every coding agent (Claude Code, Codex, OpenCode, OMP, Cursor, Alma, etc.) MUST read this file before proposing plans, opening PRs, or writing code.**
 >
-> Memory Collider shipped a solid safety and lifecycle foundation through `v0.5.52`, then drifted into peripheral control-plane polishing while leaving its core mission mostly unbuilt. This file exists so no future execution agent repeats that drift.
+> Memory Collider shipped a solid safety/lifecycle floor in `v0.5.52` and the full graph/retro/OKF/evolution suite in `v0.6.0`. In `v0.7`, upstream tools (Nowledge Mem v0.9 Background Intelligence, Claude Code auto-memory, native Cursor/Codex rules) already cover generic history-to-rule drafting. This file keeps every agent focused on the **one falsifiable bet**: proving real rework reduction first, with zero-Mem cold start and low-friction in-flow trials.
 
 ---
 
 ## 1. Mission & North Star (Read This First)
 
-Memory Collider is **NOT** a generic error-log bandaid bot, **NOT** another static skill installer, and **NOT** a competing memory database.
+Memory Collider is **NOT** a second memory system, **NOT** a static skill marketplace, and **NOT** a generic rule-drafting bot.
 
-Memory Collider sits **above** personal knowledge-graph memory tools (primarily **Nowledge Mem**) and **between** external high-bar engineering methodologies and local coding harnesses to do two things personal memory alone cannot do:
+**`v0.7` Core Positioning:** From user-authorized real work materials, find **the one most worthwhile step to change** in the next recurring task, let the user **try it once** (`只试这次`), and use **actual rework reduction vs. plain AI retro** to decide whether to keep it.
 
-1. **Break the Local Optimum Trap (External Cognitive Collision)**:
-   Compare how the user *actually* works across real sessions and graph communities — **including smooth, zero-error but suboptimal routines** — against curated external methodology benchmarks and peer OKF packs, surfacing evidence-backed workflow upgrades and structural blind spots.
-2. **Compound Graph Memory Across Projects (Graph-First Synthesis & Subgraph Exchange)**:
-   Consume high-order graph structures (`communities`, `crystals`, `bridge nodes`, `evolution chains`) to distill isomorphic engineering principles repeated across ≥2 independent projects into portable, project-clean skills and exportable **Subgraph OKF → Harness Adapter** bundles.
+- **Primary Bet (`v0.7` P0/P1):** Zero-Mem-First narrow `retro` core (single verifiable next-step card) → blind paired rework-reduction validation (`P0-1a` dogfooding → `P0-1b` external users) → single-host read-only MCP with in-chat "try once" trial.
+- **Optional / Advanced (Downgraded from Mandatory):** Nowledge Mem read-only graph enrichment (`communities`, `crystals`, `bridges`, `evolves`), `collider synthesize`, full multi-section `retro --full` / pack triage, and three-way upstream evolution.
+- **Frozen:** New `Subgraph OKF` features, full-catalog `audit` rotation, new trace adapters, bulk pack install flows, heavy desktop app / dashboard, and background cron rule suggestions.
 
 - Full specification: [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md)
-- Evidence-backed diagnosis of why v0.5 drifted: [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md)
 - Active work queue: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- Archived histories: [`docs/archive/ROADMAP-v0.6.md`](docs/archive/ROADMAP-v0.6.md) · [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md)
 
 ---
 
@@ -28,10 +27,9 @@ Memory Collider sits **above** personal knowledge-graph memory tools (primarily 
 Before starting non-trivial work, read in this exact order:
 
 1. `AGENTS.md` (this file — hard guardrails & stop rules)
-2. [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md) (three-layer value model, dual outputs, success metrics)
-3. [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md) (the 7 verified v0.5 drift failures and anti-patterns)
-4. [`docs/ROADMAP.md`](docs/ROADMAP.md) (active v0.6 P0/P1/P2 milestones and acceptance criteria)
-5. [`CONTRIBUTING.md`](CONTRIBUTING.md) (engineering invariants and test gates)
+2. [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md) (`v0.7` positioning, capability re-tiering, Zero-Mem-First design, metrics)
+3. [`docs/ROADMAP.md`](docs/ROADMAP.md) (active `v0.7` P0/P1/P2 milestones, acceptance criteria, and stop-loss gates)
+4. [`CONTRIBUTING.md`](CONTRIBUTING.md) (engineering invariants and test gates)
 
 ---
 
@@ -39,11 +37,11 @@ Before starting non-trivial work, read in this exact order:
 
 | Layer | Owner | Owns | Does **NOT** Own |
 |---|---|---|---|
-| **Memory & Knowledge Graph** | Nowledge Mem (or equivalent local memory store) | Thread ingestion, entity/relation graph, community clustering, crystals, native single-memory skill drafting | Cross-user external benchmark collision, multi-harness compilation, Subgraph OKF → Harness Adapter diff/packaging |
-| **Memory Value Activation & Collision** | **Memory Collider** | Graph-level cross-project methodology synthesis, external-benchmark Workflow Retro / Cognitive Diff, Subgraph OKF export & community-vs-OKF diff, upstream-aware 3-way evolution, transactional multi-target compilation & rollback | Raw memory storage, re-implementing flat single-memory scraping (`trial harvest` style), real-time runtime tool blocking |
-| **Execution Runtime** | Coding Harnesses (Claude Code, Cursor, Codex, OpenCode, OMP, Alma) | Session execution, runtime hooks, context loading | Cross-harness canonical lifecycle & external methodology collision |
+| **Memory & Knowledge Graph** | Nowledge Mem *(optional enrichment)* | Thread capture, entity/relation graph, community clustering, crystals, native background skill/rule drafts | Mandatory first-run dependency for Collider, blind rework-reduction trials, cross-host transactional rollback |
+| **Evidence-Gated Single-Step Upgrade** | **Memory Collider** | Zero-Mem-First `retro` core (`evidence → single verifiable step`), privacy/L1-L2 redaction & budget gates, "try once" trial loop, transactional multi-target compile & rollback once a step is verified | Raw memory storage, flat preference/rule harvesting, background cron rule-spam, heavy UI before PMF |
+| **Execution Runtime** | Coding Harnesses (Claude Code, Cursor, Codex, OpenCode, OMP, Alma) | Session execution, native auto-memory, repo-scoped rules, connector UI | Cross-host evidence-backed verification and transactional rollback |
 
-**Rule of thumb:** If a proposed feature scrapes individual raw memories one-by-one and summarizes them into generic rules, stop — that competes with Nowledge Mem at lower fidelity. Consume Mem's graph/community/crystal abstractions instead.
+**Rule of thumb:** Do not build features that merely re-summarize user history into draft rules — Nowledge Mem v0.9 and Claude Code auto-memory already do that. Every `v0.7` change must tighten evidence quality, cut first-run friction (without requiring Mem), or measure actual rework reduction.
 
 ---
 
@@ -51,31 +49,32 @@ Before starting non-trivial work, read in this exact order:
 
 Before creating a branch or editing code, verify all four questions:
 
-1. **Milestone Link**: Which `⏳ open` block in [`docs/ROADMAP.md`](docs/ROADMAP.md) does this task directly advance?
-   - If none: **STOP and ask the maintainer** instead of inventing a side quest.
-2. **Value Layer Check**: Does this move **Layer 2** (cross-project graph synthesis / Subgraph OKF) or **Layer 3** (external-benchmark cognitive collision / Workflow Retro)?
-   - Peripheral Layer 1 control-plane polish (`doctor`, `team`, `schedule`, `appui`, `--help`, speculative edge cases, unit-test coverage padding) is **FROZEN** unless it blocks an active v0.6 milestone or fixes a reproducible P0 crash/privacy/data-loss bug.
-3. **Anti-Duplication Check**: Does this leverage graph structures (`communities`, `crystals`, `bridges`, `evolves`) rather than flat single-memory scraping into a global `user-preferences` dump?
-4. **Value Verification Check**: How will you verify **output quality** (real or high-fidelity multi-project / benchmark fixture), not just schema compliance or unit mocks?
+1. **Milestone & Gate Link**: Which `⏳ open` block in [`docs/ROADMAP.md`](docs/ROADMAP.md) does this directly advance, and have all prerequisite kill-gates (`P0-1a` before `P0-1b`; `P0-1b` + `P0-2` before `P1`) been met?
+   - If none (or prerequisite gate is unpassed): **STOP and ask the maintainer** instead of building ahead of proof.
+2. **Zero-Mem & Single-Core Check**: Does this work cleanly **without** Nowledge Mem, and does it reuse the converged `internal/retro` core rather than creating a parallel pipeline?
+3. **Freeze Boundary Check**: Does this stay completely clear of frozen tracks (`Subgraph OKF` new features, full-catalog `audit` rotation, new trace adapters, heavy desktop UI, background cron suggestions, v0.5 peripheral polish)?
+4. **Rework-Reduction Check**: How will you verify actual behavior change and net rework reduction (including reading/verification/adoption overhead), not just report readability, graph call counts, or unit mocks?
 
 ---
 
 ## 5. Hard Stop Rules (Explicitly Forbidden)
 
-- **⛔ Do NOT resume the v0.5.21–v0.5.52 micro-maintenance loop.**
-  Do not open PRs to hunt untested CLI flags, tweak `doctor` wording, bump `appui` coverage, or cut micro-releases for peripheral plumbing.
+- **⛔ Do NOT build P1/P2 UI, MCP expansion, or new adapters before P0 blind rework-reduction passes.**
+  New commands, MCP wiring, or doc polish never substitute for beating plain AI retro on actual rework time.
+- **⛔ Do NOT create a parallel `try` pipeline alongside `retro`.**
+  Keep a single `evidence → suggestion` core in `internal/retro`: default `collider retro` is zero-config single-step; multi-section reports and pack triage live behind explicit `--full`.
+- **⛔ Do NOT resume frozen tracks without explicit maintainer re-approval.**
+  Frozen: `Subgraph OKF` new features, full-catalog `audit` rotation / `unobserved` auto-pruning, new trace adapters, bulk pack triage/install, heavy desktop app, background cron suggestions, and the `v0.5.21–v0.5.52` micro-maintenance loop.
 - **⛔ Do NOT bulk-compile subscribed external packs into agent targets.**
-  External methodology packs enter as **`benchmark` (read-only reference pool)** first, pass 4-bucket triage against the user's graph/habits, and advance only selected skills into **`pilot` → `active`**. Never dump a 60-skill pack straight into local targets.
+  External methodology packs remain `role: benchmark` (read-only, statically scanned via `internal/upstream/scan.go`, never compiled into targets).
 - **⛔ Do NOT ignore manual-invocation semantics or pack dependency graphs.**
-  Skills declaring `disable-model-invocation: true` (explicit slash commands or on-demand leaf principles) must never be misclassified as `trigger_mismatch` or auto-pruned as `unobserved`. When a rule keeps failing repeatedly, prefer escalating to a structural check (test, lint, type, script) instead of piling on more prose.
-- **⛔ Do NOT expand flat `trial harvest` into global `user-preferences/SKILL.md`.**
-  Project-specific details (app IDs, color hexes, repo-local APIs, single-project rules) must never leak into global cross-project skills.
-- **⛔ Do NOT mistake safety tests for value tests.**
-  `collider eval` (v0.5 golden suite) verifies the **safety floor** (anti-hallucination, anti-bloat). Passing it proves we did not emit garbage; it does **not** prove we produced cognitive lift.
-- **⛔ Do NOT weaken existing v0.5 safety and privacy invariants.**
+  Skills declaring `disable-model-invocation: true` must never be inverted into always-on rules, misclassified as `trigger_mismatch`, or auto-pruned as `unobserved`. For recurring failures, escalate structurally (**Architecture → Types → Lint → Test → Prose Rule**).
+- **⛔ Do NOT expand flat `trial harvest` into global `user-preferences/SKILL.md` or auto-persist unverified rules.**
+  Default mode makes **0 persistent writes**; persistence requires explicit user confirmation after a verified trial.
+- **⛔ Do NOT weaken existing v0.5/v0.6 safety and privacy invariants.**
   Keep all of the following strictly intact:
   - Fail-closed privacy gates (`privacy_spaces`, `known_projects`, and `TestProductionNeverDiscardsAPrivacyDecision` — register any new privacy predicate there).
-  - L1/L2 redaction before any remote LLM call.
+  - L1/L2 redaction before any remote LLM call **and before any MCP payload returned to a remote host**.
   - Upstream static security scan (`internal/upstream/scan.go`) before any model reads external text.
   - Structured `patch_ops` only and verbatim evidence verification for machine-applicable patches.
   - Transactional atomic writes + unified `history/<stamp>/manifest.json` rollback.
