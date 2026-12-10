@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="ringA" x1="20" y1="30" x2="108" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="ringB" x1="108" y1="30" x2="20" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="core" x1="50" y1="44" x2="78" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="45%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#A78BFA"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="64" cy="64" r="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/>
+      <stop offset="60%" stop-color="#818CF8" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded app badge -->
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)"/>
+  <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="27.25" stroke="#94A3B8" stroke-opacity="0.22" stroke-width="1.5"/>
+
+  <!-- Subtle central collision glow -->
+  <circle cx="64" cy="64" r="34" fill="url(#glow)"/>
+
+  <!-- Collider orbital rings (local evidence vs external bar) -->
+  <ellipse cx="64" cy="64" rx="42" ry="18" transform="rotate(-32 64 64)" stroke="url(#ringA)" stroke-width="3.5" stroke-linecap="round"/>
+  <ellipse cx="64" cy="64" rx="42" ry="18" transform="rotate(32 64 64)" stroke="url(#ringB)" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Outer subtle verification ring -->
+  <circle cx="64" cy="64" r="30" stroke="#E2E8F0" stroke-opacity="0.14" stroke-width="1.25" stroke-dasharray="4 5"/>
+
+  <!-- Colliding particles on opposite orbits -->
+  <circle cx="31" cy="43" r="4.2" fill="#38BDF8"/>
+  <circle cx="31" cy="43" r="7.5" fill="#38BDF8" fill-opacity="0.22"/>
+  <circle cx="97" cy="85" r="4.2" fill="#C084FC"/>
+  <circle cx="97" cy="85" r="7.5" fill="#C084FC" fill-opacity="0.22"/>
+  <circle cx="97" cy="43" r="3.8" fill="#34D399"/>
+  <circle cx="31" cy="85" r="3.8" fill="#818CF8"/>
+
+  <!-- Verified single-step crystal at collision core -->
+  <path d="M64 46L76.5 64L64 82L51.5 64L64 46Z" fill="url(#core)"/>
+  <path d="M64 46L76.5 64L64 64V46Z" fill="#FFFFFF" fill-opacity="0.45"/>
+  <path d="M64 64L51.5 64L64 82V64Z" fill="#4F46E5" fill-opacity="0.28"/>
+  <circle cx="64" cy="64" r="3.5" fill="#FFFFFF"/>
+</svg>

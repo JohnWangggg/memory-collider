@@ -93,7 +93,7 @@ Upstream subscription types (`git`, `local_dir`, `raw_url`, `okf`) live in
 
 ## Key invariants not to break
 
-`README.en.md` has the full list ("Key invariants"). The ones most often at risk
+`docs/reference.en.md` has the full list ("Key invariants"). The ones most often at risk
 in PRs: structured patch ops only (never line-number diffs); preserve zones are
 read-only; one write transaction = one stamp shared by canonical and all targets;
 budgets are checked before requests, not after; blocked/refused outcomes mean

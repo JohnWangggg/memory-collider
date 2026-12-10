@@ -244,7 +244,7 @@ func mentionsToken(body, token string) bool {
 // anchor algorithm is simple enough for the headings used here: lowercase,
 // whitespace becomes hyphens, punctuation other than hyphen/underscore drops.
 func TestReadmeReferenceAnchorsExist(t *testing.T) {
-	for _, readme := range []string{"README.md", "README.en.md"} {
+	for _, readme := range []string{"README.md", "README.zh.md"} {
 		body := readRepoFile(t, readme)
 		links := regexp.MustCompile(`\((docs/reference\.(?:zh|en)\.md)#([^)]+)\)`).FindAllStringSubmatch(body, -1)
 		if len(links) == 0 {

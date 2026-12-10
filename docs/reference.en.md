@@ -1,6 +1,6 @@
 # Memory Collider Reference
 
-Full details of commands, the compilation contract, and the invariants. Read the [README](../README.en.md) quick start first; come back here for exact semantics.
+Full details of commands, the compilation contract, and the invariants. Read the [README](../README.md) quick start first; come back here for exact semantics.
 
 ## Contents
 
