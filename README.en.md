@@ -6,22 +6,22 @@
 
 [中文](README.md) · [North Star](docs/NORTH_STAR.md) · [Roadmap](docs/ROADMAP.md) · [Reference](docs/reference.en.md) · [Changelog](CHANGELOG.md)
 
-> **Break the local-optimum trap of personal AI memory: collide your knowledge graph and real working habits against high-bar external engineering methodologies — with verbatim evidence and one-command rollback.**
+> **Not a second memory system. From your authorized real work materials, find the one step most worth changing on your next recurring task, try it once, and let actual rework reduction decide whether to keep it.**
 
 ---
 
 ## Why Memory Collider?
 
-Personal AI memory tools (such as Nowledge Mem) are increasingly good at capturing sessions, building entity graphs, and clustering communities. Yet personal memory alone hits three structural ceilings:
+Personal AI memory and native host rules (Nowledge Mem's background skill/rule drafts, Claude Code auto-memory, Cursor Rules, Codex `AGENTS.md`) are already getting good at recording history and preferences. Yet everyday productivity rarely stalls because "the AI forgot" — it stalls on three gaps:
 
-1. **The Local Optimum Trap (Echo Chamber of Past Habits)**
-   Systems that only distill rules from past failures never challenge smooth, zero-error but suboptimal routines — skipping design framing, writing tests only after shipping, or reporting metrics without denominators. Without an external bar, personal memory fossilizes mediocrity into muscle memory.
-2. **Static Skill Marketplaces Don't Change Behavior**
-   Dumping 60 external skills straight into `~/.claude/skills` does not make an agent better — it creates rule conflicts, context bloat, and dead instructions that never trigger.
-3. **Cross-Project Silos & Multi-Harness Drift**
-   Hard-won principles stay trapped inside single-project threads instead of compounding into new repos, while maintaining rules across Claude Code, Cursor, Codex, OpenCode, and OMP drifts silently without transactional rollback.
+1. **The Local Optimum Trap**
+   Summarizing your own history reinforces smooth, zero-error habits that quietly waste rework time. Without an independent external bar, self-distillation rarely challenges *which concrete step* to change next time.
+2. **Memory & Rule Management Is Too Heavy**
+   Requiring a dedicated memory database, dozens of skill files, and routine CLI maintenance loses most users within days. What works in practice is **zero-Mem cold start**, **at most one evidence-backed step per task**, and trying it once before persisting anything.
+3. **Safe Cross-Host Persistence & Rollback**
+   Once a change actually reduces rework, carrying it across Claude Code, Cursor, Codex, OpenCode, and OMP — with fail-closed privacy gates, L1/L2 redaction, and atomic rollback — requires an auditable local loop.
 
-Memory Collider sits between **personal knowledge-graph memory**, **external high-bar methodologies**, and **local coding harnesses**, turning cognitive uplift into a **reviewable, verifiable, rollback-able** local loop.
+Memory Collider focuses on a tight loop: **zero-Mem-first, evidence-gated retro (`collider retro`) → try one step once → compile transactionally with one-command rollback only after it proves value**. Nowledge Mem graph enrichment remains an **optional advanced source**, never a cold-start prerequisite (see [North Star](docs/NORTH_STAR.md) and [Roadmap](docs/ROADMAP.md) for the `v0.7` plan).
 
 ---
 

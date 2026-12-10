@@ -1,219 +1,136 @@
-# Roadmap and Work Backlog (`v0.6` North Star Reset)
+# Roadmap and Work Backlog (`v0.7` — Prove Rework Reduction First)
 
-> **STOP AND READ FIRST:** [`AGENTS.md`](../AGENTS.md) · [`docs/NORTH_STAR.md`](NORTH_STAR.md) · [`v0.5 Drift Audit`](archive/v0.5-drift-audit.md)
+> **STOP AND READ FIRST:** [`AGENTS.md`](../AGENTS.md) · [`docs/NORTH_STAR.md`](NORTH_STAR.md) · [`v0.6 Roadmap (archived)`](archive/ROADMAP-v0.6.md) · [`v0.5 Drift Audit (archived)`](archive/v0.5-drift-audit.md)
 >
-> **Previous Operating Log (`v0.5.21–v0.5.52`, archived):** [`docs/archive/ROADMAP-v0.5.md`](archive/ROADMAP-v0.5.md)
+> **Previous Operating Logs:** [`v0.6.0 (archived)`](archive/ROADMAP-v0.6.md) · [`v0.5.21–v0.5.52 (archived)`](archive/ROADMAP-v0.5.md)
 
 ---
 
-## Where the Project Stands (`v0.5.52` → `v0.6` Pivot)
+## Where the Project Stands (`v0.6.0` → `v0.7` Pivot)
 
-- **Baseline:** `v0.5.52` shipped a rock-solid Layer 1 foundation — fail-closed privacy gates, L1/L2 redaction, 6-source trace ingestion, upstream static security scanning, verbatim-citation gatekeeping, transactional multi-target compilation, rollback, and 1,000+ passing tests.
-- **Why we pivoted:** As documented in [`docs/archive/v0.5-drift-audit.md`](archive/v0.5-drift-audit.md), `v0.5.21–v0.5.52` drifted into a 32-release peripheral control-plane polishing loop while leaving the project's actual North Star (**Layer 2: cross-project graph synthesis & Subgraph OKF exchange** and **Layer 3: external-benchmark cognitive collision breaking the local optimum trap**) largely unbuilt.
-- **Active Operating Contract (`v0.6`):**
-  1. Work strictly from the `⏳ open` milestones below in priority order (`P0` → `P1` → `P2`).
-  2. Every milestone requires **both** deterministic unit/contract tests **and** output-quality verification on realistic multi-project / benchmark fixtures (never mock-only rubber stamping).
-  3. Preserve all `v0.5` safety, privacy, redaction, rollback, `--json`, and public-hygiene invariants.
-  4. Never tick a block without a measured acceptance check and the shipping version (`✅ shipped x.y.z`).
+- **Baseline:** `v0.6.0` shipped all 8 planned milestones (Nowledge Mem graph adapter, `collider synthesize`, `collider retro`, benchmark-only subscriptions & manual-invocation protection, pack dependency/portability analysis, `collider subgraph`, value-quality eval suite, and graph-aware three-way evolution), plus post-release P0 fix `fix(audit): reindex rules globally across skills` (`PR #123`).
+- **Why `v0.7` pivots:** Upstream tools (**Nowledge Mem v0.9 Background Intelligence** with 3-day `Skill/Rule suggestions`, **Claude Code auto-memory**, native **Cursor Rules** / **Codex `AGENTS.md`**) now cover generic history-to-rule drafting. Meanwhile, requiring Nowledge Mem and CLI workflows locks adoption inside a tiny geek niche.
+- **Core `v0.7` Rule (Non-Negotiable):** Before building UI, MCP connectors, or new adapters, **prove on blind paired real tasks that Memory Collider reduces actual rework more than plain AI retro** (same model, same inputs, same rubric, counting read/verify/adopt overhead).
+- **Release Gate for `v0.7`:** Must ship at least one reproducible non-Mem rework-reduction case and pass the P0 blind comparison gate. New commands, MCP wiring, or doc rewrites do **not** substitute for measured rework reduction.
 
 ## Frozen / Parked Tracks (Do Not Resume Without Explicit Maintainer Re-Approval)
 
-- **v0.5.x peripheral micro-maintenance loop:** Hunting untested CLI edge cases, cosmetic `doctor` wording tweaks, `appui`/`team`/`schedule` polish, or coverage-padding PRs. Re-open **only** if a reproducible P0 crash, privacy regression, or data-loss bug blocks a `v0.6` milestone.
-- **Expanding flat `trial harvest` into global `user-preferences/SKILL.md`:** Dumping truncated single memories into one global skill duplicates Nowledge Mem at lower fidelity and pollutes global trigger surfaces with project-private details. Replaced by graph-first synthesis below.
+- **`Subgraph OKF` new features:** Keep existing commands, compatibility, and security fixes; freeze new export/diff/exchange features until real user pull exists.
+- **Full-catalog `audit` rotation & `unobserved` auto-pruning:** Keep targeted diagnostics and fix `unassessed / not_applicable / assessed_unobserved` taxonomy; stop scanning hundreds of unrelated rules on a timer.
+- **Heavy desktop app / standalone dashboard / background cron suggestion loops:** Do not build before P0 + P1 prove in-flow rework reduction.
+- **New trace adapters & bulk pack triage/install flows:** Frozen during `v0.7` P0/P1.
+- **v0.5.x peripheral micro-maintenance loop:** Remains frozen unless a reproducible P0 crash, privacy regression, or data-loss bug blocks `v0.7`.
+
+## Dropped from Default Path (Retained Only as Explicit Opt-In / Legacy Compatibility)
+
+- **Flat global preference harvesting (`trial harvest` into global `user-preferences/SKILL.md`)**
+- **Auto-generating and persisting skills/rules without a "try once" verification step**
+- **Treating graph API call counts, report length, or subjective approval as product value**
+- **Graph-First mandatory onboarding & `collider synthesize` as default entry** (demoted to optional advanced commands; keep read-only Mem adapter intact)
 
 ---
 
-## P0 — Graph-First Nowledge Mem Context Adapter (`communities`, `crystals`, `bridges`, `evolves`)  ✅ shipped 0.6.0
+## P0 — Blind Rework-Reduction Validation (`P0-1a` Dogfooding → `P0-1b` External Users)  ⏳ open
 
-**Problem.** `internal/mem/` currently ignores Nowledge Mem's highest-value graph abstractions (`list_communities`, `find_bridge_nodes`, `explore_graph`, `memory_evolves_chain`, `query_by_labels`), and `internal/collide/collide.go` passes crystal summaries only to Stage 1 while omitting them from Stage 2. Without a typed, privacy-aware graph adapter, neither cross-project synthesis nor benchmark-driven retro can leverage graph structure.
+**Problem.** `v0.6.0` passed mock and structural value-evals, but we still lack real-world paired evidence that Collider's evidence-gated single-step suggestion beats simply pasting the same sessions into a plain AI retro. Building MCP or UI before proving this risks lowering installation friction for a commodity feature.
 
 **Scope.**
-- Extend `internal/mem/` with read-only, space-scoped MCP client methods for:
-  - `list_communities` (community name, summary, member count, key members)
-  - `list_crystals` (full crystal body, confidence/trust, provenance pointers — not title-only)
-  - `find_bridge_nodes` (cross-community connectors)
-  - `query_by_labels` / `explore_graph` / `memory_evolves_chain` (bounded depth/limit, read-only)
-- Build a structured `GraphSnapshot` model with graceful degradation when a local Mem server is older or lacks specific tools (explicit warning, never silent zero-data success).
-- Wire space-scoped privacy filtering and L1/L2 redaction for all graph payloads before any remote LLM call; register any new privacy predicate in `TestProductionNeverDiscardsAPrivacyDecision`.
-- Surface relevant `crystals` and community summaries into Stage 2 collision context alongside `mem_skills`.
-
-**Non-Goals.** Do not build a local graph database inside Memory Collider or mirror raw HawDB tables.
+- Lock baseline rules **before** running any trial: identical model, identical authorized source materials, identical rubric, identical output length budget and timing, blind card labeling and blind artifact scoring, counting reading/verification/adoption time in total cost.
+- **`P0-1a` — Maintainer Dogfooding Kill-Gate (1 week, runs in parallel with P0-2):**
+  - Run 3–5 real recurring task pairs from recent work comparing Collider's evidence-gated single-step card vs. plain AI retro card (both sides allowed to emit silence when evidence is weak).
+  - Record observable step changes and actual rework minutes (only rework caused by omissions or errors, excluding new scope).
+- **`P0-1b` — External User Blind Validation (starts ONLY if `P0-1a` passes):**
+  - Recruit 3–6 users who repeat a similar task within a week (**at least half without Nowledge Mem**).
+  - Each user completes 2 comparable real tasks in randomized order (Collider card vs. plain AI retro card); native host memory stays at everyday settings; for Mem users, also record whether native Mem suggestions already covered the same step.
 
 **Acceptance.**
-- Unit + contract tests cover every new MCP graph call, malformed payloads, older-server graceful degradation, and space isolation.
-- Privacy tests verify confirmed-local/withheld spaces never leak community/crystal text to remote gateways (`TestProductionNeverDiscardsAPrivacyDecision` green).
-- Live/fixture verification against a multi-community graph confirms `GraphSnapshot` captures communities, crystals, and bridges with exact provenance IDs.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
+- **`P0-1a` Gate:** Collider outperforms plain AI retro on net rework reduction with observable step execution in the majority of pairs; otherwise **STOP immediately** — do not launch `P0-1b`, MCP, or UI.
+- **`P0-1b` Gate (target 6 pairs):** At least **4/6** users experience less rework under Collider, median paired rework minutes are **≥20% lower** than plain AI retro, **≥3/6** show verifiable step changes in logs/revisions, and output quality does not regress.
+- **Stop-Loss:** Missing any threshold halts P1/P2 entry work and triggers root-cause diagnosis (evidence quality vs. action specificity vs. timing). Incomplete samples count as unverified, never passed.
 
 ---
 
-## P0 — Cross-Project Methodology Synthesis (`collider synthesize`)  ✅ shipped 0.6.0
+## P0 — Zero-Mem-First Narrow Entry (Converged `retro` Core)  ⏳ open
 
-**Problem.** Valuable engineering principles discovered repeatedly across independent projects remain trapped inside single-project memories, while `trial harvest` flattens individual memories into a polluted global `user-preferences/SKILL.md` full of repo-specific details.
+**Problem.** Today `collider retro` can accept an empty `GraphSnapshot` and `--sessions`, but still requires `loadConfig`, checks `collision_engine`, loads benchmark caches/skills/audit signals by default, and relies on `summarizeThreadForRetro` (which keeps only the first user message and last assistant message, often dropping the middle steps where rework actually happened). Meanwhile `internal/retro/gate.go` verifies ID existence rather than verbatim quote integrity and independent-event provenance.
 
 **Scope.**
-- Introduce a graph-first synthesis command (`collider synthesize`) that consumes `GraphSnapshot` (`communities` + `crystals` + `bridge nodes` + provenance) to detect **isomorphic engineering principles repeated across ≥2 independent projects/communities**.
-- Enforce a hard **Portability & Scope Separation Gate**:
-  - Require **≥2 distinct project/community provenance citations** for any global cross-project skill candidate.
-  - Reject or route single-project rules (repo-local paths, app/bundle IDs, color hexes, product-specific APIs) to project scope instead of global canonical skills.
-  - Strip project-private nouns while preserving concrete, verifiable methodology structure (trigger conditions, hard checks, failure modes, provenance references).
-- Support human review (`--json`, Markdown report, interactive review/adopt) feeding into existing transactional canonical storage and multi-target compilation/rollback.
-- Document `collider synthesize` and all flags in both `docs/reference.zh.md` and `docs/reference.en.md`.
-
-**Non-Goals.** Do not auto-apply synthesized skills without human review; do not replace Nowledge Mem's own single-memory crystal creation.
+- **Single Core Implementation (runs in parallel with `P0-1a`):** Do NOT create a parallel pipeline. Converge on `internal/retro` so `collider retro` defaults to a **zero-config, single-step mode**, while v0.6's full multi-section report and 4-bucket pack triage move behind explicit `--full`.
+- **Explicit, Least-Privilege Inputs:** Support `--input <file>` and `--stdin` (exported chat, before/after revisions, review feedback) plus an explicit current-project session option via `internal/trace`. Never recursively scan disks, crawl cross-project history, or pre-sync packs by default. Ship one version-pinned, traceable short rubric for the initial task type.
+- **Evidence & Output Contract:**
+  - Upgrade session summarization to preserve middle-of-thread rework/revision spans rather than only head/tail excerpts.
+  - Tighten citation verification so quotes are checked against actual source text and a thread + its derived Crystal cannot masquerade as two independent pieces of evidence.
+  - Emit **at most one card**: *what step to change / why (with verbatim evidence) / how to judge if it helped*. Explicitly distinguish `insufficient_evidence`, `blocked_by_privacy`, and `no_worthwhile_change`.
+- **Execution, Privacy & Optional Mem Enrichment:**
+  - Without a configured model, allow previewing the exact input scope without pretending to generate offline suggestions; generation runs via an explicit local runner or user-approved gateway.
+  - Enforce the same fail-closed privacy gate, L1/L2 redaction, and budget checks across exported files, pasted input, and Mem data. Zero persistent writes to skills/rules/memory by default.
+  - Keep Nowledge Mem as an explicit opt-in enrichment (`space`-scoped, preserving separate `source / project / space` boundaries so local evidence is never silently dropped). When Mem is unavailable or blocked, report what was omitted instead of claiming "no gaps found".
 
 **Acceptance.**
-- Multi-project fixture test (≥3 synthetic projects sharing 2 cross-project principles plus project-specific noise) extracts the 2 portable principles with ≥2 provenance links each and rejects 100% of single-project leaks from global output.
-- Dry-run / `--json` contract, L1/L2 redaction, privacy fail-closed, and transactional adopt + rollback tests pass.
-- Real dogfooding verification confirms synthesized candidates are clean, genuinely cross-project, and free of single-project trivia.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
+- **≥8/10** non-Mem users reach a verifiable single-step card (or understand why silence was returned) within **3 minutes** of installing the entry.
+- Key evidence from `P0-1` cases replays deterministically end-to-end with verbatim citation checks.
+- **0** unauthorized reads, remote egress violations, or unintended persistent writes; `make check`, `make cross`, `scripts/check_public_hygiene.sh`, and `git diff --check` pass.
+- **Stop-Loss:** If one iteration still fails the 3-minute bar, narrow to a single explicit input format rather than adding adapters; any privacy red-line violation blocks release immediately.
 
 ---
 
-## P0 — Benchmark-Driven Cognitive Collision & Workflow Retro (`collider retro`)  ✅ shipped 0.6.0
+## P1 — Single-Host Read-Only MCP & In-Chat "Try Once" Card  ⏳ open
 
-**Problem.** Current Stage 1 discards every smooth, error-free session, and Stage 2 can only emit micro-patches. As a result, Memory Collider cannot detect the *Local Optimum Trap* (recurring routines that succeed without errors yet lag behind high-bar external engineering methodologies), producing `0` upstream methodology upgrades in real usage.
+**Problem.** Even a clean zero-Mem CLI is still a terminal tool. Non-technical and busy users will not switch windows or manage rule files; the suggestion must appear inside their existing conversation with a one-click or one-phrase low-commitment trial.
 
 **Scope.**
-- Implement **Mode B output** (Cognitive Diff / Workflow Retro) via `collider retro` alongside existing reactive `collider collide`:
-  - Inputs: user's domain habits (`GraphSnapshot` communities/crystals + representative recent session patterns — **explicitly including smooth, zero-error recurring workflows**), current canonical skills/rules, recurring audit violations, and curated external methodology benchmarks (upstream playbooks or peer OKF packs).
-  - Support **Upstream Pack Onboarding Triage** (`collider retro --upstream <name>`) to classify newly subscribed external packs into four progressive-adoption buckets (*Already Internalized*, *High-Value Gap / Pilot*, *Heavy / Needs Adaptation*, *Not Applicable*) before anything is compiled to targets.
-  - Outputs: a human-first, evidence-backed Markdown + `--json` Cognitive Diff report organized into five actionable sections:
-    1. **Structural Workflow Gaps** (local habit pattern vs named external benchmark clause, with concrete behavioral contrast)
-    2. **Mature Cross-Project Principles & Steering Vocabulary** (candidates ready for `synthesize` / promotion, plus concise named principles useful for human steering)
-    3. **Structural Escalation Candidates** (recurring violations that should graduate from Markdown prose to tests, lints, types, or verification scripts)
-    4. **Stale / Mis-scoped Rules** (global rules polluted by single-project details or long-term `unobserved` auto-triggered rules to demote/prune)
-    5. **Optional Follow-Up Actions** (explicit pilot/promotion/adoption hooks, never forced bulk installs or unsupervised auto-rewrites)
-- Enforce a strict **Anti-Fluff Verification Gate** tailored to Mode B:
-  - Every finding must cite **≥2 local evidence pointers** (communities, crystals, or threads) and a **verbatim/anchored external benchmark reference**.
-  - Generic textbook advice without concrete local behavioral contrast is dropped; zero genuine gaps produces an explicit quiet report.
-- Run all external benchmark text through `internal/upstream/scan.go` before any LLM sees it, and enforce existing privacy/redaction/budget controls.
-- Document `collider retro` and its flags in `docs/reference.zh.md` and `docs/reference.en.md`.
-
-**Non-Goals.** Do not weaken Stage 1/2 reactive `collider collide` guardrails or convert `retro` into unsupervised auto-rewriting.
+- **Gated on `P0-1b` and `P0-2` passing.**
+- Reuse `internal/cli/mcp.go` (stdio) and the exact same `evidence → suggestion` core from `internal/retro` — do not duplicate CLI assembly logic or expose write tools on first run.
+- Add **one read-only suggestion tool** targeting a single host that supports UI-installable connectors and explicit user authorization (hand-editing MCP JSON does not count as non-geek cold start).
+- Treat every MCP payload returned to a remote host as **remote egress** subject to the same fail-closed privacy gate and L1/L2 redaction.
+- Support the **"Try Once" (`只试这次`)** contract: after user confirmation, the single-step check applies only to the current task and expires on completion with **0 persistent writes** to native memory or rule files. Skipping ends the prompt without nagging.
+- Only after verified benefit may the user explicitly confirm **"keep in this project"**, reusing existing transactional `preview` / `apply` / `rollback`.
 
 **Acceptance.**
-- Fixture test with smooth, zero-error sessions exhibiting a known suboptimal pattern (e.g., code-first without reproducible test/spec verification) collided against an external methodology benchmark surfaces the exact gap with ≥2 local citations + benchmark anchor.
-- Negative control fixture (workflow already follows the benchmark) produces an empty/quiet retro report (anti-fluff circuit breaker verified).
-- Security scan, privacy fail-closed, L1/L2 redaction, budget pre-check, and `--json` contract tests pass.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
+- **≥8/10** target users complete connector setup and first trial without opening a Terminal.
+- **≥5/10** actually execute the suggested step on their next real task.
+- **0** unrequested persistent writes or cross-task leakage.
+- **Stop-Loss:** If setup still requires hand-editing JSON, installing a CLI, or operator hand-holding, stop expanding hosts. If users click accept without changing behavior, revisit value quality — do not build a desktop app.
 
 ---
 
-## P1 — Benchmark-Only Subscriptions, Pilot Lifecycle & Manual-Invocation-Aware Auditing  ✅ shipped 0.6.0
+## P2 — Optional Task-Boundary Hook (Opt-In Reminder)  ⏳ open
 
-**Problem.** Real dogfooding showed `94.5%` (`1,309 / 1,385`) `unobserved` audit verdicts because unbound upstream skills were rotated against unrelated engineering sessions. Furthermore, stress-testing against large real-world packs (e.g., 60-skill multi-tier suites like `pstack`) revealed two structural gaps: (1) subscriptions lack an explicit `benchmark`-only role vs `pilot`/`active` lifecycle, risking bulk target pollution; (2) skills declaring `disable-model-invocation: true` (explicit slash commands and on-demand leaf principles) can be misjudged as `trigger_mismatch` or auto-pruned as `unobserved`.
+**Problem.** Even when users like the in-chat card, they may forget to invoke it before starting a recurring task.
 
 **Scope.**
-- Introduce explicit upstream/skill adoption lifecycle roles:
-  - `benchmark`: synced, scanned, and available to `collider retro` / triage, but **never compiled to targets** and **excluded from passive `collider audit` rotation**.
-  - `pilot`: small-batch adopted skills (typically 3–5) tracked with observation window metrics before promoting to `active` or retiring via rollback.
-  - `active` / `ignored`: promoted canonical skills vs explicitly skipped upstream entries.
-- Add curated, opt-in engineering methodology benchmark presets/guidance for `collider init` (keeping zero network access during tests).
-- Parse and respect `disable-model-invocation: true` across `internal/skill/catalog.go`, `internal/collide/`, and `internal/audit/`:
-  - Never emit spurious `trigger_mismatch` proposals for intentionally manual skills.
-  - Exclude manual-only skills from passive `unobserved` bloat-prune penalties; track explicit invocation signals separately.
-- **Stop always-on prose/rule targets from silently inverting a manual skill into an always-on rule.**
-  Measured on a real 58-skill pack ([experiment](experiments/2026-12-09-pstack-benchmark-ingest.md)):
-  a skill-dir target preserves `disable-model-invocation: true`, while `agents_md` strips the
-  frontmatter and inlines the body into the always-resident preamble, and `cursor` strips the flag
-  while hardcoding `globs: ["**/*"]`. 57 of that pack's 58 skills declare the flag; bulk-inlining
-  them into `AGENTS.md` costs ~37.8k resident tokens in `mode: full` (41.9k with frontmatter), or
-  ~14.1k tokens with 26/58 skills truncated under the default 300-token `guardrails_summary` cap.
-  An always-on target (`agents_md`, `cursor`) must either **refuse** a manual-invocation skill with
-  a named reason, or emit a bounded index that points at the skill directory instead of copying the body.
-- Mark flat `trial harvest` global dumping into `user-preferences` as legacy/discouraged in CLI help and manuals, guiding users toward `collider synthesize` and scope-clean skills.
+- Strictly opt-in and gated on `P1` proving real usage.
+- Trigger at a natural task boundary by passing only a minimal reference or prompt entry — **never** capture full logs, **never** block host execution, **never** run background scoring, and **never** require restarting the host.
+- If the host does not support lightweight hooks cleanly, keep manual invocation.
 
 **Acceptance.**
-- Config and audit rotation tests prove `benchmark`-role upstreams never plan target writes and never inflate passive `unobserved` verdicts; `unobserved` ratio drops sharply on realistic multi-upstream fixtures.
-- Fixtures containing `disable-model-invocation: true` skills verify zero false `trigger_mismatch` or passive `rule_bloat_prune` verdicts.
-- A manual-invocation skill compiled to an always-on target (`agents_md`, `cursor`) either refuses with a named reason or produces a bounded index; a test fails if its body is silently inlined as always-on.
-- The quarantine path is exercised against a real pack: blocking findings still exit 2 and write nothing.
-- Existing `audit` ledger compatibility (`audit_verdicts.jsonl`, `audit_violations.jsonl`, `rule_bloat_prune`) remains intact.
-- Updated docs (`docs/reference.zh.md`, `docs/reference.en.md`) pass command-surface and anchor tests.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
+- Across **≥30** eligible tasks, actual step-execution rate increases by **≥15 percentage points** vs. explicit MCP invocation.
+- Maximum **1** prompt per task; false-trigger rate **≤10%**; zero host blocking.
+- **Stop-Loss:** No net lift, excessive interruption, or need for broader read permissions → **drop Hook** and keep manual in-chat invocation.
 
 ---
 
-## P1 — Skill Pack Dependency Graph & Harness Portability Analysis  ✅ shipped 0.6.0
+## P2 — Verified Practice Persistence & Cross-Host Portability  ⏳ open
 
-**Problem.** Real multi-tier engineering skill packs are not flat collections of independent Markdown files: hub orchestrators reference sibling skills (`../<name>/SKILL.md`), repo-level `agents/` definitions, helper `scripts/`, and harness-specific plugins or directories (e.g., `.cursor/skills/`, host-specific model rules). `internal/skill/catalog.go` currently treats each `SKILL.md` as isolated, so partial adoption silently creates broken links or cross-harness runtime failures.
+**Problem.** Cross-host compilation (`canonical/` → `.claude/skills`, `.agents/skills`, `.cursor/rules`, `AGENTS.md`) is only an infrastructure moat if real users actively need a *verified* practice to travel across hosts without losing evidence, scope, trigger semantics, or rollback safety.
 
 **Scope.**
-- Add a lightweight static analyzer during `sync`, `retro` triage, and `adopt` that extracts:
-  - **Intra-pack skill references** (relative `../<skill>/SKILL.md` paths, named bundled skills, sibling `agents/` / `playbooks/` / `references/` dependencies).
-  - **External plugin & harness coupling markers** (hardcoded single-harness paths such as `.cursor/skills/`, host-only plugins, or target-specific rule files).
-- Classify skills into **Standalone Leaf** (safe for isolated `pilot` adoption) vs **Composite / Hub** (requires bundled dependencies or manual adaptation) and surface dependency/portability findings in CLI output and `--json`.
-- When adopting a coupled skill across targets, warn before creating broken links and support preserve-zone local portability adaptations that survive upstream three-way merges.
+- Reuse existing transactional compile, preserve-zone, and `history/<stamp>/manifest.json` rollback machinery — do not expand compiler targets speculatively.
+- Prove end-to-end portability for a single verified practice across two real hosts, keeping evidence links, scope, manual-invocation semantics, and clean rollback intact.
 
 **Acceptance.**
-- Fixture test modeling a multi-tier pack (hub orchestrator + sibling leaf principles + host-specific plugin/path refs) accurately builds the dependency graph, distinguishes standalone leaves from composite hubs, and flags every host-coupling marker.
-- Adopting a hub without its dependencies emits an explicit actionable warning (and structured `--json` field) rather than silently shipping broken references.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
+- At least **3** real users actively request carrying the same verified practice across two real hosts.
+- Verified on both hosts: evidence stays traceable, scope and trigger semantics stay intact, rollback succeeds cleanly without clobbering user edits, and maintenance effort is lower than editing two native rule sets separately.
+- **Stop-Loss:** No real dual-host pull, or compatibility requires widening trigger scope → do not expand compiler; keep single-host native persistence.
 
 ---
 
-## P1 — Subgraph OKF Export, Harness Adapter Packaging & Community Diff (`collider subgraph`)  ✅ shipped 0.6.0
+## How an Execution Turn Works in `v0.7`
 
-**Problem.** `internal/upstream/okf.go` only parses external OKF files one-way. The original peer-exchange vision — slicing a vertical domain subgraph out of a local knowledge graph into an anonymized **Subgraph OKF → Harness Adapter** bundle, and diffing peer OKF bundles against a local community — does not exist yet.
-
-**Scope.**
-- Add `collider subgraph export`:
-  - Select a slice by `--community`, `--label`, `--entity`, or `--space` from `GraphSnapshot`.
-  - Run mandatory L1/L2 redaction + PII/project-path scrubbing + public-hygiene checks before writing output (fail-closed if unredacted secrets or private path shapes remain).
-  - Emit a self-contained OKF bundle (`index.md` / manifest, `crystals/`, `procedures/`, `skills/`, provenance & trust metadata) and optionally compile a multi-harness adapter directory (`.claude/skills`, `.cursor/rules`, `AGENTS.md` snippet).
-- Add `collider subgraph diff`:
-  - Scan an external/peer OKF bundle through `internal/upstream/scan.go`.
-  - Compare it structurally against a matching local community / canonical skills, highlighting complementary procedures, conflicting rules, and upgrade candidates.
-- Document commands and flags in `docs/reference.zh.md` and `docs/reference.en.md`.
-
-**Acceptance.**
-- Round-trip test: export a synthetic multi-note domain subgraph → verify zero private path/secret leakage → re-ingest via `internal/upstream/okf.go` without loss → compile into target harness adapters.
-- `subgraph diff` fixture test distinguishes: (a) missing high-value peer procedure, (b) already-covered local practice, and (c) local environment conflict.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
-
----
-
-## P1 — Value-Quality Eval Suite (Cognitive Lift & Cross-Project Synthesis Benchmarks)  ✅ shipped 0.6.0
-
-**Problem.** The `v0.5` golden eval (`collider eval` / `phase0/evals/golden_cases.json`) validates only the **safety floor** (anti-hallucination and anti-bloat on negative friction traces). Because value quality was never measured, autonomous runs optimized plumbing instead of insight quality.
-
-**Scope.**
-- Extend the evaluation harness (keeping existing 50-case safety eval + `--bloat` untouched and green) with a dedicated **value-quality benchmark suite** covering:
-  1. **Cross-project synthesis purity:** must extract true multi-project principles and reject single-project leaks.
-  2. **Zero-error workflow retro:** must detect concrete suboptimal habits against an external rubric with grounded multi-evidence citations.
-  3. **Anti-fluff negative controls:** must stay silent when a workflow already satisfies the benchmark or lacks multi-session evidence.
-  4. **Subgraph diff accuracy:** must separate genuine peer upgrades from local environment overrides.
-- Support both deterministic mock/structural CI checks (no network/keys) and optional live-model scoring reports (untracked, matching existing `last_real_eval.json` hygiene rules).
-
-**Acceptance.**
-- New value-eval suite runs in mock mode under `make check` and fails measurably when synthesis purity checks, zero-error habit detection, or anti-fluff gates are disabled (reverse-verified).
-- `TestPromptsMatchThePhase0Copy` and `TestEmbeddedSetMatchesPhase0` remain green.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
-
----
-
-## P2 — Graph-Aware Upstream Three-Way Skill Evolution  ✅ shipped 0.6.0
-
-**Problem.** Even with tracked upstreams (`Base` vs `Upstream` vs `Local`), real-world upgrades (`upstream_upgrade`) stayed at `0` because evolution relied exclusively on short-window error traces rather than combining upstream methodology evolution with local overrides, graph crystals, and multi-week behavioral evidence.
-
-**Scope.**
-- Close the full Git-style cognitive merge loop: `(Base + Upstream diff) × (Local Override + Preserve Zones) × (Graph Crystals + Real Sessions)` so upstream methodology improvements trigger evidence-backed, preserve-zone-safe upgrade proposals — even when local sessions did not hit hard errors, provided local workflow evidence shows the upstream upgrade closes a real gap.
-- Ensure upgrades can flow seamlessly from `collider retro` / `collider subgraph diff` into the existing human-gated `collider apply` transactional pipeline and `collider rollback`.
-
-**Acceptance.**
-- End-to-end fixture test demonstrates a tracked upstream adding a new engineering check, local skill holding custom preserve-zone constraints, and local graph/sessions lacking that check → produces a preserve-zone-intact `upstream_upgrade` patch that applies cleanly and rolls back cleanly.
-- Negative fixture where local graph/sessions already practice the check produces zero spurious churn.
-- `make check`, `make cross`, and `scripts/check_public_hygiene.sh` pass.
-
----
-
-## How an Execution Turn Works in `v0.6`
-
-1. Read [`AGENTS.md`](../AGENTS.md), [`docs/NORTH_STAR.md`](NORTH_STAR.md), and [`docs/archive/v0.5-drift-audit.md`](archive/v0.5-drift-audit.md) and pass the **4-question Pre-Work Alignment Gate**.
+1. Read [`AGENTS.md`](../AGENTS.md), [`docs/NORTH_STAR.md`](NORTH_STAR.md), and [`docs/ROADMAP.md`](ROADMAP.md), and pass the **4-question Pre-Work Alignment Gate**.
 2. Check actual repo state (`git status`, `git log -5`, `git tag --sort=-v:refname | head -3`) — never assume state from prose.
-3. Pick the highest-priority `⏳ open` block above (`P0` → `P1` → `P2`). Break large milestones into vertical, verifiable slices rather than sprawling rewrites.
-4. Implement + write regression and output-quality tests; reverse-verify key gates by disabling the check and confirming the test fails.
+3. Pick the highest-priority `⏳ open` block above (`P0` → `P1` → `P2`). Never start `P1` before `P0-1b` and `P0-2` pass; never start `P0-1b` before `P0-1a` passes.
+4. Implement in vertical, verifiable slices with regression tests and reverse-verified safety/value gates.
 5. Run the full verification gate (clear `TMPDIR` on macOS if it sits under `/Users`):
    ```bash
    make check
@@ -221,8 +138,8 @@
    ./scripts/check_public_hygiene.sh
    git diff --check
    ```
-6. Update `docs/reference.zh.md` and `docs/reference.en.md` for any CLI/flag additions, refresh `docs/spec-versions.json` when due, and tick a completed block here with `✅ shipped x.y.z` only after its acceptance criteria are measured and released.
+6. Update `docs/reference.zh.md` and `docs/reference.en.md` for any CLI/flag additions, refresh `docs/spec-versions.json` when due, and tick a completed block here with `✅ shipped x.y.z` (or `⛔ abandoned` with `**Conclusion.**` and ≥60 words) only after measured acceptance checks pass.
 
-## Definition of Done (`v0.6`)
+## Definition of Done (`v0.7`)
 
-All `P0` and `P1` blocks above are ticked with measured release versions (or explicitly `⛔ abandoned` with `**Conclusion.**` and empirical evidence), `make check` / `make cross` / `scripts/check_public_hygiene.sh` are green, and real-world dogfooding demonstrates non-zero cognitive lift against the North Star metrics in [`docs/NORTH_STAR.md`](NORTH_STAR.md).
+`P0-1a`, `P0-1b`, and `P0-2` pass their measured rework-reduction and zero-Mem cold-start gates (with at least one reproducible non-Mem rework-reduction case), `P1` ships and passes in-flow adoption checks (or is explicitly `⛔ abandoned` with empirical evidence), `make check` / `make cross` / `scripts/check_public_hygiene.sh` are green, and every frozen track stays frozen unless explicitly re-approved.
