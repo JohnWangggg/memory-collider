@@ -265,6 +265,18 @@ func isOverrideHeading(line string, level int) bool {
 	return title == "local overrides" || title == "本地覆盖"
 }
 
+// IsOverrideHeading reports whether a markdown heading line declares a
+// read-only local override section ("Local Overrides" or "本地覆盖", ignoring
+// case and trailing punctuation).
+func IsOverrideHeading(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	level, ok := headingLevel(trimmed)
+	if !ok {
+		return false
+	}
+	return isOverrideHeading(trimmed, level)
+}
+
 // mergeSpans unions the span lists and folds the overlapping ranges, so the
 // callers below see one sorted list of disjoint protected zones.
 func mergeSpans(lists ...[]span) []span {
