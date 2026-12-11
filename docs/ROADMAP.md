@@ -48,6 +48,12 @@
 - **`P0-1b` Gate (target 6 pairs):** At least **4/6** users experience less rework under Collider, median paired rework minutes are **≥20% lower** than plain AI retro, **≥3/6** show verifiable step changes in logs/revisions, and output quality does not regress.
 - **Stop-Loss:** Missing any threshold halts P1/P2 entry work and triggers root-cause diagnosis (evidence quality vs. action specificity vs. timing). Incomplete samples count as unverified, never passed.
 
+**Status (`2026-12-11` — `P0-1a` Run 1: `No-Go`, Expansion Paused / Standby).**
+- **Measured Result (frozen binary `86b53fb`, local `qwen2.5:7b-instruct-q4_K_M`, `rework-v1`, 3 paired tasks / 6 instances, `0` privacy violations):** Paired net rework deltas (`Δ = Control − Collider`) were `-0.05 min` (P1, loss), `+0.07 min` (P2, win), and `0.00 min` (P3, tie) — **1/3 wins, median `Δ = 0.00 min`**, failing the pre-registered majority-win and `median Δ > 0` kill-gate.
+- **Sample Limitation (Ceiling Effect):** All 6 instances were lightweight AI-executed tasks (`0.33–0.75 min` each) with `0.00 min` baseline rework across every run, reducing `Δ` to card-reading jitter rather than testing mid-task rework reduction. Although independent blind quality grading favored Collider (`5/5, 5/5, 4/5` vs. Control `4/5, 4/5, 4/5`, and Collider avoided Control's overfitted action in P3), quality parity/advantage does **not** substitute for the net rework-reduction gate.
+- **Disposition & Frozen Scope:** Strictly recorded as **`No-Go`**. New `v0.7` feature expansion is **paused (standby)**; `P0-1b`, MCP, desktop UI, and all previously frozen tracks remain frozen.
+- **Re-Entry Condition (`P0-1a-r2`):** Do not prep a rerun now. Re-open only with a fresh pre-registered `P0-1a-r2` protocol once the maintainer has accumulated **≥3 human-executed recurring task pairs** where each instance takes **≥20 minutes** and realistically exhibits mid-task rework.
+
 ---
 
 ## P0 — Zero-Mem-First Narrow Entry (Converged `retro` Core)  ⏳ open

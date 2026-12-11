@@ -73,12 +73,17 @@ flowchart LR
 ### 安装
 
 ```bash
-# macOS (Homebrew)
+# macOS（Homebrew Cask，安装后命令为 `collider`）
 brew install --cask johnwangggg/tap/memory-collider
 
-# 或从源码构建（Go 1.24+，纯 Go 零 CGO）
-go build -o bin/collider ./cmd/collider
+# 或从源码构建（Go 1.27.5+，纯 Go 零 CGO）
+CGO_ENABLED=0 go build -o bin/collider ./cmd/collider
+
+# 验证安装
+collider --version   # 或 ./bin/collider --version
 ```
+
+`linux` / `darwin` / `windows`（`amd64` 与 `arm64`）预编译包及 `checksums.txt` 也可从 [GitHub Releases](https://github.com/JohnWangggg/memory-collider/releases) 直接下载。
 
 ### 60 秒跑通 Zero-Mem 单步复盘
 
@@ -128,19 +133,22 @@ collider rollback <stamp>
 
 ### 真实输出长什么样？
 
-默认单步模式下，`collider retro` 只输出**一条带逐字引语证据的可验证动作**或诚实沉默态（`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`）。完整 `--full` 分诊与 `synthesize` 脱敏样例见 [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md)。
+默认单步模式下，未配置网关时 `collider retro` 仅预览精确输入范围，不调用模型、不生成建议（**0** 持久写入）；指定本地网关后，只输出**一条带逐字引语证据的可验证动作**或诚实沉默态（`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`）。完整 `--full` 分诊与 `synthesize` 脱敏样例见 [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md)。
 
 ```markdown
-# Single-Step Retro Card (`rework-v1`)
-- Status: `card` (1 verified step, 0 persistent writes)
-- Scope: `file:text` (1 evidence source, single-source notice)
+# Single-Step Retro
 
-## Try Once on Your Next Similar Task
-- **Step to change:** Confirm required fields, owner, and deadline before drafting section 2.
-- **Why (verbatim evidence):**
-  - `thread:input-session-1`: "Wait, we forgot owner and deadline, please redo section 2."
+- Rubric: `rework-v1`
+## Step To Try Once
+
+Confirm required fields, owner, and deadline before drafting section 2.
+
+- **Why:** Section 2 had to be redone because owner and deadline were not confirmed before drafting.
+- **How to verify:** Zero post-draft revisions for missing owner or deadline fields.
 - **Rubric anchor (`rework-v1`):** "Confirm scope, acceptance criteria, and key fields before drafting or coding."
-- **How to verify it helped:** Zero post-draft revisions for missing owner or deadline fields.
+- **Scope note:** backed by a single evidence source — suitable for a one-time trial, not a cross-session habit.
+- **Verbatim evidence:**
+  - `thread:input-session-1` — "Wait, we forgot owner and deadline, please redo section 2."
 ```
 
 ---

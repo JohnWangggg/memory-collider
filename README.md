@@ -73,12 +73,17 @@ flowchart LR
 ### Install
 
 ```bash
-# macOS (Homebrew)
+# macOS (Homebrew cask, installs the `collider` binary)
 brew install --cask johnwangggg/tap/memory-collider
 
-# Or build from source (Go 1.24+, pure Go, CGO_ENABLED=0)
-go build -o bin/collider ./cmd/collider
+# Or build from source (Go 1.27.5+, pure Go, zero CGO)
+CGO_ENABLED=0 go build -o bin/collider ./cmd/collider
+
+# Verify installation
+collider --version   # or ./bin/collider --version
 ```
+
+Prebuilt `linux` / `darwin` / `windows` (`amd64` and `arm64`) archives with `checksums.txt` are also available on [GitHub Releases](https://github.com/JohnWangggg/memory-collider/releases).
 
 ### Zero-Mem Single-Step Retro in 60 Seconds
 
@@ -128,19 +133,22 @@ Full command surface, config schema, and target specs live in the [Go CLI refere
 
 ### What Does the Output Look Like?
 
-In default single-step mode, `collider retro` returns either **one concrete step backed by verbatim quotes** or an honest silence state (`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`). Sanitized `--full` triage and `synthesize` examples live in [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md).
+In default single-step mode, without a configured gateway `collider retro` previews the exact input scope without calling a model or generating suggestions (`0` persistent writes). With a local gateway, it returns either **one concrete step backed by verbatim quotes** or an honest silence state (`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`). Sanitized `--full` triage and `synthesize` examples live in [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md).
 
 ```markdown
-# Single-Step Retro Card (`rework-v1`)
-- Status: `card` (1 verified step, 0 persistent writes)
-- Scope: `file:text` (1 evidence source, single-source notice)
+# Single-Step Retro
 
-## Try Once on Your Next Similar Task
-- **Step to change:** Confirm required fields, owner, and deadline before drafting section 2.
-- **Why (verbatim evidence):**
-  - `thread:input-session-1`: "Wait, we forgot owner and deadline, please redo section 2."
+- Rubric: `rework-v1`
+## Step To Try Once
+
+Confirm required fields, owner, and deadline before drafting section 2.
+
+- **Why:** Section 2 had to be redone because owner and deadline were not confirmed before drafting.
+- **How to verify:** Zero post-draft revisions for missing owner or deadline fields.
 - **Rubric anchor (`rework-v1`):** "Confirm scope, acceptance criteria, and key fields before drafting or coding."
-- **How to verify it helped:** Zero post-draft revisions for missing owner or deadline fields.
+- **Scope note:** backed by a single evidence source — suitable for a one-time trial, not a cross-session habit.
+- **Verbatim evidence:**
+  - `thread:input-session-1` — "Wait, we forgot owner and deadline, please redo section 2."
 ```
 
 ---
