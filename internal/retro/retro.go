@@ -436,37 +436,31 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	// Security scanning and portability/dependency analysis already ran on the
 	// full benchmark bodies above; compacting long skill bodies (e.g. 100KB+
 	// reference docs) prevents 100k-token single-shot prompts from timing out.
-	promptBenchmarks := compactBenchmarksForPrompt(cleanBenchmarks, 1800)
-	payloadBytes, err := json.Marshal(llmRetroPayload{
-		Mode:            mode,
-		UpstreamName:    in.UpstreamName,
-		SpaceID:         safeSnap.SpaceID,
-		Communities:     safeSnap.Communities,
-		Crystals:        safeSnap.Crystals,
-		Bridges:         safeSnap.Bridges,
-		Sessions:        safeSessions,
-		Benchmarks:      promptBenchmarks,
-		CanonicalSkills: in.CanonicalSkills,
-		Violations:      in.Violations,
-		UnobservedRules: in.UnobservedRules,
-	})
-	if err != nil {
-		return Report{}, fmt.Errorf("marshal retro payload: %w", err)
-	}
-
-	sysPrompt := SystemPrompt
 	if mode == ModeSingleStep {
-		sysPrompt = SingleStepSystemPrompt
-	}
-	raw, err := stage.Call(ctx, sysPrompt, string(payloadBytes), safeSnap.SpaceID)
-	if err != nil {
-		return Report{}, err
-	}
-	if reporter, ok := stage.(llm.UsageReporter); ok {
-		report.Usage = reporter.UsageReport()
-	}
-
-	if mode == ModeSingleStep {
+		promptBenchmarks := compactBenchmarksForPrompt(cleanBenchmarks, 1800)
+		payloadBytes, err := json.Marshal(llmRetroPayload{
+			Mode:            mode,
+			UpstreamName:    in.UpstreamName,
+			SpaceID:         safeSnap.SpaceID,
+			Communities:     safeSnap.Communities,
+			Crystals:        safeSnap.Crystals,
+			Bridges:         safeSnap.Bridges,
+			Sessions:        safeSessions,
+			Benchmarks:      promptBenchmarks,
+			CanonicalSkills: in.CanonicalSkills,
+			Violations:      in.Violations,
+			UnobservedRules: in.UnobservedRules,
+		})
+		if err != nil {
+			return Report{}, fmt.Errorf("marshal retro payload: %w", err)
+		}
+		raw, err := stage.Call(ctx, SingleStepSystemPrompt, string(payloadBytes), safeSnap.SpaceID)
+		if err != nil {
+			return Report{}, err
+		}
+		if reporter, ok := stage.(llm.UsageReporter); ok {
+			report.Usage = reporter.UsageReport()
+		}
 		parsedCard, parseErr := parseLLMSingleStepResponse(raw)
 		if parseErr != nil {
 			return Report{}, fmt.Errorf("parse single-step retro response: %w", parseErr)
@@ -486,33 +480,50 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 		return report, nil
 	}
 
-	parsed, err := parseLLMRetroResponse(raw)
-	if err != nil {
-		return Report{}, fmt.Errorf("parse retro response: %w", err)
+	// For large external packs (> maxBenchmarksPerBatch skills, e.g. 46-skill
+	// language suites), chunk benchmarks into sequential batches so each LLM call
+	// stays well below gateway timeouts and output token limits, then merge and
+	// deduplicate the gated findings deterministically.
+	batches := chunkBenchmarks(cleanBenchmarks, maxBenchmarksPerBatch)
+	merger := newRetroBatchMerger()
+	for bIdx, batch := range batches {
+		promptBenchmarks := compactBenchmarksForPrompt(batch, 1800)
+		violations := in.Violations
+		unobserved := in.UnobservedRules
+		if bIdx > 0 {
+			violations = nil
+			unobserved = nil
+		}
+		payloadBytes, err := json.Marshal(llmRetroPayload{
+			Mode:            mode,
+			UpstreamName:    in.UpstreamName,
+			SpaceID:         safeSnap.SpaceID,
+			Communities:     safeSnap.Communities,
+			Crystals:        safeSnap.Crystals,
+			Bridges:         safeSnap.Bridges,
+			Sessions:        safeSessions,
+			Benchmarks:      promptBenchmarks,
+			CanonicalSkills: in.CanonicalSkills,
+			Violations:      violations,
+			UnobservedRules: unobserved,
+		})
+		if err != nil {
+			return Report{}, fmt.Errorf("marshal retro payload: %w", err)
+		}
+		raw, err := stage.Call(ctx, SystemPrompt, string(payloadBytes), safeSnap.SpaceID)
+		if err != nil {
+			return Report{}, err
+		}
+		parsed, err := parseLLMRetroResponse(raw)
+		if err != nil {
+			return Report{}, fmt.Errorf("parse retro response: %w", err)
+		}
+		// Step 5: Deterministic Anti-Fluff Verification Gate per batch.
+		gated, dropped := ApplyAntiFluffGate(parsed, safeSnap, safeSessions, batch, in.CanonicalSkills)
+		merger.add(&report, gated, dropped)
 	}
-
-	// Step 5: Deterministic Anti-Fluff Verification Gate.
-	gated, dropped := ApplyAntiFluffGate(parsed, safeSnap, safeSessions, cleanBenchmarks, in.CanonicalSkills)
-	if gated.StructuralGaps != nil {
-		report.StructuralGaps = gated.StructuralGaps
-	}
-	if gated.MaturePrinciples != nil {
-		report.MaturePrinciples = gated.MaturePrinciples
-	}
-	if gated.StructuralEscalations != nil {
-		report.StructuralEscalations = gated.StructuralEscalations
-	}
-	if gated.StaleRules != nil {
-		report.StaleRules = gated.StaleRules
-	}
-	if gated.FollowUpActions != nil {
-		report.FollowUpActions = gated.FollowUpActions
-	}
-	if gated.Triage != nil {
-		report.Triage = gated.Triage
-	}
-	if dropped != nil {
-		report.DroppedFindings = dropped
+	if reporter, ok := stage.(llm.UsageReporter); ok {
+		report.Usage = reporter.UsageReport()
 	}
 	if upgrades := ComputeThreeWayUpgradesWithStage(ctx, in.TrackedSkills, safeSnap, safeSessions, stage); len(upgrades) > 0 {
 		report.UpgradeProposals = upgrades
@@ -524,6 +535,97 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 		len(report.Triage) == 0 &&
 		len(report.UpgradeProposals) == 0
 	return report, nil
+}
+
+const maxBenchmarksPerBatch = 15
+
+func chunkBenchmarks(items []Benchmark, batchSize int) [][]Benchmark {
+	if len(items) == 0 || batchSize <= 0 || len(items) <= batchSize {
+		return [][]Benchmark{items}
+	}
+	var batches [][]Benchmark
+	for start := 0; start < len(items); start += batchSize {
+		end := start + batchSize
+		if end > len(items) {
+			end = len(items)
+		}
+		batches = append(batches, items[start:end])
+	}
+	return batches
+}
+
+type retroBatchMerger struct {
+	seenTriage     map[string]bool
+	seenGap        map[string]bool
+	seenPrinciple  map[string]bool
+	seenEscalation map[string]bool
+	seenStale      map[string]bool
+	seenAction     map[string]bool
+}
+
+func newRetroBatchMerger() *retroBatchMerger {
+	return &retroBatchMerger{
+		seenTriage:     map[string]bool{},
+		seenGap:        map[string]bool{},
+		seenPrinciple:  map[string]bool{},
+		seenEscalation: map[string]bool{},
+		seenStale:      map[string]bool{},
+		seenAction:     map[string]bool{},
+	}
+}
+
+func (m *retroBatchMerger) add(report *Report, gated llmRetroResponse, dropped []DroppedFinding) {
+	for _, entry := range gated.Triage {
+		key := strings.ToLower(strings.TrimSpace(entry.BenchmarkName))
+		if key == "" || m.seenTriage[key] {
+			continue
+		}
+		m.seenTriage[key] = true
+		report.Triage = append(report.Triage, entry)
+	}
+	for _, gap := range gated.StructuralGaps {
+		key := normalizeText(gap.Title) + "|" + strings.ToLower(strings.TrimSpace(gap.BenchmarkName))
+		if m.seenGap[key] {
+			continue
+		}
+		m.seenGap[key] = true
+		report.StructuralGaps = append(report.StructuralGaps, gap)
+	}
+	for _, p := range gated.MaturePrinciples {
+		key := normalizeText(p.Title)
+		if key == "" || m.seenPrinciple[key] {
+			continue
+		}
+		m.seenPrinciple[key] = true
+		report.MaturePrinciples = append(report.MaturePrinciples, p)
+	}
+	for _, esc := range gated.StructuralEscalations {
+		key := strings.ToLower(strings.TrimSpace(esc.SkillName)) + "|" + normalizeText(esc.RuleText)
+		if m.seenEscalation[key] {
+			continue
+		}
+		m.seenEscalation[key] = true
+		report.StructuralEscalations = append(report.StructuralEscalations, esc)
+	}
+	for _, stale := range gated.StaleRules {
+		key := strings.ToLower(strings.TrimSpace(stale.SkillName)) + "|" + normalizeText(stale.RuleText)
+		if m.seenStale[key] {
+			continue
+		}
+		m.seenStale[key] = true
+		report.StaleRules = append(report.StaleRules, stale)
+	}
+	for _, act := range gated.FollowUpActions {
+		key := strings.ToLower(strings.TrimSpace(act.Kind)) + "|" + strings.ToLower(strings.TrimSpace(act.Target))
+		if m.seenAction[key] {
+			continue
+		}
+		m.seenAction[key] = true
+		report.FollowUpActions = append(report.FollowUpActions, act)
+	}
+	if len(dropped) > 0 {
+		report.DroppedFindings = append(report.DroppedFindings, dropped...)
+	}
 }
 
 func enrichBenchmarkPortability(benchmarks []Benchmark) {
