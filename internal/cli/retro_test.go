@@ -362,6 +362,22 @@ func TestRetroNarrowInputValidationAndSourceCategory(t *testing.T) {
 	}
 }
 
+func TestRetroNarrowPreservesOutcomeWithMessages(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "rework_msgs.json")
+	payload := `{"version":"retro-input/v1","source_category":"review_feedback","sessions":[{"thread_id":"pr-1","outcome":"friction","messages":[{"role":"user","content":"Please fix missing validation."},{"role":"assistant","content":"Fixed in follow-up commit."}]}]}`
+	if err := os.WriteFile(p, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := NewRootCmd()
+	sessions, _, _, _, _, _, err := loadNarrowRetroInput(cmd, p, false)
+	if err != nil {
+		t.Fatalf("loadNarrowRetroInput: %v", err)
+	}
+	if len(sessions) != 1 || sessions[0].Outcome != "friction" {
+		t.Fatalf("expected explicit outcome=friction to be preserved, got %+v", sessions)
+	}
+}
+
 func TestRetroNarrowStdinMutualExclusionWithInput(t *testing.T) {
 	cmd := NewRootCmd()
 	var outBuf, errBuf bytes.Buffer

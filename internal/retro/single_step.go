@@ -90,10 +90,11 @@ Your job is to inspect user-authorized real work materials and compare them agai
 
 Hard rules:
 1. Emit AT MOST ONE card. Never emit a checklist of multiple tips.
-2. Every evidence pointer MUST copy an exact "id" from the input sessions AND a VERBATIM substring (>= 6 chars) in "quote" copied directly from that session's summary, excerpt, or rework_spans.
+2. Every evidence pointer MUST copy an exact "id" from the input sessions AND a VERBATIM substring (>= 6 chars) in "quote" copied directly from that session's summary, excerpt, or rework_spans. The quote MUST cite actual rework, review pushback, or a defect — not just a PR/task title.
 3. "rubric_anchor" MUST be a VERBATIM substring (>= 6 chars) copied directly from the supplied rubric/benchmark body.
-4. If the evidence is too thin, ambiguous, or shows no concrete rework cause worth changing, return "card": null and set "silence_reason" to either "insufficient_evidence" or "no_worthwhile_change".
-5. Never invent facts or extrapolate beyond the provided text.
+4. "step_to_change" MUST NOT copy or thinly rephrase "rubric_anchor" or any generic rubric bullet. Name a concrete, reusable check or habit (what failure class to check, and when) that transfers to the next similar task without overfitting to one-off symbol or file names.
+5. If the evidence is too thin, one-off, or shows no concrete reusable rework cause worth changing, return "card": null and set "silence_reason" to either "insufficient_evidence" or "no_worthwhile_change".
+6. Never invent facts or extrapolate beyond the provided text.
 
 Return ONLY a single JSON object (no prose outside JSON):
 {
@@ -165,6 +166,15 @@ func ApplySingleStepGate(raw llmSingleStepResponse, rubricVersion string, snap m
 		})
 		return nil, SilenceInsufficientEvidence, dropped
 	}
+	if stepParrotsRubric(card.StepToChange, card.RubricAnchor, benchmarks) {
+		dropped = append(dropped, DroppedFinding{
+			Section: "single_step_card",
+			Title:   card.StepToChange,
+			Reason:  "generic_rubric_parrot",
+			Detail:  "step_to_change merely repeats or thinly paraphrases the rubric anchor instead of naming a concrete task-grounded step",
+		})
+		return nil, SilenceInsufficientEvidence, dropped
+	}
 
 	validEvidence, distinctKeys := filterGroundedCitationsStrict(card.Evidence, idx, true)
 	if len(distinctKeys) < 1 {
@@ -187,6 +197,73 @@ func singleStepStatus(mode, status string) string {
 		return status
 	}
 	return ""
+}
+
+// stepParrotsRubric rejects generic single-step cards whose step_to_change
+// merely copies or thinly paraphrases the rubric anchor or a rubric bullet.
+func stepParrotsRubric(step, anchor string, benchmarks []Benchmark) bool {
+	candidates := []string{anchor}
+	for _, b := range benchmarks {
+		for _, line := range strings.Split(b.Body, "\n") {
+			trimmed := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "-*#0123456789. "))
+			if len(trimmed) >= 12 {
+				candidates = append(candidates, trimmed)
+			}
+		}
+	}
+	normStep := normalizeText(step)
+	stepWords := tokenizeAlnumWords(step)
+	for _, c := range candidates {
+		normC := normalizeText(c)
+		if normC == "" {
+			continue
+		}
+		if normStep == normC {
+			return true
+		}
+		if len(normC) >= 20 && strings.Contains(normStep, normC) {
+			return true
+		}
+		if len(normStep) >= 20 && strings.Contains(normC, normStep) {
+			return true
+		}
+		if len(stepWords) >= 4 {
+			cSet := map[string]bool{}
+			for _, w := range tokenizeAlnumWords(c) {
+				cSet[w] = true
+			}
+			matched := 0
+			for _, w := range stepWords {
+				if cSet[w] {
+					matched++
+				}
+			}
+			if float64(matched)/float64(len(stepWords)) >= 0.70 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func tokenizeAlnumWords(s string) []string {
+	var words []string
+	var cur strings.Builder
+	flush := func() {
+		if cur.Len() > 0 {
+			words = append(words, cur.String())
+			cur.Reset()
+		}
+	}
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			cur.WriteRune(r)
+		} else {
+			flush()
+		}
+	}
+	flush()
+	return words
 }
 
 func normalizeSilenceReason(raw, fallback string) string {
