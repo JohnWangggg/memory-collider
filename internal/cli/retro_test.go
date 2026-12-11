@@ -378,6 +378,40 @@ func TestRetroNarrowPreservesOutcomeWithMessages(t *testing.T) {
 	}
 }
 
+func TestExtractReworkSpansBackfillsSubstantiveReviewContext(t *testing.T) {
+	// 1. Thread with engineering review signal preserves both signal turn and substantive context turns chronologically.
+	reworkThread := trace.Thread{
+		ID: "pr-review-1",
+		Messages: []trace.Message{
+			{Role: "user", Content: "PR #101: optimize range window"},
+			{Role: "user", Content: "The undocumented nil-ness invariant on floatWindow can panic for future callers."},
+			{Role: "user", Content: "Do we want to document what happens when partial labels match in the configuration docs?"},
+			{Role: "assistant", Content: "Thanks, documented and added tests."},
+		},
+	}
+	sum := summarizeThreadForRetro(reworkThread)
+	if len(sum.ReworkSpans) != 2 {
+		t.Fatalf("expected 2 preserved middle spans (signal + substantive backfill), got %+v", sum.ReworkSpans)
+	}
+	if !strings.Contains(sum.ReworkSpans[0], "invariant") || !strings.Contains(sum.ReworkSpans[1], "partial labels match") {
+		t.Fatalf("expected chronological preservation of both turns, got %+v", sum.ReworkSpans)
+	}
+
+	// 2. Smooth thread with zero rework signals keeps ReworkSpans empty and outcome smooth.
+	smoothThread := trace.Thread{
+		ID: "smooth-1",
+		Messages: []trace.Message{
+			{Role: "user", Content: "Add README badge"},
+			{Role: "user", Content: "Looks great to me, clean formatting and clear wording across the whole doc."},
+			{Role: "assistant", Content: "Merged, thank you!"},
+		},
+	}
+	smoothSum := summarizeThreadForRetro(smoothThread)
+	if len(smoothSum.ReworkSpans) != 0 || smoothSum.Outcome != "smooth" {
+		t.Fatalf("smooth thread must not backfill rework spans, got outcome=%q spans=%+v", smoothSum.Outcome, smoothSum.ReworkSpans)
+	}
+}
+
 func TestRetroNarrowStdinMutualExclusionWithInput(t *testing.T) {
 	cmd := NewRootCmd()
 	var outBuf, errBuf bytes.Buffer
