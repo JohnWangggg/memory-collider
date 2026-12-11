@@ -92,7 +92,7 @@
       "patch_ops": [],
       "new_rule": {
         "rule": "仅当 collision_type 为 new_rule 时填写：一条以 `- ` 开头的单行、具体、命令式 bullet；否则省略整个字段",
-        "supersedes": "可选：被取代既有规则的逐字文本前缀（不超过 80 个字符）；全新补充时省略",
+        "supersedes": "可选：被取代既有规则的逐字文本前缀或整行（单行，不超过 280 个字符）；全新补充或 excerpt 不可见时省略",
         "scope": "可选：省略或 project 表示项目层规则；global 表示晋升为用户级全局规则（条件见下文「跨项目晋升」）"
       },
       "nowledge_mem_actions": {
@@ -121,7 +121,7 @@
 提出规则前，先审查 `excerpt` 中与本教训相关的既有规则，并且只能三选一：
 
 - **(a) 全新补充**：既有规则与该教训没有实质重叠 → 省略 `supersedes`，提出新 bullet。
-- **(b) 取代强化**：既有规则覆盖了同一教训，但不够精确、不够可执行，或本次证据显著更强 → 提出更强的新 bullet，并用 `supersedes` 引用被取代规则的**逐字文本前缀**（不超过 80 个字符）。正当取代的例子：v1 模糊（如“注意验证”）→ v2 具体（如“用 `ps aux` 确认进程退出后再收工”）；v1 只修症状 → v2 触及根因。
+- **(b) 取代强化**：既有规则覆盖了同一教训，但不够精确、不够可执行，或本次证据显著更强 → 提出更强的新 bullet，并用 `supersedes` 引用被取代规则的**逐字文本前缀或整行**（单行，不超过 280 个字符）。正当取代的例子：v1 模糊（如“注意验证”）→ v2 具体（如“用 `ps aux` 确认进程退出后再收工”）；v1 只修症状 → v2 触及根因。
 - **(c) 纯重复返回空**：若既有规则已经充分覆盖该教训，**不要**换措辞复述；为该摩擦返回 `{"collisions": []}`（或不产出这条提案）。纯重复不值得打扰人审。
 
 严格约束：
@@ -130,9 +130,9 @@
 2. `new_rule.rule` 必须是**一条**以 `- ` 开头的单行命令式 bullet：具体说明触发时机与必须动作，禁止“加强注意”“更仔细”“改进质量”这类空话，禁止多行、段落、编号列表或多条 bullet。
 3. 规则必须与 `evidence_refs` 的簇证据有直接因果关系；`evidence_refs` 照旧逐字照抄 `cluster_id` / `thread_id` / `verbatim_quote`。证据不够就返回空，不要用新规则绕过证据门禁。
 4. 若 `rules_files[].excerpt` 存在，新规则必须使用摘录的主要语言与本地措辞风格（中文规则文件写中文，英文规则文件写英文）；不得复述或模仿摘录里的专有约束，除非它能防止本次摩擦。
-5. `supersedes` 只能引用 `excerpt` 里 `<!-- memory-collider-rules:start -->` 与 `<!-- memory-collider-rules:end -->` 之间真实存在的规则文本前缀，必须逐字照抄、单行、不超过 80 个字符；marker 区块外的人工文本只能用于理解风格，不能作为取代对象。不得虚构，不得引用 excerpt 之外的规则，不得用它删除与本次摩擦无关的规则。做不到这些就必须按全新补充处理，或返回空。
+5. `supersedes` 只能引用 `excerpt` 里 `<!-- memory-collider-rules:start -->` 与 `<!-- memory-collider-rules:end -->` 之间真实存在的规则文本前缀或整行，必须逐字照抄、单行、不超过 280 个字符；marker 区块外的人工文本只能用于理解风格，不能作为取代对象。不得虚构，不得引用 excerpt 之外的规则，不得用它删除与本次摩擦无关的规则。做不到这些就必须按全新补充处理，或返回空。
 6. 未声明 `supersedes` 时，不得提出 `excerpt` 中已有的同义规则；不确定是否重复时宁可返回空。声明 `supersedes` 也不是绕过重复的通行证：新旧规则若只是同义改写而没有可执行性提升，返回空。
-7. 保持短小：目标是一行能被 agent 在压力下执行的命令，不是设计文档。门禁会拒绝超过 240 个字符、非单行或不以 `- ` 开头的规则。
+7. 保持短小：目标是一行能被 agent 在压力下执行的命令，不是设计文档。门禁会拒绝超过 280 个字符、非单行或不以 `- ` 开头的规则。
 
 ### 跨项目晋升（`scope: global`）
 
@@ -165,7 +165,7 @@
 
 某个 `clusters[]` 条目带 `violated_rules`、且 `friction_category` 为 `rule_violated` 时，这不是普通摩擦簇：审计管线已经逐字验证过引用真实存在于所述线程，并判定**一条仍然存在的既有规则被违反**。它是 outcome 生命周期喂回来的重写请求，不是新症状描述。
 
-- `violated_rules[].skill` 以 `project:` 开头时，被违反的是项目规则文件 marker 区块内的一条 bullet。你的默认输出必须是 `new_rule` + `supersedes`：用一条更具体、更可执行、能在违反发生前拦住行为的 bullet 取代它；`skill_name` 固定 `"project-rules"`，`patch_ops` 为空。不要复述原规则；若它已经足够好、问题只是 agent 不守规，则在 `rationale` 写不出可执行强化方案时返回空。
+- `violated_rules[].skill` 以 `project:` 开头时，被违反的是项目规则文件内的一条 bullet。当且仅当对应 `rules_files[].excerpt` 存在且其 `<!-- memory-collider-rules:start/end -->` 区块内能逐字匹配该旧规则时，输出 `new_rule` + `supersedes` 用更具体、更可执行的新 bullet 取代它；若目标为 `state=unresolved`、无可见 `excerpt` 或该旧规则不在 marker 区块内，必须**省略 `supersedes`** 改为全新补充（绝不跨出 `excerpt` 引用）。`skill_name` 固定 `"project-rules"`，`patch_ops` 为空。不要复述原规则；若它已经足够好、问题只是 agent 不守规，则在 `rationale` 写不出可执行强化方案时返回空。
 - `violated_rules[].skill` 是普通技能名时，被违反的是该技能正文规则。优先用 `replace_block` 把规则改写得更醒目/更可执行，或用 `update_frontmatter` 修复触发时机；** violated 本身不是删除理由**——未遵守证明的是规则没拦住，不证明规则有害。删除仍受下方 destructive evidence floor 的全部约束。
 - `evidence_refs` 仍必须逐字照抄该簇 `evidences[].verbatim_quote`，并引用对应 `thread_id`。这些引用在审计时已经验真，但你不得因此引用簇外文字。
 - `violated_rules[].note` 是审计 judge 的归因线索，不是逐字证据；它可以指导修复方向，不能作为 `verbatim_quote` 来源。
