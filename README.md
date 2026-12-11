@@ -4,13 +4,13 @@
 
 <h1>Memory Collider</h1>
 
-<p><strong>Not a second memory system.</strong><br/>
-Find the single highest-leverage step to change on your next recurring task — backed by verbatim evidence, tried once with zero persistent writes, and kept only when it measurably cuts rework.</p>
+<p><strong>Break the personal memory local-optimum trap.</strong><br/>
+Not a second memory store, not a bulk-install skill marketplace, and not an inward-only AI retro prompt — an <strong>evidence-based external methodology collider</strong> that collides security-scanned expert skill packs against your local rules and real work traces, with fail-closed privacy and one-command rollback.</p>
 
 <p>
   <a href="https://github.com/JohnWangggg/memory-collider/actions/workflows/ci.yml"><img src="https://github.com/JohnWangggg/memory-collider/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/JohnWangggg/memory-collider/releases"><img src="https://img.shields.io/github/v/release/JohnWangggg/memory-collider" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.24+" />
+  <img src="https://img.shields.io/badge/go-1.27.5%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.27.5+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
 </p>
@@ -30,17 +30,17 @@ Find the single highest-leverage step to change on your next recurring task — 
 
 ## Why Memory Collider?
 
-Personal AI memory and native host rules (Nowledge Mem's background skill/rule drafts, Claude Code auto-memory, Cursor Rules, Codex `AGENTS.md`) are already good at recording history and preferences. Everyday productivity rarely stalls because *"the AI forgot"* — it stalls on three gaps:
+Inward-only memory and self-retro tools (**Nowledge Mem** background skill/rule drafts, **`deja-vu`** local session search, **Claude Code** auto-memory, **Cursor Rules**, or pasting a session into a plain AI prompt) only look **inward** at your own past. They are great at recording history, yet they inevitably reinforce your existing blind spots. Meanwhile, blindly installing 50 community `SKILL.md` files bloats agent context and clashes with your local toolchain.
 
-| Dimension | Native Host Auto-Memory | Plain AI Retro | **Memory Collider** |
+| Dimension | Inward-Only Memory & Self-Retro | Bulk-Installing Skill Packs | **Memory Collider** |
 |---|---|---|---|
-| **Breaks the Local Optimum Trap** | Reinforces smooth, zero-error habits | Generic advice, easy to hallucinate | Collides real rework spans against a pinned external rubric (`rework-v1`) |
-| **Evidence Integrity** | Summarized prose | Unchecked quotes & self-confirmation | **Single-field verbatim quote gate** + independent-event deduplication |
-| **Cold-Start Friction** | Tied to one host | Copy-paste, no privacy guardrail | **Zero-Mem, zero-config default** (`--input`, `--stdin`, `--current-project --source opencode`) |
-| **Write Discipline** | Silently appends rules | Manual copy-paste | **Try Once (0 persistent writes)**; transactional `apply` + `rollback` only after proof |
-| **Privacy & Safety** | Host-dependent | Manual redaction | **Fail-closed privacy gates**, L1/L2 redaction, loopback-only single-step generation |
+| **Breaks the Local Optimum Trap** | Reinforces smooth, zero-error habits | Dumps unverified prose without checking fit | Collides **external expert methodology packs** against your **real work traces & local rules** |
+| **Context Discipline** | Summarizes past notes | Bloats prompt with redundant or irrelevant skills | **4-Bucket Progressive Pack Triage**: filters out `already_internalized` & `not_applicable`, pilots only proven gaps |
+| **Upstream Evolution** | No upstream awareness | Next sync overwrites your local constraints | **Upstream × Local Override × Real Traces** three-way evolution preserving `## Local Overrides` |
+| **Evidence & Safety** | Unchecked prose or host-dependent | Untrusted third-party instructions | **Mandatory static security scan** before any LLM call, verbatim evidence gates, L1/L2 redaction, fail-closed privacy |
+| **Write & Rollback** | Silent appends or manual edits | Irreversible file sprawl | **Reviewed transactional `apply`** across hosts + single-stamp atomic `rollback` |
 
-Memory Collider enforces a tight, falsifiable loop: **zero-Mem-first, evidence-gated single-step retro (`collider retro`) → try one step once (0 persistent writes) → compile transactionally with one-command rollback only after rework actually drops**. Nowledge Mem graph enrichment remains an **optional advanced layer**, never a cold-start prerequisite (see [North Star](docs/NORTH_STAR.md) and [Roadmap](docs/ROADMAP.md)).
+Memory Collider closes a disciplined outward × inward loop: **subscribe external packs as read-only benchmarks (`sync` + static scan) → 4-bucket progressive triage & cognitive diff (`retro --upstream`) → selectively pilot & evolve via three-way merge (`adopt` / `collide` / `apply`) with one-command `rollback`**. See [North Star](docs/NORTH_STAR.md) and [Roadmap](docs/ROADMAP.md) for the full product thesis and empirical lessons.
 
 ---
 
@@ -48,22 +48,24 @@ Memory Collider enforces a tight, falsifiable loop: **zero-Mem-first, evidence-g
 
 ```mermaid
 flowchart LR
-    subgraph Input["Authorized Local Evidence (Explicit, Least-Privilege)"]
-        I["--input <file> · --stdin\n(exported chat, revisions, review notes)"]
-        O["--current-project --source opencode\n(exact cwd match, read-only SQLite, 0 WAL sidecars)"]
+    subgraph Outward["External Methodologies (Read-Only Benchmarks)"]
+        U["Curated Skill Packs & Peer OKF Bundles\n(superpowers, trailofbits, golang-skills, OKF)\nStatic Security Scan before any model reads"]
     end
 
-    subgraph Core["Memory Collider Core (Zero-Mem Default)"]
-        R["collider retro (single-step default)\nMiddle-Rework Extraction · L1/L2 Redaction\nVerbatim Quote & Independent-Event Gate · rework-v1"]
-        Card["At Most 1 Single-Step Card\n(What to change / Why + Verbatim Quote / How to verify)\nor Honest Silence (insufficient_evidence / blocked_by_privacy / no_worthwhile_change)"]
+    subgraph Inward["Your Real Context (Fail-Closed & L1/L2 Redacted)"]
+        T["Cross-Tool Local Traces\n(Claude Code · OpenCode · Cursor · Devin · OMP)"]
+        G["Nowledge Mem Graph (Optional Enrichment)\n(communities · crystals · bridges)"]
+        L["Canonical Skills & Local Overrides"]
     end
 
-    subgraph Optional["Optional Advanced Layer (--full / Multi-Host)"]
-        G["Nowledge Mem Graph & Benchmark Packs (role: benchmark)\ncollider retro --full · collider synthesize · collider apply / rollback"]
+    subgraph Core["Memory Collider Engine"]
+        Triage["4-Bucket Pack Triage & Cognitive Diff\n(collider retro --upstream <pack>)\nalready_internalized · high_value_gap_pilot\nheavy_needs_adaptation · not_applicable"]
+        Evolve["Three-Way Evolution & Transactional Compile\n(collider adopt / collide / apply / rollback)\nUpstream × Local Override × Real Traces\n+ Subgraph OKF Harness Adapters"]
     end
 
-    I & O --> R --> Card
-    Card -. "Only after measured rework drops" .-> Optional
+    U & T & G --> Triage
+    Triage -. "Human-reviewed pilot only" .-> Evolve
+    L --> Evolve
 ```
 
 ---
@@ -85,46 +87,40 @@ collider --version   # or ./bin/collider --version
 
 Prebuilt `linux` / `darwin` / `windows` (`amd64` and `arm64`) archives with `checksums.txt` are also available on [GitHub Releases](https://github.com/JohnWangggg/memory-collider/releases).
 
-### Zero-Mem Single-Step Retro in 60 Seconds
-
-No `config.yaml`, no Nowledge Mem, no network calls, and **0 persistent writes**:
+### External Methodology Collision in 3 Steps
 
 ```bash
-# 1. Preview scope and L1/L2 redaction on a local rework note or exported chat
-collider retro --input ./notes/pr-rework.txt
-
-# 2. Or pipe directly from stdin (plain UTF-8 or retro-input/v1 JSON)
-cat ./notes/pr-rework.txt | collider retro --stdin --json
-
-# 3. Or inspect recent OpenCode sessions for the exact current directory (read-only, 0 WAL sidecars)
-collider retro --current-project --source opencode --json
-
-# 4. Generate at most 1 verbatim-verified single-step card via an explicit local loopback gateway
-collider retro --input ./notes/pr-rework.txt --gateway local-ollama
-```
-
-> Bare `collider retro` never scans disks, reads stdin, or touches the network — it returns an explicit `insufficient_evidence` preview immediately.
-
-<details>
-<summary><strong>Optional Advanced Mode (<code>--full</code>, Nowledge Mem Graph, and Multi-Host Compilation)</strong></summary>
-
-```bash
-# Initialize ~/.memory-collider (0700) and verify environment
+# 1. Initialize ~/.memory-collider (0700) and verify environment & gateways
 collider init
 collider doctor
 
-# Sync subscribed role:benchmark packs with mandatory static security scanning
+# 2. Subscribe external packs in config.yaml with role: benchmark, then sync + security-scan
 collider sync
 
-# Run full v0.6 multi-section Cognitive Diff & 4-bucket upstream pack triage
-collider retro --full --upstream superpowers --space default --days 7 --out retro.md
+# 3. Run 4-bucket progressive pack triage & cognitive diff against your real traces (+ optional Nowledge Mem graph)
+collider retro --upstream superpowers --space default --days 7 --out retro-superpowers.md
 
+# 4. Selectively adopt a high_value_gap_pilot skill and evolve with transactional multi-host rollback
+collider adopt ~/.memory-collider/cache/bases/superpowers/test-driven-development
+collider collide --days 7 --space default
+collider apply latest
+collider rollback <stamp>
+```
+
+<details>
+<summary><strong>Cross-Project Graph Synthesis, Subgraph OKF & Zero-Config Local Preview</strong></summary>
+
+```bash
 # Distill cross-project principles from Nowledge Mem (>=2 independent projects)
 collider synthesize --space default --min-projects 2 --out synthesis.md
 
-# Apply reviewed changes transactionally; roll back in one command anytime
-collider apply latest
-collider rollback <stamp>
+# Export an anonymized domain Subgraph OKF bundle (+ multi-harness adapters) and diff peer bundles
+collider subgraph export --space default --community storage --out ./bundle --adapters
+collider subgraph diff ./peer-bundle --space default --out diff.md
+
+# Lightweight zero-config local preview helper (no config.yaml, 0 persistent writes)
+collider retro --input ./notes/session-export.txt --json
+collider retro --current-project --source opencode --json
 ```
 
 </details>
@@ -133,42 +129,49 @@ Full command surface, config schema, and target specs live in the [Go CLI refere
 
 ### What Does the Output Look Like?
 
-In default single-step mode, without a configured gateway `collider retro` previews the exact input scope without calling a model or generating suggestions (`0` persistent writes). With a local gateway, it returns either **one concrete step backed by verbatim quotes** or an honest silence state (`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`). Sanitized `--full` triage and `synthesize` examples live in [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md).
+Instead of blindly dumping dozens of external skills into your agent, `collider retro --upstream <pack>` classifies every skill into four actionable buckets backed by verbatim local evidence, and highlights concrete workflow gaps and structural escalation candidates. Full sanitized examples (including `synthesize`) live in [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md).
 
 ```markdown
-# Single-Step Retro
+# Upstream Pack Onboarding Triage (`superpowers`)
 
-- Rubric: `rework-v1`
-## Step To Try Once
+- Sessions analyzed: 13 (13 smooth / zero-error)
+- External benchmarks: 15 scanned, 15 clean
+- Redaction: 1 sensitive span(s) masked before LLM call
 
-Confirm required fields, owner, and deadline before drafting section 2.
+## Upstream Pack Onboarding Triage
 
-- **Why:** Section 2 had to be redone because owner and deadline were not confirmed before drafting.
-- **How to verify:** Zero post-draft revisions for missing owner or deadline fields.
-- **Rubric anchor (`rework-v1`):** "Confirm scope, acceptance criteria, and key fields before drafting or coding."
-- **Scope note:** backed by a single evidence source — suitable for a one-time trial, not a cross-session habit.
-- **Verbatim evidence:**
-  - `thread:input-session-1` — "Wait, we forgot owner and deadline, please redo section 2."
+- `brainstorming` -> `high_value_gap_pilot`: Design comparison and implementation are compressed into one turn with no reviewable design doc; low-cost pilot candidate.
+- `test-driven-development` -> `high_value_gap_pilot`: Coverage grows, but the order is "edit code -> patch failing tests"; piloting red-green-refactor yields pre-change failure proof.
+- `systematic-debugging` -> `already_internalized`: Failures are already diagnosed layer-by-layer with post-fix verification rather than guesswork.
+- `executing-plans` -> `heavy_needs_adaptation`: Assumes custom workspace ledger scripts that duplicate existing repo conventions.
+- `diagnosing-superpowers` -> `not_applicable`: Targets upstream bug-report transcripts specific to the benchmark pack itself.
+
+## Structural Escalation Candidates
+
+- `project:repo-cli` -> escalate to `lint`: Add a repo-level CI lint check instead of repeating prose reminders.
+
+## Optional Follow-Up Actions
+
+- **pilot_benchmark** `test-driven-development` (`collider adopt superpowers/test-driven-development`)
 ```
 
 ---
 
 ## Core Capabilities
 
-### 1. Zero-Mem Single-Step Retro (`collider retro`, default)
-- **Explicit, least-privilege inputs**: `--input <file>`, `--stdin` (UTF-8 text or `retro-input/v1` JSON), or `--current-project --source opencode`.
-- **Middle-of-thread rework extraction**: captures revision, rollback, and error turns in the middle of sessions instead of only head/tail summaries.
-- **Verbatim single-field gate & independent-event dedupe**: every quote must match a single field verbatim (no cross-field splicing), and duplicated imports or thread + derived Crystal pairs never double-count.
-- **One card or honest silence**: emits at most one actionable step (`what to change / why / how to verify`), or explicit silence.
+### 1. External Pack Subscription, Security Scan & 4-Bucket Triage (`sync` + `retro --upstream`)
+- **Never bulk-compile external packs**: subscribe community repos (`git`, `local_dir`, `raw_url`, `okf`) as `role: benchmark` (read-only reference pool).
+- **Mandatory static security scanning**: every external skill passes `internal/upstream/scan.go` (blocking hidden Unicode, pipe-to-shell commands, secret exfiltration, prompt injection, and unreviewed privilege escalation) before any model reads it, while tolerating benign nested YAML metadata found in real community `SKILL.md` packs.
+- **4-bucket progressive funnel**: classifies every external skill against your actual sessions (including smooth, zero-error sessions) into `already_internalized`, `high_value_gap_pilot`, `heavy_needs_adaptation`, or `not_applicable` — backed by verbatim local evidence and an Anti-Fluff gate.
+- **Structural escalation**: when prose reminders keep failing, recommends escalating structurally (**Architecture → Types → Lint → Test → Prose Rule**) instead of piling on more Markdown.
 
-### 2. Full Cognitive Diff & 4-Bucket Pack Triage (`collider retro --full`)
-- **Never bulk-compile external packs**: subscribe packs as `role: benchmark` (read-only reference pool), triage skills into `already_internalized` / `high_value_gap_pilot` / `heavy_needs_adaptation` / `not_applicable`, and promote only proven items through `pilot → active`.
-- **Structural escalation**: recommends turning repeatedly violated prose rules into `lint`, `test`, or validation scripts instead of piling on more markdown.
+### 2. Upstream-Aware Three-Way Evolution & Transactional Multi-Host Compile (`collide` / `adopt` / `apply` / `rollback`)
+- **Three-way collision (`Upstream × Local Override × Real Traces`)**: consumes 6 trace sources (Nowledge Mem, Claude Code, OpenCode, Cursor, Devin CLI, OMP) with UUID deduplication and structured tool-error signals; merges upstream updates without overwriting your `<!-- memory-collider:preserve -->` or `## Local Overrides` zones.
+- **Transactional four-target compilation**: see [the four-target compilation contract](docs/reference.en.md#the-four-target-compilation-contract); `canonical/` and all targets (`.claude/skills`, `.agents/skills`, `.cursor/rules`, `AGENTS.md`, Nowledge Mem MCP) share one `history/<stamp>/manifest.json` for atomic one-command rollback, preserving `disable-model-invocation: true` manual-trigger semantics.
 
-### 3. Optional Graph Synthesis, Subgraph OKF & Transactional Multi-Host Compile
-- **Cross-project synthesis (`collider synthesize`)**: consumes Nowledge Mem `communities`, `crystals`, and `bridges`, promoting only principles proven across ≥2 independent projects while keeping repo-local details isolated.
-- **Subgraph OKF exchange (`collider subgraph`)**: export sanitized OKF knowledge bundles and statically scan + diff peer packs before adopting anything.
-- **Transactional multi-target compilation (`apply` / `rollback`)**: see [the four-target compilation contract](docs/reference.en.md#the-four-target-compilation-contract); `canonical/` and all targets (`.claude/skills`, `.agents/skills`, `.cursor/rules`, `AGENTS.md`) share one `history/<stamp>/manifest.json` for atomic rollback, preserving `disable-model-invocation: true` manual-trigger semantics.
+### 3. Cross-Project Graph Synthesis & Subgraph OKF Harness Adapters (`synthesize` + `subgraph`)
+- **Nowledge Mem high-order graph enrichment (`collider synthesize`)**: optionally consumes `communities`, `crystals`, and `bridges`, promoting only isomorphic engineering principles proven across ≥2 independent projects while isolating repo-private details.
+- **Subgraph OKF exchange (`collider subgraph`)**: slices a domain subgraph into an anonymized, public-hygiene-checked OKF bundle (with optional multi-harness `--adapters`), and scans + diffs peer bundles against your local graph and canonical skills before adopting anything.
 
 ---
 
@@ -176,9 +179,10 @@ Confirm required fields, owner, and deadline before drafting section 2.
 
 | Layer | Owner | Owns | Does Not Own |
 |---|---|---|---|
-| **Memory & Knowledge Graph** | Nowledge Mem (optional) | Session ingestion, entity/relation graph, community clustering, crystals | External benchmark collision, multi-harness compilation & rollback |
-| **Evidence-Gated Retro & Compilation** | **Memory Collider** | Zero-Mem single-step retro, verbatim evidence gates, optional graph synthesis & 4-bucket triage, transactional multi-host compilation | Raw memory storage, realtime tool-call blocking |
-| **Execution Runtime** | Claude Code / Cursor / Codex / OpenCode / OMP / Alma | Session execution, context loading, runtime hooks | Cross-harness canonical lifecycle & external methodology triage |
+| **Long-Term Knowledge Graph** | Nowledge Mem *(optional enrichment)* | Cross-app capture, entity/relation graph, community clustering, crystals, working memory, inward self-retro drafts | External benchmark triage, three-way upstream skill merge, cross-host transactional compile & rollback |
+| **Local Session Indexes** | Local Trace Stores / `deja-vu` *(optional input)* | Fast local transcript search, line blame, pre-commit restore, agent handoff | External methodology collision, pack security scanning, evidence-gated skill evolution |
+| **External Methodology Collider** | **Memory Collider** | Upstream subscription & static security scan, **4-bucket pack triage**, **Upstream × Local × Traces three-way evolution**, **Subgraph OKF** export/diff, fail-closed privacy & transactional multi-host compile/rollback | Competing as a raw memory database, inward-only generic retro without external benchmarks, bulk pack installation |
+| **Execution Runtime** | Claude Code / Cursor / Codex / OpenCode / OMP / Alma | Session execution, native auto-memory, repo-scoped rules | Cross-harness canonical lifecycle & external benchmark triage |
 
 ---
 
@@ -186,11 +190,10 @@ Confirm required fields, owner, and deadline before drafting section 2.
 
 Memory Collider is **local-first and fail-closed** by default. See [Key invariants](docs/reference.en.md#key-invariants) for the complete contract:
 
-- **Fail-closed privacy gates**: single-step mode rejects remote/non-loopback gateways outright (`blocked_by_privacy`, exit `2`, 0 requests) and hardens loopback clients against proxies, redirects, and DNS rebinding. Full mode denies `privacy_spaces` and unknown projects by default; L1/L2 secret and high-entropy redaction runs before any LLM call.
-- **Least-privilege read-only access**: `--current-project --source opencode` matches canonical directories verbatim (no subdirectories, sibling prefixes, or whitespace trimming) and refuses active WAL databases rather than creating `-wal`/`-shm` sidecars.
-- **Upstream static security scan**: every external repo or OKF pack is scanned for hidden Unicode, pipe-to-shell commands, secret exfiltration, prompt injection, and unreviewed privilege escalation before any model reads it.
-- **Anti-hallucination & anti-bloat**: machine patches use whitelisted `patch_ops` only; `<!-- memory-collider:preserve -->` and `## Local Overrides` regions are strictly protected.
-- **Atomic transactions & hard budgets**: two-layer optimistic locking + unified `manifest.json` rollback; `max_tokens_per_run` and USD caps are checked before requests leave the machine.
+- **Upstream static security scan**: every external repo or OKF pack is scanned for hidden Unicode, pipe-to-shell commands, secret exfiltration, prompt injection, and unreviewed privilege escalation before any model reads it; executable scripts require explicit `allow_scripts` approval.
+- **Fail-closed privacy gates & L1/L2 redaction**: `privacy_spaces` are locked to local models, new projects must be explicitly confirmed (`local` vs. `remote`) before any egress, and L1/L2 secret + high-entropy redaction runs before any remote LLM call or MCP payload return.
+- **Anti-hallucination & anti-bloat**: machine patches use whitelisted structured `patch_ops` only with verbatim citation verification; `<!-- memory-collider:preserve -->` and `## Local Overrides` regions are strictly protected.
+- **Atomic transactions & hard budgets**: two-layer optimistic locking + unified `history/<stamp>/manifest.json` rollback; `max_tokens_per_run` and `max_remote_cost_usd` caps are checked before requests leave the machine.
 - **Strict CLI contracts**: `--json` emits exactly one JSON document on stdout; blocked/refused states consistently exit with code `2`.
 
 ---
@@ -199,11 +202,11 @@ Memory Collider is **local-first and fail-closed** by default. See [Key invarian
 
 | Document | Purpose |
 |---|---|
-| [docs/NORTH_STAR.md](docs/NORTH_STAR.md) | `v0.7` vision, rework-reduction-first principle, and architectural boundaries |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | `v0.7` P0/P1/P2 gates, frozen tracks, and active work queue |
-| [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md) | Sanitized real output excerpts from `retro` and `synthesize` |
+| [docs/NORTH_STAR.md](docs/NORTH_STAR.md) | `v0.7` vision, external methodology collision thesis, capability tiering, and architectural boundaries |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | `v0.7` P0/P1/P2 active external-collision milestones, frozen tracks, and empirically retired hypotheses |
+| [docs/examples/sample-outputs.md](docs/examples/sample-outputs.md) | Sanitized real output excerpts from `retro --upstream` triage and `synthesize` |
 | [docs/reference.en.md](docs/reference.en.md) · [docs/reference.zh.md](docs/reference.zh.md) | Full CLI reference, four-target compilation contract, and key invariants |
-| [AGENTS.md](AGENTS.md) | Coding-agent guardrails and verification gates |
+| [AGENTS.md](AGENTS.md) | Coding-agent guardrails, stop rules, and verification gates |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | Contribution workflow and security reporting |
 
 Run the full verification suite locally:

@@ -1,6 +1,6 @@
 # Sample Outputs (Sanitized)
 
-Below are sanitized excerpts from real `v0.6.0` runs of `collider retro` and `collider synthesize`. Project names, paths, session UUIDs, and graph IDs have been replaced with generic placeholders.
+Below are sanitized excerpts from real runs of `collider retro --upstream` and `collider synthesize`. Project names, paths, session UUIDs, and graph IDs have been replaced with generic placeholders.
 
 ---
 

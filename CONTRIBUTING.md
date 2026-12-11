@@ -1,8 +1,8 @@
 # Contributing to Memory Collider
 
-> **Before proposing plans or opening PRs (humans & coding agents):** read [`AGENTS.md`](AGENTS.md), [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md), [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md), and [`docs/ROADMAP.md`](docs/ROADMAP.md) first. The `v0.5` control-plane layer is in maintenance mode; new work must advance the `v0.6` North Star milestones (graph-first synthesis, benchmark-driven cognitive collision, Subgraph OKF exchange) unless fixing a reproducible P0 crash, privacy, or data-loss defect.
+> **Before proposing plans or opening PRs (humans & coding agents):** read [`AGENTS.md`](AGENTS.md), [`docs/NORTH_STAR.md`](docs/NORTH_STAR.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), and [`docs/archive/v0.5-drift-audit.md`](docs/archive/v0.5-drift-audit.md) first. New work must advance the re-aligned `v0.7` **External Methodology Collision** milestones (real-world upstream pack compatibility & 4-bucket triage, upstream-aware three-way evolution, Subgraph OKF harness adapters) unless fixing a reproducible P0 crash, privacy, or data-loss defect.
 
-Thanks for your interest! Memory Collider activates personal knowledge-graph memory and collides real workflows against external methodologies while keeping all local edits human-gated and rollback-able. Correctness and safety invariants matter here just as much as cognitive value — please read this before sending a PR.
+Thanks for your interest! Memory Collider collides security-scanned external methodology packs against local rules and real work traces (+ optional Nowledge Mem graph context) while keeping all local edits human-gated and rollback-able. Correctness and safety invariants matter here just as much as cognitive value — please read this before sending a PR.
 
 The behavioral contract lives in three places that must agree: the in-code comments,
 the reference manual (`docs/reference.en.md` / `docs/reference.zh.md`), and the test

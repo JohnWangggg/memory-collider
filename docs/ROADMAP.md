@@ -2,7 +2,7 @@
 
 > **STOP AND READ FIRST:** [`AGENTS.md`](../AGENTS.md) · [`docs/NORTH_STAR.md`](NORTH_STAR.md) · [`v0.6 Roadmap (archived)`](archive/ROADMAP-v0.6.md) · [`v0.5 Drift Audit (archived)`](archive/v0.5-drift-audit.md)
 >
-> **Previous Operating Logs:** [`v0.6.0 (archived)`](archive/ROADMAP-v0.6.md) · [`v0.5.21–v0.5.52 (archived)`](archive/v0.5.md)
+> **Previous Operating Logs:** [`v0.6.0 (archived)`](archive/ROADMAP-v0.6.md) · [`v0.5.21–v0.5.52 (archived)`](archive/ROADMAP-v0.5.md)
 
 ---
 
