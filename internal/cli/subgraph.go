@@ -39,6 +39,7 @@ func newSubgraphExportCmd() *cobra.Command {
 	cmd.Flags().String("entity", "", "filter subgraph slice by bridge or entity name")
 	cmd.Flags().String("graph", "", "JSON file containing a pre-exported graph snapshot")
 	cmd.Flags().String("out", "", "output directory for the exported OKF bundle")
+	cmd.Flags().Bool("include-skills", false, "include matching global canonical skills under skills/ (redacted and public-hygiene checked)")
 	cmd.Flags().Bool("adapters", false, "compile multi-harness adapter directory (.claude/skills, .cursor/rules, AGENTS.md)")
 	cmd.Flags().Bool("json", false, "emit the export summary as a single JSON document on stdout")
 	return cmd
@@ -56,6 +57,7 @@ func runSubgraphExport(cmd *cobra.Command, _ []string) error {
 	entity, _ := flags.GetString("entity")
 	graphPath, _ := flags.GetString("graph")
 	outDir, _ := flags.GetString("out")
+	includeSkills, _ := flags.GetBool("include-skills")
 	adapters, _ := flags.GetBool("adapters")
 	asJSON, _ := flags.GetBool("json")
 
@@ -77,6 +79,12 @@ func runSubgraphExport(cmd *cobra.Command, _ []string) error {
 		redactEngine = custom
 	}
 
+	var canonicalSkills []skill.Skill
+	if includeSkills {
+		loaded, _ := skill.LoadCanonical(home, "global")
+		canonicalSkills = filterExportSkills(loaded, community, label, entity)
+	}
+
 	res, err := subgraph.Export(snap, subgraph.ExportOptions{
 		SpaceID:         snap.SpaceID,
 		Community:       community,
@@ -86,6 +94,7 @@ func runSubgraphExport(cmd *cobra.Command, _ []string) error {
 		Adapters:        adapters,
 		RedactionEngine: redactEngine,
 		KnownProjects:   collectKnownProjects(home, cfg),
+		CanonicalSkills: canonicalSkills,
 	})
 	if err != nil {
 		if errors.Is(err, subgraph.ErrHygieneViolation) {
@@ -97,9 +106,36 @@ func runSubgraphExport(cmd *cobra.Command, _ []string) error {
 	if asJSON {
 		return writeJSON(cmd.OutOrStdout(), res)
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "exported Subgraph OKF bundle to %s (%d procedure(s), %d crystal(s), %d adapter file(s))\n",
-		res.OutDir, res.Procedures, res.Crystals, len(res.AdapterFiles))
+	fmt.Fprintf(cmd.OutOrStdout(), "exported Subgraph OKF bundle to %s (%d procedure(s), %d crystal(s), %d skill(s), %d adapter file(s))\n",
+		res.OutDir, res.Procedures, res.Crystals, res.Skills, len(res.AdapterFiles))
 	return nil
+}
+
+func filterExportSkills(skills []skill.Skill, community, label, entity string) []skill.Skill {
+	var filters []string
+	for _, raw := range []string{community, label, entity} {
+		if trimmed := strings.ToLower(strings.TrimSpace(raw)); trimmed != "" {
+			filters = append(filters, trimmed)
+		}
+	}
+	out := make([]skill.Skill, 0, len(skills))
+	for _, sk := range skills {
+		if strings.EqualFold(strings.TrimSpace(sk.Name), "user-preferences") {
+			continue
+		}
+		if len(filters) == 0 {
+			out = append(out, sk)
+			continue
+		}
+		haystack := strings.ToLower(sk.Name + "\n" + sk.Description + "\n" + strings.Join(sk.Tags, " ") + "\n" + sk.Body)
+		for _, f := range filters {
+			if strings.Contains(haystack, f) {
+				out = append(out, sk)
+				break
+			}
+		}
+	}
+	return out
 }
 
 func newSubgraphDiffCmd() *cobra.Command {

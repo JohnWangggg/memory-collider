@@ -76,6 +76,13 @@ func LoadOKF(root string, paths []string) ([]Skill, []string, error) {
 				if ignoredDirs[entry.Name()] {
 					return filepath.SkipDir
 				}
+				// Skip generated multi-harness adapter directories at the root of an
+				// exported OKF bundle unless the caller explicitly named "adapters"
+				// in paths: compiled outputs in adapters/ must not shadow canonical
+				// OKF sources in procedures/ and skills/.
+				if dir == "" && entry.Name() == "adapters" && filepath.Dir(path) == root {
+					return filepath.SkipDir
+				}
 				return nil
 			}
 			if !strings.EqualFold(filepath.Ext(path), ".md") || entry.Type()&os.ModeSymlink != 0 {

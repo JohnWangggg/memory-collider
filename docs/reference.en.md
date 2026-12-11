@@ -100,11 +100,11 @@ cat ./notes/pr-rework.txt | collider retro --stdin --gateway local-ollama --json
 ```
 
 - `collider subgraph` — Subgraph OKF export, multi-harness adapter packaging, and peer OKF diffing:
-  - `collider subgraph export`: slices a graph snapshot by `--community`, `--label`, `--entity`, or `--space`, enforces mandatory L1/L2 redaction, private-path scrubbing, and fail-closed public-hygiene checks, writes a self-contained OKF bundle (`index.md`, `crystals/`, `procedures/`, `skills/`), and with `--adapters` compiles a multi-harness adapter directory (`.claude/skills`, `.cursor/rules`, `AGENTS.md`).
+  - `collider subgraph export`: slices a graph snapshot by `--community`, `--label`, `--entity`, or `--space`, enforces mandatory L1/L2 redaction, private-path scrubbing, and fail-closed public-hygiene checks, writes a self-contained OKF bundle (`index.md`, `crystals/`, `procedures/`, `skills/`), optionally includes matching global canonical skills with `--include-skills` (excluding `user-preferences`), and with `--adapters` compiles a multi-harness adapter directory (`.claude/skills`, `.cursor/rules`, `AGENTS.md`).
   - `collider subgraph diff`: scans a peer OKF bundle through `internal/upstream/scan.go` and structurally compares it against local graph communities and canonical skills to separate missing high-value procedures, already-covered practices, and local environment conflicts:
 
 ```bash
-collider subgraph export --space default --community storage --label reliability --entity atomic --graph snapshot.json --out ./bundle --adapters --json
+collider subgraph export --space default --community storage --label reliability --entity atomic --graph snapshot.json --out ./bundle --include-skills --adapters --json
 collider subgraph diff ./peer-bundle --space default --graph snapshot.json --semantic --out diff.md --json
 ```
 

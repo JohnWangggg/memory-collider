@@ -134,3 +134,22 @@ collider retro --upstream golang-skills --space default --emit-report upgrades.j
 collider apply upgrades.json
 collider rollback <stamp>
 ```
+
+---
+
+## 4. Subgraph OKF Domain Export → Peer Collision → Selective Adoption & Rollback
+
+Export a scoped domain subgraph (with L1/L2 redaction, private-path scrubbing, fail-closed public-hygiene checks, matching canonical skills, and multi-harness adapters) and collide it on a clean peer machine as an external `type: okf, role: benchmark` pack:
+
+```bash
+# Producer: export an anonymized domain bundle + multi-harness adapters
+collider subgraph export --space engineering --community storage --include-skills --adapters --out ./storage-okf-bundle --json
+
+# Peer machine: scan & diff against local graph/skills before adopting anything
+collider subgraph diff ./storage-okf-bundle --space default --json
+
+# Subscribe as role: benchmark, sync with static security scan, selectively adopt one skill, and roll back cleanly
+collider sync
+collider adopt peer-storage/atomic-storage-writes
+collider rollback <stamp>
+```
