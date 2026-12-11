@@ -487,7 +487,7 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	batches := chunkBenchmarks(cleanBenchmarks, maxBenchmarksPerBatch)
 	bodyBudget := 1800
 	if len(batches) > 1 {
-		bodyBudget = 1200
+		bodyBudget = 900
 	}
 	merger := newRetroBatchMerger()
 	for bIdx, batch := range batches {
@@ -541,7 +541,7 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	return report, nil
 }
 
-const maxBenchmarksPerBatch = 8
+const maxBenchmarksPerBatch = 16
 
 func chunkBenchmarks(items []Benchmark, batchSize int) [][]Benchmark {
 	if len(items) == 0 || batchSize <= 0 || len(items) <= batchSize {

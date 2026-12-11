@@ -514,7 +514,7 @@ func (b *batchCountingStage) Call(_ context.Context, _, userPayload, _ string) (
 
 func TestRunBatchesLargeExternalPacksAndDeduplicates(t *testing.T) {
 	var benchmarks []Benchmark
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 34; i++ {
 		benchmarks = append(benchmarks, Benchmark{
 			Upstream: "golang-skills",
 			Name:     fmt.Sprintf("go-skill-%02d", i+1),
@@ -535,12 +535,12 @@ func TestRunBatchesLargeExternalPacksAndDeduplicates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run batched triage: %v", err)
 	}
-	// 20 benchmarks with batchSize=8 => 3 batches (8 + 8 + 4).
+	// 34 benchmarks with batchSize=16 => 3 batches (16 + 16 + 2).
 	if stage.calls != 3 {
-		t.Fatalf("expected 3 batch calls for 20 benchmarks, got %d", stage.calls)
+		t.Fatalf("expected 3 batch calls for 34 benchmarks, got %d", stage.calls)
 	}
-	if len(report.Triage) != 20 {
-		t.Fatalf("expected all 20 triage entries merged, got %d", len(report.Triage))
+	if len(report.Triage) != 34 {
+		t.Fatalf("expected all 34 triage entries merged, got %d", len(report.Triage))
 	}
 	if len(report.MaturePrinciples) != 1 {
 		t.Fatalf("expected duplicate mature principle across batches to deduplicate to 1, got %d", len(report.MaturePrinciples))
