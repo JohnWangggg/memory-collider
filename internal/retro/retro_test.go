@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -473,5 +474,75 @@ func TestSingleFieldQuoteAndDuplicateContentImportDedupe(t *testing.T) {
 	}
 	if dupRep.SingleStepCard == nil || !dupRep.SingleStepCard.SingleSource || len(dupRep.SingleStepCard.Evidence) != 1 {
 		t.Fatalf("duplicate content under two IDs must collapse to 1 source, got %+v", dupRep.SingleStepCard)
+	}
+}
+
+type batchCountingStage struct {
+	calls int
+}
+
+func (b *batchCountingStage) Call(_ context.Context, _, userPayload, _ string) (json.RawMessage, error) {
+	b.calls++
+	var p llmRetroPayload
+	if err := json.Unmarshal([]byte(userPayload), &p); err != nil {
+		return nil, err
+	}
+	var triage []TriageEntry
+	for _, bm := range p.Benchmarks {
+		triage = append(triage, TriageEntry{
+			BenchmarkName: bm.Name,
+			Bucket:        BucketNotApplicable,
+			Rationale:     "Not used in current sessions.",
+		})
+	}
+	resp := llmRetroResponse{
+		Triage: triage,
+		MaturePrinciples: []MaturePrinciple{
+			{
+				Title:   "Backup before mutation",
+				Summary: "Always preserve the old state before mutating.",
+				LocalCitations: []EvidencePointer{
+					{Kind: "thread", ID: "sess-1", Quote: "backup old dir first"},
+					{Kind: "thread", ID: "sess-2", Quote: "keep rollback snapshot"},
+				},
+			},
+		},
+	}
+	raw, err := json.Marshal(resp)
+	return raw, err
+}
+
+func TestRunBatchesLargeExternalPacksAndDeduplicates(t *testing.T) {
+	var benchmarks []Benchmark
+	for i := 0; i < 34; i++ {
+		benchmarks = append(benchmarks, Benchmark{
+			Upstream: "golang-skills",
+			Name:     fmt.Sprintf("go-skill-%02d", i+1),
+			Body:     fmt.Sprintf("# Go Skill %02d\n\nCheck concrete Go patterns before shipping.", i+1),
+		})
+	}
+	sessions := []SessionSummary{
+		{ThreadID: "sess-1", Outcome: "smooth", Summary: "Always backup old dir first before running cleanup."},
+		{ThreadID: "sess-2", Outcome: "smooth", Summary: "Always keep rollback snapshot before editing config."},
+	}
+	stage := &batchCountingStage{}
+	report, err := Run(context.Background(), stage, Input{
+		Mode:         "triage",
+		UpstreamName: "golang-skills",
+		Sessions:     sessions,
+		Benchmarks:   benchmarks,
+	}, Options{})
+	if err != nil {
+		t.Fatalf("Run batched triage: %v", err)
+	}
+	// 34 benchmarks with batchSize=16 => 3 batches (16 + 16 + 2).
+	if stage.calls != 3 {
+		t.Fatalf("expected 3 batch calls for 34 benchmarks, got %d", stage.calls)
+	}
+	if len(report.Triage) != 34 {
+		t.Fatalf("expected all 34 triage entries merged, got %d", len(report.Triage))
+	}
+	if len(report.MaturePrinciples) != 1 {
+		t.Fatalf("expected duplicate mature principle across batches to deduplicate to 1, got %d", len(report.MaturePrinciples))
 	}
 }
