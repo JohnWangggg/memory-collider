@@ -83,13 +83,17 @@ func TestExportRoundTripOKFAndAdapters(t *testing.T) {
 		}
 	}
 
-	// Round-trip: re-ingest via internal/upstream/okf.go without loss!
+	// Round-trip: re-ingest via internal/upstream/okf.go without loss and without
+	// generated adapters/ shadowing canonical OKF sources!
 	reingested, notes, err := upstream.LoadOKF(outDir, nil)
 	if err != nil {
 		t.Fatalf("upstream.LoadOKF round-trip failed: %v (notes=%v)", err, notes)
 	}
 	if len(reingested) != 2 {
 		t.Fatalf("expected 2 procedural skills re-ingested from OKF bundle, got %d", len(reingested))
+	}
+	if len(notes) != 0 {
+		t.Fatalf("expected zero duplicate/shadow notes when adapters/ exists alongside procedures/, got %v", notes)
 	}
 
 	// Verify multi-harness adapters were compiled (.claude/skills, .cursor/rules, AGENTS.md).

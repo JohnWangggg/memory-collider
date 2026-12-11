@@ -100,11 +100,11 @@ cat ./notes/pr-rework.txt | collider retro --stdin --gateway local-ollama --json
 ```
 
 - `collider subgraph` — 子图 OKF 导出与同伴知识包差分：
-  - `collider subgraph export`：按 `--community`、`--label`、`--entity` 或 `--space` 切片图谱快照，强制执行 L1/L2 脱敏、私有路径清洗与 fail-closed 公共卫生检查，输出自包含 OKF 包（`index.md`、`crystals/`、`procedures/`、`skills/`），加 `--adapters` 可同步编译多端适配器目录（`.claude/skills`、`.cursor/rules`、`AGENTS.md`）。
+  - `collider subgraph export`：按 `--community`、`--label`、`--entity` 或 `--space` 切片图谱快照，强制执行 L1/L2 脱敏、私有路径清洗与 fail-closed 公共卫生检查，输出自包含 OKF 包（`index.md`、`crystals/`、`procedures/`、`skills/`），加 `--include-skills` 可一并导出匹配切片的全局 canonical 技能（自动排除 `user-preferences`），加 `--adapters` 可同步编译多端适配器目录（`.claude/skills`、`.cursor/rules`、`AGENTS.md`）。
   - `collider subgraph diff`：先对外部同伴 OKF 包做静态安全扫描（`internal/upstream/scan.go`），再对照本地社区与 canonical skill 结构化区分缺失高价值流程、已覆盖实践与本地环境冲突：
 
 ```bash
-collider subgraph export --space default --community storage --label reliability --entity atomic --graph snapshot.json --out ./bundle --adapters --json
+collider subgraph export --space default --community storage --label reliability --entity atomic --graph snapshot.json --out ./bundle --include-skills --adapters --json
 collider subgraph diff ./peer-bundle --space default --graph snapshot.json --semantic --out diff.md --json
 ```
 
