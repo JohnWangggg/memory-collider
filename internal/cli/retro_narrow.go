@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -47,19 +48,50 @@ type retroInputV1Session struct {
 var reworkSignals = []string{
 	"rework", "redo", "revert", "rollback", "retry", "instead", "actually",
 	"wrong", "missed", "missing", "forgot", "oops", "fix ", "fixed ", "failed", "error",
+	"bug", "defect", "issue", "panic", "invariant", "unreachable", "redundant", "duplicate",
+	"regression", "untested", "requirement", "changes recommended", "changes requested",
+	"should ", "avoid ", "breaks", "addressed", "suggestion", "nit", "unused", "stale",
 	"返工", "重做", "回滚", "撤销", "改一下", "改错", "错了", "漏了", "遗漏", "不对", "重新", "忘了",
+	"缺陷", "冗余", "重复", "未测试", "不变量", "建议修改", "边界",
 }
 
 // extractReworkSpans preserves middle-of-thread rework, error, or revision
-// turns that head+tail summarization otherwise drops.
+// turns that head+tail summarization otherwise drops. When at least one error
+// or rework signal is present, remaining substantive middle turns are backfilled
+// chronologically up to maxSpans so multi-comment review pushback is not truncated.
 func extractReworkSpans(msgs []trace.Message) []string {
 	if len(msgs) == 0 {
 		return nil
 	}
-	const maxSpans = 6
-	const maxSpanRunes = 280
-	var spans []string
+	const maxSpans = 10
+	const maxSpanRunes = 420
+	const minBackfillRunes = 40
+
+	type indexedSpan struct {
+		idx  int
+		text string
+	}
+	var primary []indexedSpan
+	var backfill []indexedSpan
 	seen := map[string]bool{}
+
+	formatSpan := func(i int, m trace.Message) (string, bool) {
+		text := strings.TrimSpace(m.Content)
+		if text == "" {
+			return "", false
+		}
+		role := strings.TrimSpace(m.Role)
+		if role == "" {
+			role = "msg"
+		}
+		span := fmt.Sprintf("[%d:%s] %s", i, role, trimExcerpt(text, maxSpanRunes))
+		if seen[span] {
+			return "", false
+		}
+		seen[span] = true
+		return span, true
+	}
+
 	for i, m := range msgs {
 		isMiddle := i > 0 && i < len(msgs)-1
 		if !m.IsError && !isMiddle {
@@ -69,22 +101,35 @@ func extractReworkSpans(msgs []trace.Message) []string {
 		if text == "" {
 			continue
 		}
-		if !m.IsError && !containsReworkSignal(text) {
-			continue
+		if m.IsError || containsReworkSignal(text) {
+			if span, ok := formatSpan(i, m); ok {
+				primary = append(primary, indexedSpan{idx: i, text: span})
+			}
+		} else if len([]rune(text)) >= minBackfillRunes {
+			if span, ok := formatSpan(i, m); ok {
+				backfill = append(backfill, indexedSpan{idx: i, text: span})
+			}
 		}
-		role := strings.TrimSpace(m.Role)
-		if role == "" {
-			role = "msg"
+	}
+	if len(primary) == 0 {
+		return nil
+	}
+
+	chosen := primary
+	if len(chosen) > maxSpans {
+		chosen = chosen[:maxSpans]
+	} else if len(chosen) < maxSpans && len(backfill) > 0 {
+		need := maxSpans - len(chosen)
+		if need > len(backfill) {
+			need = len(backfill)
 		}
-		span := fmt.Sprintf("[%d:%s] %s", i, role, trimExcerpt(text, maxSpanRunes))
-		if seen[span] {
-			continue
-		}
-		seen[span] = true
-		spans = append(spans, span)
-		if len(spans) >= maxSpans {
-			break
-		}
+		chosen = append(chosen, backfill[:need]...)
+		sort.Slice(chosen, func(i, j int) bool { return chosen[i].idx < chosen[j].idx })
+	}
+
+	spans := make([]string, 0, len(chosen))
+	for _, c := range chosen {
+		spans = append(spans, c.text)
 	}
 	return spans
 }
