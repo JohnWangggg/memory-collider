@@ -148,9 +148,9 @@ func runNarrowRetro(cmd *cobra.Command) error {
 	flags := cmd.Flags()
 
 	// 1. Validate ALL flag combinations BEFORE any config, disk, or network I/O.
-	for _, fullOnly := range []string{"graph", "sessions", "upstream", "benchmark", "emit-report", "space"} {
+	for _, fullOnly := range []string{"graph", "sessions", "emit-report", "space"} {
 		if flags.Changed(fullOnly) {
-			return withCode(2, "--%s requires --full (single-step mode is now the default)", fullOnly)
+			return withCode(2, "--%s requires --full, --upstream, or --benchmark (single-step mode is the default without them)", fullOnly)
 		}
 	}
 	if flags.Changed("out") {

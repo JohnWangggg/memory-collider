@@ -139,6 +139,53 @@ func Parse(markdown string) (Frontmatter, string, error) {
 	return meta, body, nil
 }
 
+// ParseExternal splits a third-party read-only upstream SKILL.md into
+// frontmatter and body. Unlike Parse (which enforces strict Agent Skills spec
+// string-only metadata for canonical skills we compile), ParseExternal
+// tolerates benign nested YAML maps/lists inside optional metadata (such as
+// openclaw or credits blocks used by real community skill packs) so benchmark
+// triage does not silently drop valid upstream skills.
+func ParseExternal(markdown string) (Frontmatter, string, error) {
+	var meta Frontmatter
+	if !strings.HasPrefix(markdown, "---") {
+		return meta, markdown, nil
+	}
+	rest := strings.TrimPrefix(markdown, "---")
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		return meta, markdown, fmt.Errorf("frontmatter is not closed")
+	}
+	header := rest[:end]
+	body := strings.TrimPrefix(rest[end+4:], "\n")
+	var raw struct {
+		Name                   string         `yaml:"name"`
+		Description            string         `yaml:"description"`
+		Tags                   []string       `yaml:"tags,omitempty"`
+		WhenToUse              string         `yaml:"when_to_use,omitempty"`
+		Compatibility          string         `yaml:"compatibility,omitempty"`
+		Metadata               map[string]any `yaml:"metadata,omitempty"`
+		DisableModelInvocation bool           `yaml:"disable-model-invocation,omitempty"`
+	}
+	if err := yaml.Unmarshal([]byte(header), &raw); err != nil {
+		return meta, markdown, fmt.Errorf("frontmatter: %w", err)
+	}
+	meta.Name = raw.Name
+	meta.Description = raw.Description
+	meta.Tags = raw.Tags
+	meta.WhenToUse = raw.WhenToUse
+	meta.Compatibility = raw.Compatibility
+	meta.DisableModelInvocation = raw.DisableModelInvocation
+	for key, value := range raw.Metadata {
+		if text, ok := value.(string); ok {
+			if meta.Metadata == nil {
+				meta.Metadata = map[string]string{}
+			}
+			meta.Metadata[key] = text
+		}
+	}
+	return meta, body, nil
+}
+
 // LoadBases reads every Base snapshot written by `collider sync`.
 func LoadBases(home string) ([]Skill, error) {
 	root := filepath.Join(home, "cache", "bases")
@@ -167,7 +214,7 @@ func LoadBases(home string) ([]Skill, error) {
 			if err != nil {
 				continue
 			}
-			meta, body, err := Parse(string(raw))
+			meta, body, err := ParseExternal(string(raw))
 			if err != nil {
 				continue
 			}

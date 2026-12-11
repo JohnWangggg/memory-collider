@@ -484,7 +484,15 @@ func checkSkillFiles(cfg *config.Config, home string) []checkResult {
 				out = append(out, checkResult{"skill:" + filepath.Base(filepath.Dir(path)), "warn", path + ": " + readErr.Error()})
 				continue
 			}
-			meta, _, parseErr := skill.Parse(string(raw))
+			var (
+				meta     skill.Frontmatter
+				parseErr error
+			)
+			if entry.label == "bases" {
+				meta, _, parseErr = skill.ParseExternal(string(raw))
+			} else {
+				meta, _, parseErr = skill.Parse(string(raw))
+			}
 			if parseErr != nil {
 				// The loader drops this skill without a word; say which one and why.
 				out = append(out, checkResult{"skill:" + filepath.Base(filepath.Dir(path)), "warn", path + ": " + parseErr.Error()})
