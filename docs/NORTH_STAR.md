@@ -1,43 +1,42 @@
 # Memory Collider — North Star & Product Architecture (`v0.7`)
 
-> **Status:** Active North Star Specification (`v0.7+`)
+> **Status:** Active North Star Specification (`v0.7` Re-Aligned — External Methodology Collision)
 >
 > **Companion Docs:** [`AGENTS.md`](../AGENTS.md) · [`docs/ROADMAP.md`](ROADMAP.md) · [`v0.6 Roadmap (archived)`](archive/ROADMAP-v0.6.md) · [`v0.5 Drift Audit (archived)`](archive/v0.5-drift-audit.md)
 
 ---
 
-## 1. Positioning & Core Bet
+## 1. Positioning & Core Thesis
 
-**Memory Collider is NOT a second memory system.** From user-authorized real work materials, it finds **the one most worthwhile step to change** in the next recurring task, lets the user **try it once** (`只试这次`), and uses **actual rework reduction** to decide whether to keep it.
+**Memory Collider is NOT a second memory system, NOT a static skill store, and NOT an inward-only AI retro prompt.**
 
-`v0.6.0` shipped the full graph-adapter, cross-project synthesis, benchmark retro, Subgraph OKF, value-eval, and three-way evolution engine. `v0.7` confronts the real competitive and adoption reality:
+It exists to solve the **Personal Memory Local-Optimum Trap**: tools that only mine your own past (**Nowledge Mem** self-retro drafts, **`deja-vu`** local session search, **Claude Code** auto-memory, or pasting a PR into a plain AI prompt) inevitably reinforce your existing habits. Breaking out of your own blind spots requires **colliding external top-tier methodologies against your actual work traces and local rules**.
 
-1. **Upstream Overlap Is Already Live**
-   - **Nowledge Mem v0.9 Background Intelligence** runs scheduled `Skill suggestions` and `Rule suggestions` (every 3 days, held as review drafts), plus weekly `Crystallization review` and `Insight detection`.
-   - **Claude Code auto-memory** captures per-repo session learnings natively; **Cursor Rules** and **Codex `AGENTS.md`** provide native scoped instructions.
-   - Re-summarizing personal history into draft rules or skills no longer justifies installing a second tool.
-2. **Memory Management Is a Geek-Only Tax**
-   - Even dedicated memory tools lose non-technical and busy users within days whenever the product assumes users want to curate memory, configure sync pipelines, or run CLI commands.
-   - Adoption requires **zero-config cold start** (no mandatory memory database) and **in-flow, low-commitment interaction** ("try this one step once on the next task" rather than managing a rule library).
-3. **The Only Defensible Bet Worth Proving First**
-   - **An evidence-backed single-step behavioral upgrade against an independent bar, tried once in the next real task, and measured by actual rework saved vs. plain AI retro.**
-   - Evidence gates, privacy/redaction boundaries, scope isolation, and transactional rollback are our **engineering foundation**. A real moat only exists once we prove — on blind, paired real tasks — that users rework measurably less and do not want to go back to their old workflow.
+### Why Outward × Inward Collision Is the Real Moat
+
+1. **Inward-Only Retro Is Commoditized (Empirically Confirmed `2026-12-11`)**
+   - Upstream tools (**Nowledge Mem v0.9 Background Intelligence**, **`deja-vu` / `magpie-deja`**, native **Claude Code / Cursor / Codex** memory) already cover local log search and inward self-summarization.
+   - Our own blind counterfactual screening (`2026-12-11`) confirmed that stripping away external benchmark packs reduces `retro` to an inward-only prompt that merely ties/loses (`3 wins · 4 losses · 3 ties`) against a 15-line plain AI prompt on frontier models.
+2. **External Benchmark Pack Triage + Three-Way Collision Is Still Wide Open**
+   - Heavy AI coding users hoard external `SKILL.md` packs (`obra/superpowers`, `anthropics/skills`, `trailofbits/skills`, `samber/cc-skills-golang`, `twostraws/SwiftUI-Agent-Skill`, etc.) without knowing which skills they already practice, which would clash with their local toolchain, or which 2–3 genuinely fill a proven gap.
+   - Running **security-scanned external packs** against **real cross-tool traces + Nowledge Mem graph context** delivers four things no inward-only tool provides together:
+     1. **4-Bucket Progressive Pack Triage** (`already_internalized` / `high_value_gap_pilot` / `heavy_needs_adaptation` / `not_applicable`) grounded in verbatim local evidence;
+     2. **Cognitive Diff & Structural Escalation** showing exact blind spots between local habits and external expert workflows;
+     3. **Upstream-Aware Three-Way Evolution** (`Upstream` × `Local Override` × `Real Threads`) so upstream methodology improvements merge cleanly without clobbering local constraints;
+     4. **Subgraph OKF Harness Adapters** — slicing a verified domain subgraph into an anonymized, shareable bundle and diffing peer bundles against local workflows.
 
 ---
 
-## 2. Capability Re-Tiering (`v0.7`)
+## 2. Capability Tiering (`v0.7` Re-Aligned)
 
-| Track | Previous Role (`v0.6`) | `v0.7` Disposition | Rationale |
-|---|---|---|---|
-| **Single-Step Benchmark Retro + Try-Once Verification** | Part of multi-section `retro` | **Primary Focus (P0/P1)** | The core falsifiable hypothesis: beat plain AI retro on actual rework time, starting with zero Mem dependency. |
-| **Zero-Mem-First Narrow Entry (Converged `retro` Core)** | Optional `--sessions` fallback | **Primary Focus (P0)** | `collider retro` defaults to zero-config, single-step output on user-supplied or current-project sessions; full multi-section / pack triage moves to explicit `--full`. |
-| **In-Chat Read-Only MCP ("Try Once" Card)** | Not prioritized | **Gated Next Step (P1)** | Only after P0 proves rework reduction; brings value into existing chat hosts without building a heavy desktop app. |
-| **Graph-First Nowledge Mem Adapter (`communities`, `crystals`, `bridges`, `evolves`)** | Mandatory strategic premise | **Downgraded to Optional Enrichment** | Keep the read-only adapter intact; never require Nowledge Mem for first run. Measure graph uplift separately rather than assuming it. |
-| **`collider synthesize` (Cross-Project Distillation)** | Primary P0 track | **Downgraded to Optional Advanced** | Repetition across projects does not prove effectiveness or portability. Prove value in one project first; keep cross-project promotion gated on independent evidence and privacy checks. |
-| **Upstream Three-Way Skill Evolution** | Primary P2 track | **Optional Advanced Only** | Only applies to already-verified practices with genuine upstream tracking needs; never part of first-run onboarding. |
-| **Subgraph OKF Export / Diff** | Primary P1 track | **Frozen (Compat & Security Fixes Only)** | Format round-trip proves serialization works, not that users exchange subgraphs. Freeze new features until real user pull appears. |
-| **Full-Catalog `audit` Rotation & `unobserved` Pruning** | Ongoing loop | **Frozen (Keep Targeted Diagnostics Only)** | Scanning hundreds of rules across sessions inflates noise. `v0.7` measures only the step being trialed; separate `unassessed` / `not_applicable` / `assessed_unobserved` and never auto-prune on absence alone. |
-| **Flat `trial harvest` / Heavy Desktop App / Background Cron Suggestions** | Parked / Proposed | **Dropped from Default Path** | Directly collides with Nowledge Mem & native host auto-memory, or builds UI before proving rework reduction. |
+| Track | `v0.7` Role | Rationale |
+|---|---|---|
+| **External Pack Subscription, Security Scan & 4-Bucket Triage (`sync` + `retro --upstream`)** | **Primary Focus (P0)** | Flagship differentiation: stop blindly installing external skills; triage real-world packs against real behavior with verbatim evidence. |
+| **Upstream-Aware Three-Way Collision & Evolution (`collide` + `retro --emit-report` + `apply`/`rollback`)** | **Primary Focus (P1)** | Closes the Git-style cognitive evolution loop (`Upstream` + `Local Override` + `Real Threads`) with transactional cross-host compile and rollback. |
+| **Subgraph OKF Export & Peer Diff (`collider subgraph`)** | **Core Ecosystem Track (P2)** | Turns domain-level distilled practices into portable, anonymized Harness Adapters that communities can exchange and collide locally. |
+| **Nowledge Mem Graph Enrichment & Multi-Source Local Traces** | **First-Class Optional Adapters** | Nowledge Mem (`communities`, `crystals`, `bridges`, `evolves`) gives the richest cross-session signal; local coding-agent logs keep non-Mem cold start working cleanly. |
+| **Zero-Mem Narrow `--input` / `--stdin` Single-Step Retro** | **Retained Utility Mode (Non-Core)** | Useful zero-config preview/CLI helper with `stepParrotsRubric` safety gate, but explicitly **not** the primary product thesis (`⛔ abandoned` as standalone moat). |
+| **Full-Catalog `audit` Rotation, Flat `trial harvest`, Heavy Standalone UI, Background Cron Spam** | **Frozen / Dropped** | High noise or premature surface area; keep targeted diagnostics and explicit user-triggered runs. |
 
 ---
 
@@ -45,47 +44,29 @@
 
 | System | Owns | Must NOT Be Duplicated By Memory Collider |
 |---|---|---|
-| **Nowledge Mem** *(optional enrichment)* | Conversation capture, entity/relation graph, community clustering, crystals, native background skill/rule drafts | Do not build a competing memory store, do not require Mem for cold start, and do not re-implement flat preference/rule harvesting. |
-| **Coding Harnesses & Native Rules** *(Claude Code, Cursor, Codex, OpenCode, OMP, Alma)* | Live session execution, native auto-memory, repo-scoped rules, connector UI | Do not compete on generic session memory; only persist cross-host rules after a step is verified and the user explicitly asks to keep it. |
-| **Memory Collider** | Evidence-gated single-step workflow upgrade (`evidence → suggestion`), zero-Mem-first `retro` core, privacy/L1-L2 redaction & budget gates, "try once" verification, and transactional multi-target compile/rollback when a verified step graduates | Raw memory storage, background cron rule-spam, unverified bulk pack installation, or heavy standalone UI before PMF is proven. |
+| **Nowledge Mem** *(first-class optional enrichment)* | Cross-app conversation capture, entity/relation graph, community clustering, crystals, working memory, inward self-retro drafts | Do not build a competing memory store, and do not re-implement flat inward preference harvesting. |
+| **Local Session Indexes (e.g. `deja-vu`, harness logs)** | Fast local transcript search, line blame, pre-commit restore, agent handoff | Do not compete on raw transcript indexing; consume local traces as read-only evidence inputs. |
+| **Coding Harnesses & Native Rules** *(Claude Code, Cursor, Codex, OpenCode, OMP, Alma)* | Live session execution, native auto-memory, repo-scoped rules | Do not dump unverified external packs into native rule folders; compile only reviewed, explicitly adopted changes with rollback. |
+| **Memory Collider** | External pack fetching & static security scanning, **4-bucket progressive pack triage**, **Upstream × Local × Traces three-way collision & evolution**, **Subgraph OKF** bundles, fail-closed privacy/L1-L2 redaction, and transactional multi-target `apply` / `rollback` | Raw memory storage, inward-only generic retro without external benchmarks, background cron rule-spam, or bulk pack installs. |
 
 ---
 
-## 4. Zero-Mem-First & In-Flow Interaction Design
+## 4. Retained Engineering Invariants (Non-Negotiable)
 
-### Single Converged Core (`internal/retro`)
-- **No parallel pipeline:** `collider retro` and the future read-only MCP tool share the exact same `evidence → suggestion` engine inside `internal/retro`.
-- **Default Narrow Mode (Zero-Config First Run):** Accepts explicit user-provided materials (`--input <file>`, `--stdin`) or an explicit current-project session via `internal/trace` — **no mandatory Nowledge Mem, no pre-synced external packs, no recursive disk scan**.
-- **Explicit Full Mode (`--full`):** Retains v0.6's multi-section workflow retro, 4-bucket pack triage (`already_internalized` / `high_value_gap_pilot` / `heavy_needs_adaptation` / `not_applicable`), and optional Mem graph enrichment.
-- **Evidence Integrity:** Capture middle-of-thread rework steps (not just first user + last assistant excerpts), verify citations against verbatim source spans, and never count a thread and its derived Crystal as two independent pieces of evidence.
-- **Honest Silence:** Emit **at most one actionable card** (`what step to change / why with evidence / how to tell if it helped`), and explicitly distinguish `insufficient_evidence`, `blocked_by_privacy`, and `no_worthwhile_change`.
-- **Unified Privacy & Egress Law:** Exported files, pasted inputs, Mem payloads, and MCP responses returned to remote hosts all pass the same fail-closed privacy gate, L1/L2 redaction, and budget controls. Zero persistent writes by default.
-
-### Progressive Interaction Path
-1. **Manual Cards (P0):** Validate rework reduction first using the converged core on blind paired tasks — zero UI investment before proof.
-2. **Single-Host Read-Only MCP + "Try Once" (P1):** Expose one read-only suggestion tool over `internal/cli/mcp.go` for a host with UI-installable connectors and explicit authorization. "Try once" (`只试这次`) applies only to the current task and expires on completion with zero persistent writes.
-3. **Optional Persistence & Task-Boundary Hook (P2):** Only after verified benefit may the user opt in to "keep in this project" (reusing existing transactional `apply` / `rollback`) or enable a lightweight, non-blocking task-boundary reminder hook.
-
----
-
-## 5. Retained Engineering Invariants (Non-Negotiable)
-
-All `v0.5` and `v0.6` safety and lifecycle guarantees remain strictly enforced:
+All `v0.5`, `v0.6`, and `v0.7` safety and lifecycle guarantees remain strictly enforced:
 
 1. **Progressive Funnel for External Packs:** External packs remain `role: benchmark` (read-only, statically scanned via `internal/upstream/scan.go`, never bulk-compiled into local targets).
 2. **Manual-Invocation & Portability Respect:** Preserve `disable-model-invocation: true` semantics (never invert to always-on rules or penalize as `unobserved`) and respect pack dependency graphs and host-coupling checks.
 3. **Structural Escalation Ladder:** When a rule fails repeatedly despite prose reminders, recommend escalating structurally (**Architecture → Types → Lint / Static Check → Regression Test → Prose Rule**) rather than adding more Markdown.
-4. **Fail-Closed Privacy, Redaction & Rollback:** `privacy_spaces`, `known_projects`, L1/L2 redaction before any remote call, structured `patch_ops` with verbatim citation verification, and unified `history/<stamp>/manifest.json` transactional rollback.
+4. **Fail-Closed Privacy, Redaction & Rollback:** `privacy_spaces`, `known_projects`, L1/L2 redaction before any remote call, structured `patch_ops` with verbatim citation verification, anti-rubric-parrot gating, and unified `history/<stamp>/manifest.json` transactional rollback.
 
 ---
 
-## 6. North Star Success Metrics (`v0.7`)
+## 5. North Star Success Metrics (`v0.7` Re-Aligned)
 
-Unit-test counts, schema checks, graph API call counts, and OKF round-trips are **not** proof of product value. Historical baselines (`v0.5`: `0 / 13` accepted proposals; old `audit`: `94.5% unobserved`) remain our honest floor.
+Unit-test counts and synthetic mocks are **not** proof of product value. Memory Collider is judged on whether **external methodology collision** concretely upgrades real workflows without causing rule bloat:
 
-`v0.7` is judged strictly on **measurable rework reduction and frictionless adoption**:
-
-1. **Net Rework Reduction vs. Plain AI Retro (Primary North Star):** On blind, paired real recurring tasks (same model, same authorized inputs, same rubric, counting reading/verification/adoption overhead), Collider's single-step evidence-gated card must measurably reduce rework time compared to plain AI retro without degrading output quality.
-2. **Observable Behavior Change:** Users actually execute the suggested step in the next real task (verified in logs/revisions), not merely clicking "looks good" on a report.
-3. **Zero-Mem Cold-Start Friction:** A non-Mem user reaches a verifiable single-step card (or a clear explanation of why none was emitted) in under 3 minutes with zero unauthorized reads, egress, or persistent writes.
-4. **In-Flow Zero-Terminal Adoption (P1 Gate):** Target users connect and complete their first "try once" trial inside their existing host UI without touching a terminal or hand-editing JSON.
+1. **Real-World Pack Compatibility:** Real community skill packs (`superpowers`, `trailofbits/skills`, `anthropics/skills`, `samber/cc-skills-golang`, `mattpocock/skills`, `SwiftUI-Agent-Skill`) sync, security-scan, and triage cleanly without silently dropping valid skills on harmless frontmatter variations.
+2. **Triage Precision & Context Savings:** 4-bucket triage accurately filters out `already_internalized` and `not_applicable` skills (preventing context bloat) while surfacing concrete, evidence-backed `high_value_gap_pilot` gaps that the user would not have spotted from inward-only self-retro.
+3. **Verified Adoption & Zero-Regret Evolution:** Adopted pilot skills and three-way upstream merges demonstrably improve real recurring workflows and roll back cleanly via `history/<stamp>/manifest.json` when an adoption does not pay off.
+4. **Zero Privacy/Security Regressions:** 0 unauthorized project egress, 0 unredacted secret leaks, 0 un-scanned external pack reads.
