@@ -485,9 +485,13 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	// stays well below gateway timeouts and output token limits, then merge and
 	// deduplicate the gated findings deterministically.
 	batches := chunkBenchmarks(cleanBenchmarks, maxBenchmarksPerBatch)
+	bodyBudget := 1800
+	if len(batches) > 1 {
+		bodyBudget = 1200
+	}
 	merger := newRetroBatchMerger()
 	for bIdx, batch := range batches {
-		promptBenchmarks := compactBenchmarksForPrompt(batch, 1800)
+		promptBenchmarks := compactBenchmarksForPrompt(batch, bodyBudget)
 		violations := in.Violations
 		unobserved := in.UnobservedRules
 		if bIdx > 0 {
@@ -537,7 +541,7 @@ func Run(ctx context.Context, stage llm.Stage, in Input, opts Options) (Report, 
 	return report, nil
 }
 
-const maxBenchmarksPerBatch = 15
+const maxBenchmarksPerBatch = 8
 
 func chunkBenchmarks(items []Benchmark, batchSize int) [][]Benchmark {
 	if len(items) == 0 || batchSize <= 0 || len(items) <= batchSize {
