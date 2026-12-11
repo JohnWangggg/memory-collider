@@ -182,3 +182,50 @@ func TestParseNamesTheMetadataKeyWithANonStringValue(t *testing.T) {
 		t.Fatalf("metadata was not read: %+v", meta.Metadata)
 	}
 }
+
+func TestParseExternalAndLoadBasesAllowNestedMetadataMaps(t *testing.T) {
+	raw := "---\n" +
+		"name: golang-uber-fx\n" +
+		"description: \"DI wiring with uber-go/fx\"\n" +
+		"metadata:\n" +
+		"  author: samber\n" +
+		"  version: \"1.2.2\"\n" +
+		"  openclaw:\n" +
+		"    emoji: \"x\"\n" +
+		"    requires:\n" +
+		"      bins:\n" +
+		"        - go\n" +
+		"---\n" +
+		"# Using uber-go/fx\n"
+
+	// Strict Parse still refuses non-string metadata for canonical skills.
+	if _, _, err := Parse(raw); err == nil {
+		t.Fatal("strict Parse must still refuse nested metadata maps")
+	}
+
+	// ParseExternal accepts nested metadata while retaining string entries.
+	meta, body, err := ParseExternal(raw)
+	if err != nil {
+		t.Fatalf("ParseExternal failed on nested metadata map: %v", err)
+	}
+	if meta.Name != "golang-uber-fx" || meta.Metadata["author"] != "samber" || !strings.Contains(body, "uber-go/fx") {
+		t.Fatalf("unexpected ParseExternal result: meta=%+v body=%q", meta, body)
+	}
+
+	// LoadBases loads cached upstream benchmark skills with nested metadata.
+	home := t.TempDir()
+	skillDir := filepath.Join(home, "cache", "bases", "golang-skills", "golang-uber-fx")
+	if err := os.MkdirAll(skillDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bases, err := LoadBases(home)
+	if err != nil {
+		t.Fatalf("LoadBases: %v", err)
+	}
+	if len(bases) != 1 || bases[0].Upstream != "golang-skills" || bases[0].Name != "golang-uber-fx" {
+		t.Fatalf("expected 1 loaded upstream base skill, got %+v", bases)
+	}
+}

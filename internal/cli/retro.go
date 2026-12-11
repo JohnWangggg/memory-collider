@@ -26,27 +26,28 @@ import (
 func newRetroCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "retro",
-		Short: "Run Zero-Mem single-step retro (default) or full cognitive diff with --full",
-		Long: "By default, retro runs in Zero-Mem single-step mode (no config.yaml or\n" +
-			"Nowledge Mem required, 0 persistent writes): pass --input <file>, --stdin,\n" +
-			"or --current-project --source opencode for a zero-network preview, and add\n" +
-			"--gateway <local-loopback-name> to emit at most one verbatim-verified card.\n\n" +
-			"Pass --full to run the v0.6 multi-section Cognitive Diff report or\n" +
-			"four-bucket upstream pack triage (--upstream, --graph, --sessions,\n" +
-			"--benchmark, --emit-report, --out).",
+		Short: "Run external pack triage (--upstream/--benchmark), Zero-Mem single-step retro, or full cognitive diff (--full)",
+		Long: "Run four-bucket external pack triage and cognitive diff directly with\n" +
+			"--upstream <pack> or --benchmark <path> (or pass --full for multi-section\n" +
+			"reports across all cached packs, --graph, --sessions, --emit-report, --out).\n\n" +
+			"Without --upstream, --benchmark, or --full, retro runs in Zero-Mem\n" +
+			"single-step mode (no config.yaml or Nowledge Mem required, 0 persistent\n" +
+			"writes): pass --input <file>, --stdin, or --current-project --source opencode\n" +
+			"for a zero-network preview, and add --gateway <local-loopback-name> to emit\n" +
+			"at most one verbatim-verified card.",
 		RunE: runRetro,
 	}
-	cmd.Flags().Bool("full", false, "run the full v0.6 multi-section cognitive diff report or upstream pack triage")
+	cmd.Flags().Bool("full", false, "run the full v0.6 multi-section cognitive diff report across all cached packs")
 	cmd.Flags().Bool("current-project", false, "read local sessions matching the current working directory (requires --source opencode)")
-	cmd.Flags().String("space", "", "Nowledge Mem space ID to read graph context from (requires --full)")
-	cmd.Flags().String("source", "", "limit trace sources (single-step: opencode with --current-project; --full: mem, claude-code, opencode, cursor, devin, omp)")
+	cmd.Flags().String("space", "", "Nowledge Mem space ID to read graph context from (requires --full, --upstream, or --benchmark)")
+	cmd.Flags().String("source", "", "limit trace sources (single-step: opencode with --current-project; pack/full: mem, claude-code, opencode, cursor, devin, omp)")
 	cmd.Flags().Int("days", 7, "number of days of recent local sessions to include")
-	cmd.Flags().String("upstream", "", "subscribed upstream pack name to triage into progressive-adoption buckets (requires --full)")
-	cmd.Flags().String("benchmark", "", "external benchmark Markdown file or directory path (requires --full)")
-	cmd.Flags().String("graph", "", "JSON file containing a pre-exported graph snapshot (requires --full)")
-	cmd.Flags().String("sessions", "", "JSON file containing pre-exported session summaries (requires --full)")
-	cmd.Flags().String("out", "", "write the Markdown Cognitive Diff report to this file (requires --full)")
-	cmd.Flags().String("emit-report", "", "write three-way upstream upgrade proposals as a collider apply JSON report (requires --full)")
+	cmd.Flags().String("upstream", "", "subscribed upstream pack name to triage into progressive-adoption buckets")
+	cmd.Flags().String("benchmark", "", "external benchmark Markdown file or directory path to collide against")
+	cmd.Flags().String("graph", "", "JSON file containing a pre-exported graph snapshot (requires --full, --upstream, or --benchmark)")
+	cmd.Flags().String("sessions", "", "JSON file containing pre-exported session summaries (requires --full, --upstream, or --benchmark)")
+	cmd.Flags().String("out", "", "write the Markdown Cognitive Diff report to this file (requires --full, --upstream, or --benchmark)")
+	cmd.Flags().String("emit-report", "", "write three-way upstream upgrade proposals as a collider apply JSON report (requires --full, --upstream, or --benchmark)")
 	cmd.Flags().String("input", "", "explicit UTF-8 text or retro-input/v1 JSON file for zero-Mem single-step retro")
 	cmd.Flags().Bool("stdin", false, "read explicit UTF-8 text or retro-input/v1 JSON from stdin for zero-Mem single-step retro")
 	cmd.Flags().String("gateway", "", "explicit local loopback gateway name for single-step retro (omit for zero-network preview)")
@@ -57,14 +58,30 @@ func newRetroCmd() *cobra.Command {
 func runRetro(cmd *cobra.Command, _ []string) error {
 	flags := cmd.Flags()
 	fullMode, _ := flags.GetBool("full")
-	if !fullMode {
+	upstreamMode := flags.Changed("upstream") || flags.Changed("benchmark")
+	if !fullMode && !upstreamMode {
 		return runNarrowRetro(cmd)
 	}
 
-	// Explicit --full rejects single-step-only flags BEFORE any config or I/O.
+	// Reject narrow-only flags BEFORE any config or I/O.
 	for _, narrowOnly := range []string{"input", "stdin", "current-project"} {
 		if flags.Changed(narrowOnly) {
-			return withCode(2, "--%s cannot be combined with --full", narrowOnly)
+			if fullMode {
+				return withCode(2, "--%s cannot be combined with --full", narrowOnly)
+			}
+			return withCode(2, "--%s cannot be combined with --upstream or --benchmark", narrowOnly)
+		}
+	}
+	if flags.Changed("upstream") {
+		upstreamName, _ := flags.GetString("upstream")
+		if strings.TrimSpace(upstreamName) == "" {
+			return withCode(2, "--upstream must not be empty")
+		}
+	}
+	if flags.Changed("benchmark") {
+		benchmarkPath, _ := flags.GetString("benchmark")
+		if strings.TrimSpace(benchmarkPath) == "" {
+			return withCode(2, "--benchmark must not be empty")
 		}
 	}
 
@@ -370,6 +387,10 @@ func loadRetroBenchmarks(home string, cfg *config.Config, upstreamName, benchmar
 		})
 	}
 	if filter != "" && len(out) == 0 {
+		onDisk, _ := filepath.Glob(filepath.Join(home, "cache", "bases", upstreamName, "*", "SKILL.md"))
+		if len(onDisk) > 0 {
+			return nil, withCode(2, "upstream %q has %d cached SKILL.md file(s) on disk, but none parsed cleanly (run `collider doctor` to inspect frontmatter errors)", upstreamName, len(onDisk))
+		}
 		return nil, withCode(2, "no cached benchmark skills found for upstream %q (run `collider sync` first)", upstreamName)
 	}
 	return out, nil

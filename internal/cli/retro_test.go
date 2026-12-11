@@ -556,8 +556,10 @@ func TestRetroSlice2FlagValidationBeforeIO(t *testing.T) {
 	}{
 		{"graph without full", []string{"retro", "--graph", ""}, "requires --full"},
 		{"sessions without full", []string{"retro", "--sessions", "s.json"}, "requires --full"},
-		{"upstream without full", []string{"retro", "--upstream", "pack"}, "requires --full"},
-		{"benchmark without full", []string{"retro", "--benchmark", "b.md"}, "requires --full"},
+		{"upstream empty", []string{"retro", "--upstream", ""}, "must not be empty"},
+		{"benchmark empty", []string{"retro", "--benchmark", ""}, "must not be empty"},
+		{"upstream with input", []string{"retro", "--upstream", "pack", "--input", "a.txt"}, "cannot be combined with --upstream or --benchmark"},
+		{"benchmark with stdin", []string{"retro", "--benchmark", "b.md", "--stdin"}, "cannot be combined with --upstream or --benchmark"},
 		{"emit-report without full", []string{"retro", "--emit-report", "r.json"}, "requires --full"},
 		{"space without full", []string{"retro", "--space", "default"}, "requires --full"},
 		{"out in single-step", []string{"retro", "--out", "r.md"}, "--out is not allowed"},
