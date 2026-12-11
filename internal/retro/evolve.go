@@ -233,6 +233,20 @@ func matchPracticedSemantically(ctx context.Context, stage llm.Stage, snap mem.G
 	return out
 }
 
+func markdownHeading(trimmed string) (int, string, bool) {
+	if !strings.HasPrefix(trimmed, "#") {
+		return 0, "", false
+	}
+	level := 0
+	for level < len(trimmed) && trimmed[level] == '#' {
+		level++
+	}
+	if level == 0 || level > 6 || level >= len(trimmed) || trimmed[level] != ' ' {
+		return 0, "", false
+	}
+	return level, strings.TrimSpace(trimmed[level+1:]), true
+}
+
 func extractSectionBullets(md string) []sectionBullet {
 	// Strip YAML frontmatter if present.
 	body := md
@@ -244,6 +258,7 @@ func extractSectionBullets(md string) []sectionBullet {
 	var out []sectionBullet
 	currentSection := ""
 	inPreserve := false
+	inOverrideDepth := 0
 	for _, rawLine := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(rawLine)
 		if strings.Contains(trimmed, patch.PreserveStart) {
@@ -257,13 +272,22 @@ func extractSectionBullets(md string) []sectionBullet {
 		if inPreserve {
 			continue
 		}
-		if strings.HasPrefix(trimmed, "#") {
-			heading := strings.TrimSpace(strings.TrimLeft(trimmed, "#"))
-			if strings.EqualFold(heading, patch.OverrideHeading) {
+		if level, heading, ok := markdownHeading(trimmed); ok {
+			if inOverrideDepth > 0 && level <= inOverrideDepth {
+				inOverrideDepth = 0
+			}
+			if inOverrideDepth == 0 && patch.IsOverrideHeading(trimmed) {
+				inOverrideDepth = level
 				currentSection = ""
 				continue
 			}
+			if inOverrideDepth > 0 {
+				continue
+			}
 			currentSection = heading
+			continue
+		}
+		if inOverrideDepth > 0 {
 			continue
 		}
 		if strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") {
@@ -290,32 +314,54 @@ func bulletSet(items []sectionBullet) map[string]bool {
 
 func sectionNames(md string) map[string]bool {
 	out := map[string]bool{}
+	inOverrideDepth := 0
 	for _, line := range strings.Split(md, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "#") {
-			h := strings.TrimSpace(strings.TrimLeft(trimmed, "#"))
-			if h != "" && !strings.EqualFold(h, patch.OverrideHeading) {
-				out[strings.ToLower(h)] = true
-			}
+		level, h, ok := markdownHeading(trimmed)
+		if !ok {
+			continue
 		}
+		if inOverrideDepth > 0 && level <= inOverrideDepth {
+			inOverrideDepth = 0
+		}
+		if inOverrideDepth == 0 && patch.IsOverrideHeading(trimmed) {
+			inOverrideDepth = level
+			continue
+		}
+		if inOverrideDepth > 0 || h == "" {
+			continue
+		}
+		out[strings.ToLower(h)] = true
 	}
 	return out
 }
 
 func firstSafeHeading(md string) string {
+	inOverrideDepth := 0
 	for _, line := range strings.Split(md, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "## ") {
-			h := strings.TrimSpace(strings.TrimPrefix(trimmed, "## "))
-			if h != "" && !strings.EqualFold(h, patch.OverrideHeading) {
-				return h
-			}
+		level, h, ok := markdownHeading(trimmed)
+		if !ok {
+			continue
+		}
+		if inOverrideDepth > 0 && level <= inOverrideDepth {
+			inOverrideDepth = 0
+		}
+		if inOverrideDepth == 0 && patch.IsOverrideHeading(trimmed) {
+			inOverrideDepth = level
+			continue
+		}
+		if inOverrideDepth > 0 {
+			continue
+		}
+		if level == 2 && h != "" {
+			return h
 		}
 	}
 	for _, line := range strings.Split(md, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "# ") {
-			return strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
+		if level, h, ok := markdownHeading(trimmed); ok && level == 1 && h != "" {
+			return h
 		}
 	}
 	return ""

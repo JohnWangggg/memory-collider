@@ -256,7 +256,7 @@ collider team status                                             # 已拉取版�
 
 - 全局：`--home` 指定 Memory Collider home（默认 `~/.memory-collider`），影响状态、报告、快照、UI 偏好与 MCP 读取的账本位置。
 - `collider init` / `collider adopt`：`--force` 允许覆盖已有配置或 canonical 副本；没有它，覆盖型操作必须拒绝。
-- `collider adopt`：`--name` 覆盖 canonical skill 名（默认取 frontmatter 的 `name`）。
+- `collider adopt`：`--name` 覆盖 canonical skill 名（默认取 frontmatter 的 `name`）；`--normalize-metadata` 将社区技能中嵌套/非字符串的 YAML `metadata` 展平为符合 Agent Skills 规范的点分字符串键值并写入 canonical 本地副本（不修改 `cache/bases/`）。已缓存的上游基准包除完整路径外，也支持直接传 `<upstream>/<skill>` 或唯一缓存 `<skill>` 简写名。
 - `collider status`：`--activation-budget` 额外测量 description 与 when_to_use 的激活预算占用。
 - `collider sync`：`--diff` 只打印上游新增/修改/移除的位移，而不是逐项列出全部 skill。
 - `collider collide` / `collider patrol`：`--limit` 限制每个源读入的线程数；`--max-traces` 限制真正送进模型的精选线程数；`--replay` 控制每条精选线程重放给模型的消息数。`collider collide --thread` 只审计一个 thread id，并只读能持有该 id 的适配器。

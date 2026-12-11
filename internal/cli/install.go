@@ -216,16 +216,18 @@ func bindingRow(skillName, scope, memID, source string) binding.Binding {
 
 func newAdoptCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "adopt <path>",
-		Short: "Take a hand-edited or symlinked skill into canonical/ and record its binding",
-		Long: "Adopt reads a SKILL.md (or the directory holding one), validates its\n" +
-			"frontmatter, copies it into canonical/<scope>/, registers the source path in\n" +
-			"bindings.yaml, and compiles it to the targets of that scope only.",
+		Use:   "adopt <path|upstream/skill|skill>",
+		Short: "Take a hand-edited, symlinked, or cached upstream skill into canonical/ and record its binding",
+		Long: "Adopt reads a SKILL.md (from a file, directory, or cached upstream shorthand such as\n" +
+			"<upstream>/<skill> or a unique cached <skill>), validates its frontmatter, copies it\n" +
+			"into canonical/<scope>/, registers the source path in bindings.yaml, and compiles it\n" +
+			"to the targets of that scope only.",
 		RunE: runAdopt,
 	}
 	cmd.Flags().String("name", "", "canonical skill name (default: frontmatter name)")
 	cmd.Flags().String("scope", "global", "canonical scope: global or project:<id>")
 	cmd.Flags().String("mem-skill-id", "", "bind an existing Nowledge Mem skill id")
+	cmd.Flags().Bool("normalize-metadata", false, "flatten non-string YAML metadata in the adopted canonical copy for Agent Skills spec compliance")
 	cmd.Flags().Bool("force", false, "overwrite an existing canonical copy")
 	cmd.Flags().Bool("dry-run", false, "validate and report without writing")
 	cmd.Flags().Bool("json", false, "emit a JSON summary")
@@ -247,11 +249,12 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 	// agree on the scope string, or an adopt writes a directory nothing reads.
 	scope := config.NormalizeScope(rawScope)
 	memID, _ := flags.GetString("mem-skill-id")
+	normalizeMeta, _ := flags.GetBool("normalize-metadata")
 	force, _ := flags.GetBool("force")
 	dryRun, _ := flags.GetBool("dry-run")
 	asJSON, _ := flags.GetBool("json")
 
-	source, err := resolveSkillFile(args[0])
+	source, err := resolveSkillFile(home, args[0])
 	if err != nil {
 		return withCode(2, "%v", err)
 	}
@@ -259,8 +262,24 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return withCode(2, "read %s: %v", source, err)
 	}
+	metadataNormalized := false
+	if normalizeMeta {
+		normalized, changed, normErr := skill.NormalizeMetadataForCanonical(string(raw))
+		if normErr != nil {
+			return withCode(2, "%s: %v", source, normErr)
+		}
+		if changed {
+			raw = []byte(normalized)
+			metadataNormalized = true
+		}
+	}
 	meta, body, err := skill.Parse(string(raw))
 	if err != nil {
+		if !normalizeMeta {
+			if _, _, extErr := skill.ParseExternal(string(raw)); extErr == nil {
+				return withCode(2, "%s: %v (hint: re-run with --normalize-metadata to flatten non-string metadata into Agent Skills spec string values)", source, err)
+			}
+		}
 		return withCode(2, "%s: %v", source, err)
 	}
 	// Companion files travel with the skill: an OKF note or a snapshot that
@@ -352,11 +371,15 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 	if asJSON {
 		enc := json.NewEncoder(cmd.OutOrStdout())
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{
+		doc := map[string]any{
 			"skill": entry.Name, "scope": scope, "source": source, "canonical": dest,
 			"bindings": bindingPath(home), "dry_run": dryRun, "targets": installed,
 			"portability": portability,
-		}); err != nil {
+		}
+		if metadataNormalized {
+			doc["metadata_normalized"] = true
+		}
+		if err := enc.Encode(doc); err != nil {
 			return err
 		}
 		if blocked > 0 {
@@ -365,6 +388,9 @@ func runAdopt(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "adopted %s (%s)\n  from      %s\n  canonical %s\n", entry.Name, portability.Classification, source, dest)
+	if metadataNormalized {
+		fmt.Fprintln(cmd.ErrOrStderr(), "  note: flattened non-string metadata in the canonical copy for Agent Skills spec compliance (upstream cache unchanged)")
+	}
 	for _, w := range portability.Warnings {
 		fmt.Fprintf(cmd.ErrOrStderr(), "  warn: %s\n", w)
 	}
@@ -397,11 +423,20 @@ func sortedAssetNames(assets skill.AssetSet) []string {
 	return names
 }
 
-// resolveSkillFile accepts either a skill directory or the SKILL.md itself.
-func resolveSkillFile(path string) (string, error) {
+// resolveSkillFile accepts a skill directory, a SKILL.md path, or a cached
+// upstream shorthand (<upstream>/<skill> or a unique cached <skill> name under
+// <home>/cache/bases/).
+func resolveSkillFile(home, path string) (string, error) {
 	expanded := config.ExpandPath(path)
 	info, err := os.Stat(expanded)
 	if err != nil {
+		if os.IsNotExist(err) && home != "" {
+			if cached, ok, cacheErr := resolveCachedUpstreamSkill(home, path); cacheErr != nil {
+				return "", cacheErr
+			} else if ok {
+				return cached, nil
+			}
+		}
 		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	if info.IsDir() {
@@ -415,6 +450,60 @@ func resolveSkillFile(path string) (string, error) {
 		return "", fmt.Errorf("%s is not a SKILL.md", path)
 	}
 	return expanded, nil
+}
+
+func resolveCachedUpstreamSkill(home, ref string) (string, bool, error) {
+	trimmed := strings.TrimSpace(ref)
+	if trimmed == "" || strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "~") || strings.HasPrefix(trimmed, ".") {
+		return "", false, nil
+	}
+	clean := filepath.ToSlash(filepath.Clean(trimmed))
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(clean, "/../") {
+		return "", false, nil
+	}
+	basesRoot := filepath.Join(home, "cache", "bases")
+	parts := strings.Split(clean, "/")
+	if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+		candidate := filepath.Join(basesRoot, parts[0], parts[1], "SKILL.md")
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, true, nil
+		}
+		return "", false, nil
+	}
+	if len(parts) == 1 && parts[0] != "" {
+		upstreams, err := os.ReadDir(basesRoot)
+		if err != nil {
+			return "", false, nil
+		}
+		var matches []struct {
+			upstream string
+			path     string
+		}
+		for _, up := range upstreams {
+			if !up.IsDir() {
+				continue
+			}
+			candidate := filepath.Join(basesRoot, up.Name(), parts[0], "SKILL.md")
+			if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
+				matches = append(matches, struct {
+					upstream string
+					path     string
+				}{upstream: up.Name(), path: candidate})
+			}
+		}
+		if len(matches) == 1 {
+			return matches[0].path, true, nil
+		}
+		if len(matches) > 1 {
+			names := make([]string, 0, len(matches))
+			for _, m := range matches {
+				names = append(names, m.upstream+"/"+parts[0])
+			}
+			sort.Strings(names)
+			return "", false, fmt.Errorf("ambiguous cached skill %q matches multiple upstreams (%s); specify <upstream>/<skill>", parts[0], strings.Join(names, ", "))
+		}
+	}
+	return "", false, nil
 }
 
 // installedTargets names the targets a compile actually touched, so an outcome

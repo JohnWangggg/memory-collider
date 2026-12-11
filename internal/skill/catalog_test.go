@@ -229,3 +229,49 @@ func TestParseExternalAndLoadBasesAllowNestedMetadataMaps(t *testing.T) {
 		t.Fatalf("expected 1 loaded upstream base skill, got %+v", bases)
 	}
 }
+
+func TestNormalizeMetadataForCanonicalFlattensNestedCommunityMetadata(t *testing.T) {
+	raw := "---\n" +
+		"name: golang-concurrency\n" +
+		"description: \"Golang concurrency design\"\n" +
+		"license: MIT\n" +
+		"metadata:\n" +
+		"  author: samber\n" +
+		"  version: \"1.2.1\"\n" +
+		"  openclaw:\n" +
+		"    emoji: \"⚡\"\n" +
+		"    requires:\n" +
+		"      bins:\n" +
+		"        - go\n" +
+		"    install: []\n" +
+		"allowed-tools: Read Edit Bash(go:*)\n" +
+		"---\n\n" +
+		"# Go Concurrency\n\n" +
+		"- Always tie goroutine lifetimes to a cancellable context.\n"
+
+	normalized, changed, err := NormalizeMetadataForCanonical(raw)
+	if err != nil {
+		t.Fatalf("NormalizeMetadataForCanonical: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected changed=true for nested metadata")
+	}
+	meta, body, err := Parse(normalized)
+	if err != nil {
+		t.Fatalf("strict Parse failed after normalization: %v\n%s", err, normalized)
+	}
+	if meta.Name != "golang-concurrency" || meta.Metadata["author"] != "samber" || meta.Metadata["openclaw.requires.bins"] != "go" {
+		t.Fatalf("unexpected normalized metadata: %+v", meta.Metadata)
+	}
+	if !strings.Contains(normalized, "allowed-tools: Read Edit Bash(go:*)") {
+		t.Fatalf("expected non-metadata frontmatter keys preserved:\n%s", normalized)
+	}
+	if !strings.Contains(body, "Always tie goroutine lifetimes to a cancellable context.") {
+		t.Fatalf("expected body preserved verbatim:\n%s", body)
+	}
+	// Already-compliant inputs return untouched with changed=false.
+	again, changedAgain, err := NormalizeMetadataForCanonical(normalized)
+	if err != nil || changedAgain || again != normalized {
+		t.Fatalf("expected idempotent no-op on spec-compliant skill: changed=%v err=%v", changedAgain, err)
+	}
+}

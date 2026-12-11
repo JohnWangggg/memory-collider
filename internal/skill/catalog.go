@@ -3,12 +3,14 @@
 package skill
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -184,6 +186,139 @@ func ParseExternal(markdown string) (Frontmatter, string, error) {
 		}
 	}
 	return meta, body, nil
+}
+
+// NormalizeMetadataForCanonical flattens nested/non-string YAML values inside a
+// third-party SKILL.md's optional `metadata` mapping into sorted Agent Skills
+// spec-compliant string-to-string entries (dotted keys), leaving every other
+// frontmatter key and the entire markdown body untouched. Already spec-compliant
+// inputs are returned byte-for-byte with changed=false.
+func NormalizeMetadataForCanonical(markdown string) (string, bool, error) {
+	if _, _, err := Parse(markdown); err == nil {
+		return markdown, false, nil
+	} else if !strings.HasPrefix(markdown, "---") {
+		return markdown, false, err
+	} else if _, _, extErr := ParseExternal(markdown); extErr != nil {
+		return markdown, false, err
+	}
+
+	rest := strings.TrimPrefix(markdown, "---")
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		return markdown, false, fmt.Errorf("frontmatter is not closed")
+	}
+	header := rest[:end]
+	tail := rest[end:]
+
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(header), &doc); err != nil {
+		return markdown, false, fmt.Errorf("frontmatter: %w", err)
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		_, _, err := Parse(markdown)
+		return markdown, false, err
+	}
+	root := doc.Content[0]
+	metaIdx := -1
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "metadata" {
+			metaIdx = i + 1
+			break
+		}
+	}
+	if metaIdx < 0 || root.Content[metaIdx].Kind != yaml.MappingNode {
+		_, _, err := Parse(markdown)
+		return markdown, false, err
+	}
+
+	var rawMeta map[string]any
+	if err := root.Content[metaIdx].Decode(&rawMeta); err != nil {
+		return markdown, false, fmt.Errorf("frontmatter metadata: %w", err)
+	}
+	flat := map[string]string{}
+	flattenMetadataMap("", rawMeta, flat)
+
+	keys := make([]string, 0, len(flat))
+	for k := range flat {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	newMetaNode := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for _, k := range keys {
+		newMetaNode.Content = append(newMetaNode.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: flat[k]},
+		)
+	}
+	root.Content[metaIdx] = newMetaNode
+
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(root); err != nil {
+		return markdown, false, fmt.Errorf("encode normalized frontmatter: %w", err)
+	}
+	_ = enc.Close()
+
+	normalized := "---\n" + strings.TrimRight(buf.String(), "\n") + tail
+	if _, _, err := Parse(normalized); err != nil {
+		return markdown, false, err
+	}
+	return normalized, true, nil
+}
+
+func flattenMetadataMap(prefix string, m map[string]any, out map[string]string) {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fullKey := k
+		if prefix != "" {
+			fullKey = prefix + "." + k
+		}
+		flattenMetadataValue(fullKey, m[k], out)
+	}
+}
+
+func flattenMetadataValue(key string, v any, out map[string]string) {
+	switch val := v.(type) {
+	case nil:
+		return
+	case string:
+		out[key] = val
+	case bool, int, int64, uint64, float64:
+		out[key] = fmt.Sprint(val)
+	case map[string]any:
+		flattenMetadataMap(key, val, out)
+	case []any:
+		if len(val) == 0 {
+			return
+		}
+		allScalar := true
+		parts := make([]string, 0, len(val))
+		for _, elem := range val {
+			switch e := elem.(type) {
+			case string:
+				parts = append(parts, e)
+			case bool, int, int64, uint64, float64:
+				parts = append(parts, fmt.Sprint(e))
+			default:
+				allScalar = false
+			}
+		}
+		if allScalar {
+			out[key] = strings.Join(parts, ", ")
+			return
+		}
+		for i, elem := range val {
+			flattenMetadataValue(key+"."+strconv.Itoa(i), elem, out)
+		}
+	default:
+		out[key] = fmt.Sprint(val)
+	}
 }
 
 // LoadBases reads every Base snapshot written by `collider sync`.

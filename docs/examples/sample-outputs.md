@@ -97,3 +97,40 @@ targets:
   create  agents_standard    ~/.agents/skills/reversible-bulk-migration/SKILL.md
   ...
 ```
+
+---
+
+## 3. Large Community Pack Triage → Selective Adoption → Three-Way Upstream Evolution
+
+On a 46-skill community Go suite (`golang-skills`), `collider retro --upstream golang-skills` automatically chunks the pack into bounded batches, scans all 46 skills cleanly, filters out 30+ `already_internalized` / `not_applicable` skills to avoid context bloat, and highlights concrete `high_value_gap_pilot` candidates:
+
+```markdown
+# Upstream Pack Onboarding Triage (`golang-skills`)
+
+- Sessions analyzed: 13 (13 smooth / zero-error)
+- External benchmarks: 46 scanned, 46 clean
+- Redaction: 11 sensitive span(s) masked before LLM call
+
+## Upstream Pack Onboarding Triage (excerpt)
+
+- **`golang-concurrency`** -> `high_value_gap_pilot`: Daemon spawn/adopt, cancellation terminal state, and soak tests recur locally, making goroutine lifecycle and leak prevention a concrete pilot candidate.
+- **`golang-security`** -> `high_value_gap_pilot`: Local daemon work touches token boundaries, policy digests, and audit verification; pilot the security checklist against those surfaces first.
+- **`golang-cli`** -> `already_internalized`: Local Go CLI work already covers command contracts, doctor checks, exit code 2, and JSON output.
+- **`golang-grpc`** -> `not_applicable`: Local APIs are REST/JSON and MCP with no gRPC/protobuf evidence.
+- **`golang-uber-fx`** -> `not_applicable`: Wiring uses explicit constructors rather than an `fx` container.
+```
+
+Selectively adopt one pilot skill by shorthand (flattening nested community YAML `metadata` into Agent Skills spec-compliant strings in `canonical/` while leaving `cache/bases/` untouched), add local constraints under `## Local Overrides`, and later merge upstream updates safely with rollback:
+
+```bash
+# 1. Adopt one pilot skill by <upstream>/<skill> shorthand
+collider adopt golang-skills/golang-concurrency --normalize-metadata
+
+# 2. When upstream publishes new checks, emit a three-way upgrade report preserving ## Local Overrides
+collider sync
+collider retro --upstream golang-skills --space default --emit-report upgrades.json
+
+# 3. Review and apply transactionally, or roll back canonical + all host targets in one command
+collider apply upgrades.json
+collider rollback <stamp>
+```

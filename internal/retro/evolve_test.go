@@ -117,3 +117,25 @@ description: Release checklist.
 		t.Fatalf("expected 1 semantic matcher call, got %d", semanticStage.calls)
 	}
 }
+
+func TestComputeThreeWayUpgradesSkipsChineseAndColonOverrideSections(t *testing.T) {
+	tracked := []TrackedSkill{{
+		Name:         "golang-concurrency",
+		Scope:        "global",
+		Upstream:     "golang-skills",
+		LocalPath:    "/tmp/canonical/global/golang-concurrency/SKILL.md",
+		Base:         "---\nname: golang-concurrency\ndescription: Go concurrency.\n---\n\n# Go Concurrency\n\n## Rules\n\n- Tie every goroutine lifetime to a context.\n",
+		UpstreamBody: "---\nname: golang-concurrency\ndescription: Go concurrency.\n---\n\n# Go Concurrency\n\n## Rules\n\n- Tie every goroutine lifetime to a context.\n- Bound worker pool queues to avoid unbounded memory growth under backpressure.\n",
+		Local:        "---\nname: golang-concurrency\ndescription: Go concurrency.\n---\n\n# Go Concurrency\n\n## 本地覆盖：\n\n### 私有约束\n\n- Internal daemon uses custom soak harness.\n\n## Rules\n\n- Tie every goroutine lifetime to a context.\n",
+	}}
+	proposals := ComputeThreeWayUpgrades(tracked, mem.GraphSnapshot{SpaceID: "default"}, nil)
+	if len(proposals) != 1 {
+		t.Fatalf("expected 1 upgrade proposal, got %d", len(proposals))
+	}
+	if !strings.Contains(proposals[0].Patched, "Internal daemon uses custom soak harness.") {
+		t.Fatalf("Chinese override section damaged:\n%s", proposals[0].Patched)
+	}
+	if !strings.Contains(proposals[0].Patched, "Bound worker pool queues to avoid unbounded memory growth under backpressure.") {
+		t.Fatalf("upstream rule missing from patched skill:\n%s", proposals[0].Patched)
+	}
+}

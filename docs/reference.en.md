@@ -255,7 +255,7 @@ This index spells out the command surface completely; the detailed behavior stil
 
 - Global: `--home` selects the Memory Collider home (default `~/.memory-collider`), including state, reports, snapshots, UI preferences and the ledgers MCP reads.
 - `collider init` / `collider adopt`: `--force` permits overwriting an existing config or canonical copy; without it, overwriting operations must refuse.
-- `collider adopt`: `--name` overrides the canonical skill name (the frontmatter `name` is the default).
+- `collider adopt`: `--name` overrides the canonical skill name (the frontmatter `name` is the default); `--normalize-metadata` flattens non-string YAML values inside `metadata` into Agent Skills spec-compliant dotted string entries in the adopted canonical copy without modifying `cache/bases/`. Cached upstream benchmarks can be adopted by shorthand `<upstream>/<skill>` (or a unique cached `<skill>` name) as well as by path.
 - `collider status`: `--activation-budget` additionally measures description and when_to_use sizes against the activation budget.
 - `collider sync`: `--diff` prints only upstream additions/changes/removals rather than every skill.
 - `collider collide` / `collider patrol`: `--limit` caps threads read per source; `--max-traces` caps selected threads replayed into the model; `--replay` controls messages replayed per selected thread. `collider collide --thread` audits one thread id and reads only the adapter that can hold it.
