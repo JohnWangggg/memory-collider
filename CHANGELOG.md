@@ -4,6 +4,26 @@
 
 ## Unreleased
 
+## 0.7.0
+
+`v0.7.0` 完成了向 **「外部方法论对撞（External Methodology Collision）」** 北极星的全面回归与端到端实测验证，打破个人记忆与纯向内自复盘的局部最优陷阱：
+
+- **真实社区外部包兼容与一级分拣入口 (`collider retro --upstream <pack>`)**：
+  - `internal/skill.ParseExternal` 与 `LoadBases` 在保持 `canonical/` 严格 Agent Skills 规范的同时，对只读外部社区包容忍嵌套 YAML `metadata`（如 `samber/cc-skills-golang` 的 `metadata.openclaw`），不再静默丢弃合法技能；6 个真实社区包（`anthropic-skills`、`superpowers`、`mattpocock-skills`、`trailofbits-security`、`golang-skills`、`swiftui-pro`）全部 6/6 解析通关。
+  - `collider retro --upstream <pack>` / `--benchmark <path>` 升格为一级入口，无需再附带冗余 `--full`。
+  - **大包自动分批分拣 (`internal/retro`)**：超过 16 个技能的大型社区包（如 46 技能 `golang-skills`）自动按 `16 技能 × 900 字紧凑摘要` 分批运行并经 Anti-Fluff 门禁去重合并，在默认 150k token 预算内稳定跑通且 0 超时。
+- **选择性收编与上游感知三路进化 (`collider adopt` / `collider retro --emit-report` / `collider collide`)**：
+  - `collider adopt` 支持直接传 `<upstream>/<skill>` 或唯一缓存 `<skill>` 简写解析（多包重名时 fail-closed 退出码 2 并列出全部候选）。
+  - 新增 `collider adopt --normalize-metadata` 显式展平社区包嵌套 `metadata` 为符合 Agent Skills 规范的点分字符串键值并写入 `canonical/`（不动 `cache/bases/`，默认仍严格拒收并给出清晰提示）。
+  - 导出 `patch.IsOverrideHeading` 并加固 `internal/retro/evolve.go`，三路升级完整跳过 `## Local Overrides`、`## Local Overrides:`、`## 本地覆盖` 及其子标题保护区。
+  - 修复 Stage 2 门禁在真实摩擦簇上的高置信度误杀：将单行规则与 `supersedes` 逐字引用上限统一调整至 280 字符、`supersededRuleMatches` 兼容省略前导 `"- "` 的逐字前缀，并同步修正 `stage2_collider.md`（`phase0/` 与 `internal/collide/` 逐字节一致）禁止对 `unresolved` 或缺失 `excerpt` 强制输出 `supersedes`。
+- **Subgraph OKF 跨端适配器与同伴包回环 (`collider subgraph` / `internal/upstream`)**：
+  - `collider subgraph export` 新增 `--include-skills`，按切片条件过滤并脱敏导出匹配的全局 canonical 技能（自动排除 `user-preferences`，全量过 L1/L2 脱敏与 public-hygiene 硬门禁）。
+  - `upstream.LoadOKF` 遍历包根目录时自动跳过生成的 `adapters/` 目录，彻底消除同伴包回环同步时的重复/遮蔽告警。
+- **保留的轻量工具与安全加固**：
+  - 保留零配置、零持久写入的本地预览辅助模式（`collider retro --input / --stdin / --current-project --source opencode`，含中段返工提取、逐字单字段引语门禁与防 rubric 复读门禁）；实证证伪并正式归档纯向内单步复盘与 raw PR 转静态 lint 两条偏航路线（详见 `docs/ROADMAP.md` `P3`）。
+  - 修复 `collider audit` 跨技能全局规则重索引导致的裁决碰撞问题；Go 工具链升级至 `1.27.5`；中英文 `README.md` / `README.zh.md`、参考手册与脱敏端到端样例全面对齐北极星。
+
 ## 0.6.0
 
 `v0.6.0` 是 Memory Collider 的北极星重校准版本：在完整保留 `v0.5` 隐私 fail-closed、L1/L2 脱敏、上游静态安全扫描与事务回滚底线的前提下，把核心能力从“报错补丁”升级到 **Layer 2 跨项目图谱合成 / 子图交换** 与 **Layer 3 外部基准认知碰撞**。

@@ -10,7 +10,7 @@
 
 - **Baseline:** `v0.6.0` shipped the full external-collision engine (multi-source upstream sync & static security scanner, Nowledge Mem graph adapter, `collider collide`, `collider retro --full` 4-bucket pack triage, `collider subgraph` OKF export/diff, transactional multi-target `apply`/`rollback`, and three-way upstream evolution).
 - **What `v0.7` Tested and Learned (`2026-12-11`):** Early `v0.7` (`PR #124–#132`) temporarily pivoted away from external methodology packs to test an **inward-only Zero-Mem single-step prose retro** (and separately audited converting raw PR comments into static lints). Rigorous blind screening empirically falsified both inward-only bets (`3–4–3` vs. a 15-line plain AI prompt on frontier models; `12.5%–16.7%` static-lint convertibility). Meanwhile, live dogfooding of `v0.6`'s **external pack 4-bucket triage** (`superpowers`, `trailofbits-security`) against real sessions + Nowledge Mem graph delivered concrete, non-obvious blind-spot triage that neither plain AI prompts nor inward-only memory tools (`Nowledge Mem v0.9`, `deja-vu`) replicate.
-- **Re-Aligned `v0.7` Direction:** Retire the inward-only standalone retro thesis cleanly (`⛔ abandoned` below), keep its safety/UX improvements (`PR #125`, `#126`, `#130`, `#131`), and refocus `v0.7` squarely on **External Methodology Collision**: making real-world upstream pack ingestion, 4-bucket triage, three-way upstream evolution, and Subgraph OKF rock-solid and effortless to run.
+- **Re-Aligned `v0.7.0` Shipped (`2026-12-11`):** Retired the inward-only standalone retro thesis cleanly (`⛔ abandoned` below), kept its safety/UX improvements (`PR #125`, `#126`, `#130`, `#131`), and shipped all three re-aligned `v0.7` External Methodology Collision milestones (`P0`–`P2`) verified against real community packs, real production traces, and clean-sandbox OKF peer round-trips.
 
 ## Frozen / Parked Tracks (Do Not Resume Without Explicit Maintainer Re-Approval)
 
@@ -21,7 +21,7 @@
 
 ---
 
-## P0 — Real-World Upstream Pack Compatibility & First-Class Pack Triage UX  ⏳ open
+## P0 — Real-World Upstream Pack Compatibility & First-Class Pack Triage UX  ✅ shipped 0.7.0
 
 **Problem.** Live dogfooding against real community skill repositories immediately exposed a critical gap in our flagship workflow:
 1. Real upstream packs such as `samber/cc-skills-golang` and `mattpocock/skills` contain nested YAML map fields inside `SKILL.md` frontmatter (e.g., structured `metadata` maps). Our strict `map[string]string` frontmatter parser rejects them, causing `collider retro --full --upstream golang-skills` to fail with `no cached benchmark skills found` even when the pack is synced on disk.
@@ -39,7 +39,7 @@
 
 ---
 
-## P1 — Multi-Pack External Collision Validation & Upstream-Aware Three-Way Evolution  ⏳ open
+## P1 — Multi-Pack External Collision Validation & Upstream-Aware Three-Way Evolution  ✅ shipped 0.7.0
 
 **Problem.** `retro --upstream superpowers` and `retro --upstream trailofbits-security` already produce compelling 4-bucket triage reports on real work, but we need to close the full loop from **triage → selective adoption → upstream-aware three-way evolution** when subscribed packs update.
 
@@ -54,7 +54,7 @@
 
 ---
 
-## P2 — Subgraph OKF Harness Adapters & Ecosystem Interop (`Nowledge Mem` / Local Indexes)  ⏳ open
+## P2 — Subgraph OKF Harness Adapters & Ecosystem Interop (`Nowledge Mem` / Local Indexes)  ✅ shipped 0.7.0
 
 **Problem.** Individual teams and domain experts want to share scoped domain practices (not their entire memory database) as portable, anonymized **Subgraph OKF** bundles that compile across harnesses (`.claude/skills`, `.cursor/rules`, `AGENTS.md`, Nowledge Mem). Meanwhile, developers increasingly pair Nowledge Mem with fast local session indexes (such as `deja-vu`).
 
