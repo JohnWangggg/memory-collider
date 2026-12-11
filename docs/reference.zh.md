@@ -85,9 +85,9 @@ collider synthesize --input snapshot.json --adopt --select atomic-manifest-write
 collider synthesize --input snapshot.json --adopt --yes --force
 ```
 
-- `collider retro` — Mode B 认知差分与工作流复盘：
-  - **默认 Zero-Mem 单步模式（裸跑 / `--input <file>` / `--stdin` / `--current-project --source opencode` / `--gateway <local-name>`）**：无需配置 `config.yaml` 或 Nowledge Mem，0 持久写入、仅输出 stdout（拒绝 `--out`）。裸跑直接返回 `insufficient_evidence`（不读 stdin、不探测来源、不联网）；显式传入 UTF-8 文本、`retro-input/v1` JSON 或 `--current-project --source opencode`（严格精确匹配当前工作目录且只读不生成 SQLite WAL sidecar）默认做零网络本地预览（不回显敏感原文、保留中段返工片段与 L1/L2 脱敏统计）；传入本地 loopback `--gateway` 时对照内置版本化短基准 `rework-v1` 输出最多 1 张经过逐字引语校验的单步试用卡或诚实沉默状态（`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`），远端网关一律以 `blocked_by_privacy` 拒绝（退出码 `2`）。
-  - **外部高手包四桶分拣与完整认知差分（`--upstream <pack>` / `--benchmark <path>` / `--full`）**：直接传 `--upstream <pack>` 或 `--benchmark <path>` 即可运行 4 桶渐进式分拣与认知碰撞（无需再附带 `--full`），加 `--full` 可跨全部缓存上游包运行并组合 `--graph`、`--sessions`、`--emit-report`、`--out`、`--space`；所有外部基准文本在进入 LLM 前强制经由 `internal/upstream/scan.go` 静态安全扫描，只读外部包兼容社区 `SKILL.md` 嵌套 YAML `metadata`，并启用 Anti-Fluff 校验闸门（至少 ≥2 条独立本地图谱/会话引用 + 逐字引语与外部基准锚点，无真实差距时输出安静报告）：
+- `collider retro` — Mode B 外部高手包分拣与认知差分：
+  - **主路径：外部高手包四桶分拣与完整认知差分（`--upstream <pack>` / `--benchmark <path>` / `--full`）**：直接传 `--upstream <pack>` 或 `--benchmark <path>` 即可运行 4 桶渐进式分拣与认知碰撞（无需再附带 `--full`），加 `--full` 可跨全部缓存上游包运行并组合 `--graph`、`--sessions`、`--emit-report`、`--out`、`--space`；所有外部基准文本在进入 LLM 前强制经由 `internal/upstream/scan.go` 静态安全扫描，只读外部包兼容社区 `SKILL.md` 嵌套 YAML `metadata`，并启用 Anti-Fluff 校验闸门（至少 ≥2 条独立本地图谱/会话引用 + 逐字引语与外部基准锚点，无真实差距时输出安静报告）。
+  - **保留辅助模式：Zero-Mem 本地预览 / 单步辅助（裸跑 / `--input <file>` / `--stdin` / `--current-project --source opencode` / `--gateway <local-name>`）**：无需配置 `config.yaml` 或 Nowledge Mem，0 持久写入、仅输出 stdout（拒绝 `--out`）。裸跑直接返回 `insufficient_evidence`（不读 stdin、不探测来源、不联网）；显式传入 UTF-8 文本、`retro-input/v1` JSON 或 `--current-project --source opencode`（严格精确匹配当前工作目录且只读不生成 SQLite WAL sidecar）默认做零网络本地预览（不回显敏感原文、保留中段返工片段与 L1/L2 脱敏统计）；传入本地 loopback `--gateway` 时对照内置版本化短基准 `rework-v1` 输出最多 1 张经过逐字引语校验的单步试用卡或诚实沉默状态（`insufficient_evidence` / `blocked_by_privacy` / `no_worthwhile_change`），远端网关一律以 `blocked_by_privacy` 拒绝（退出码 `2`）。
 
 ```bash
 collider retro --upstream superpowers --space default --out retro-superpowers.md
