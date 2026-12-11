@@ -25,7 +25,7 @@ const (
 	RuleTargetClaude        = "claude_md"
 	RuleTargetCreateAgents  = "create_agents_md"
 	RuleTargetUnresolved    = "unresolved"
-	maxNewRuleRunes         = 240
+	maxNewRuleRunes         = 280
 	rulesContextPromptRunes = 4000
 )
 
@@ -209,8 +209,17 @@ func supersededRuleMatches(content, prefix string) []string {
 			inside = false
 			continue
 		}
-		if inside && strings.HasPrefix(strings.TrimSpace(line), "- ") && strings.HasPrefix(line, prefix) {
-			matches = append(matches, line)
+		if inside {
+			trimmed := strings.TrimSpace(line)
+			if !strings.HasPrefix(trimmed, "- ") {
+				continue
+			}
+			// Accept either the literal bullet prefix ("- foo...") or the verbatim
+			// start of the bullet body ("foo...") when the model omits "- ", while
+			// still requiring an exact start-of-rule match inside the marker block.
+			if strings.HasPrefix(trimmed, prefix) || (!strings.HasPrefix(prefix, "- ") && strings.HasPrefix(strings.TrimPrefix(trimmed, "- "), prefix)) {
+				matches = append(matches, line)
+			}
 		}
 	}
 	return matches

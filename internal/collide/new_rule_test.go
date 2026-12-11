@@ -477,7 +477,7 @@ func TestNewRuleRejectsMalformedSupersedesShapes(t *testing.T) {
 	gate, _ := newRuleGate(t, "$ROOT", existing)
 	for name, supersedes := range map[string]string{
 		"multi-line": "- 注意验证\n- second",
-		"too-long":   "- " + strings.Repeat("x", 90),
+		"too-long":   "- " + strings.Repeat("x", maxNewRuleRunes+10),
 	} {
 		candidate := newRuleCandidate(frictionQuote, "- 用 ps aux 确认进程退出后再收工。")
 		candidate.NewRule.Supersedes = supersedes
@@ -485,5 +485,36 @@ func TestNewRuleRejectsMalformedSupersedesShapes(t *testing.T) {
 		if len(accepted) != 0 || len(rejected) != 1 || !hasPrefixReason(rejected[0].Reasons, "invalid_supersedes:") {
 			t.Fatalf("%s supersedes must reject structurally: accepted=%+v rejected=%+v", name, accepted, rejected)
 		}
+	}
+}
+
+func TestNewRuleAcceptsVerbatimFullLineSupersedesBulletlessPrefixAnd250RuneRule(t *testing.T) {
+	// A real 110-rune marker-block rule quoted verbatim (or without leading "- ")
+	// must be accepted rather than falsely killed by an 80-rune prefix cap.
+	oldRule := "- 构建前必须依次执行 compileall、build --probe 和 build --reuse-probes --probe-gate both，再运行配置校验命令确认产物可用后再提交 PR。"
+	existing := rulesFileWithMarker(oldRule)
+	gate, _ := newRuleGate(t, "$ROOT", existing)
+
+	// 250-rune concrete CLI guardrail (<= 280 cap, > old 240 cap).
+	upgrade := "- 构建验证必须严格按 compileall -> build --probe -> build --reuse-probes --probe-gate both -> mihomo -t -f out/config.yaml 顺序执行，严禁在任何验证命令里使用 --probe-gate off 或 --skip-verify 等跳过门禁参数；每次变更后必须保留完整退出码与产物校验日志，确认零报错后再提交或合并 PR。"
+	if r := runeLen(upgrade); r <= 180 || r > maxNewRuleRunes {
+		t.Fatalf("test fixture length check: got %d runes, want (180, %d]", r, maxNewRuleRunes)
+	}
+
+	for name, supersedes := range map[string]string{
+		"full-verbatim-line": oldRule,
+		"bulletless-prefix":  strings.TrimPrefix(oldRule, "- ")[:40],
+	} {
+		t.Run(name, func(t *testing.T) {
+			candidate := newRuleCandidate(frictionQuote, upgrade)
+			candidate.NewRule.Supersedes = supersedes
+			accepted, rejected, _ := gate.Verify([]Candidate{candidate})
+			if len(rejected) != 0 || len(accepted) != 1 {
+				t.Fatalf("expected %s to be accepted: accepted=%+v rejected=%+v", name, accepted, rejected)
+			}
+			if !strings.Contains(accepted[0].Patched, upgrade) || strings.Contains(accepted[0].Patched, oldRule) {
+				t.Fatalf("expected old rule replaced cleanly:\n%s", accepted[0].Patched)
+			}
+		})
 	}
 }

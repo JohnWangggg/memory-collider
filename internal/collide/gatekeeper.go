@@ -682,7 +682,7 @@ func (g *Gatekeeper) newRuleProblems(candidate Candidate) []string {
 	if supersedes := strings.TrimSpace(candidate.NewRule.Supersedes); supersedes != "" {
 		if strings.Contains(supersedes, "\n") || strings.Contains(supersedes, "\r") {
 			reasons = append(reasons, "invalid_supersedes:not_a_single_line_prefix")
-		} else if runeLen(supersedes) > 80 {
+		} else if runeLen(supersedes) > maxNewRuleRunes {
 			reasons = append(reasons, "invalid_supersedes:too_long_for_a_prefix")
 		}
 	}
