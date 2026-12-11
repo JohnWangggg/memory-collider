@@ -388,6 +388,31 @@ func TestRunSingleStepCardAndHonestSilence(t *testing.T) {
 	if emptyStage.calls != 0 || !emptyReport.Quiet || emptyReport.SilenceReason != SilenceInsufficientEvidence {
 		t.Fatalf("expected 0 calls and insufficient_evidence, got calls=%d quiet=%v reason=%q", emptyStage.calls, emptyReport.Quiet, emptyReport.SilenceReason)
 	}
+
+	// 5. Generic rubric parrot => dropped as generic_rubric_parrot and downgraded to insufficient_evidence.
+	parrotStage := &stubStage{
+		response: `{
+			"card": {
+				"step_to_change": "Add a reproducible check before declaring the task complete.",
+				"why": "Session lacked a reproducible check.",
+				"how_to_verify": "Check if next PR has one.",
+				"rubric_anchor": "Add or run a reproducible check before declaring a recurring task complete.",
+				"evidence": [
+					{"kind": "thread", "id": "input-1", "quote": "forgot owner and deadline again, please redo section 2"}
+				]
+			}
+		}`,
+	}
+	parrotReport, err := Run(context.Background(), parrotStage, Input{Mode: ModeSingleStep, Sessions: sess}, Options{})
+	if err != nil {
+		t.Fatalf("Run parrot single_step: %v", err)
+	}
+	if !parrotReport.Quiet || parrotReport.SingleStepCard != nil || parrotReport.SilenceReason != SilenceInsufficientEvidence {
+		t.Fatalf("rubric parrot card must be rejected, got quiet=%v reason=%q card=%+v", parrotReport.Quiet, parrotReport.SilenceReason, parrotReport.SingleStepCard)
+	}
+	if len(parrotReport.DroppedFindings) != 1 || parrotReport.DroppedFindings[0].Reason != "generic_rubric_parrot" {
+		t.Fatalf("expected generic_rubric_parrot dropped finding, got %+v", parrotReport.DroppedFindings)
+	}
 }
 
 func TestSingleFieldQuoteAndDuplicateContentImportDedupe(t *testing.T) {

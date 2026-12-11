@@ -186,7 +186,13 @@ func runNarrowRetro(cmd *cobra.Command) error {
 		if !ok {
 			return withCode(2, "unknown gateway %q", gatewayName)
 		}
-		if remoteGateway(gw) || !isLoopbackBaseURL(gw.BaseURL) {
+		if remoteGateway(gw) {
+			if isLoopbackBaseURL(gw.BaseURL) {
+				return withCode(2, "%s: gateway %q points to loopback but is not marked is_local: true in config.yaml (set is_local: true for a local runner, or omit --gateway for preview)", retro.SilenceBlockedByPrivacy, gatewayName)
+			}
+			return withCode(2, "%s: single-step mode refuses remote/non-loopback gateways; use a local loopback gateway or omit --gateway for preview", retro.SilenceBlockedByPrivacy)
+		}
+		if !isLoopbackBaseURL(gw.BaseURL) {
 			return withCode(2, "%s: single-step mode refuses remote/non-loopback gateways; use a local loopback gateway or omit --gateway for preview", retro.SilenceBlockedByPrivacy)
 		}
 	}
@@ -496,6 +502,11 @@ func loadNarrowRetroInput(cmd *cobra.Command, inputPath string, useStdin bool) (
 			if len(s.Messages) > 0 {
 				th := trace.Thread{ID: id, Messages: s.Messages}
 				sum := summarizeThreadForRetro(th)
+				if strings.TrimSpace(s.Outcome) != "" {
+					sum.Outcome = normalizeNarrowOutcome(s.Outcome)
+				} else if len(sum.ReworkSpans) > 0 && sum.Outcome == "smooth" {
+					sum.Outcome = "mixed"
+				}
 				if strings.TrimSpace(s.Summary) != "" {
 					sum.Summary = trimExcerpt(s.Summary, 420)
 				}
